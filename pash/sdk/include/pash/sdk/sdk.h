@@ -1,0 +1,21 @@
+/**
+ * @file sdk.h
+ * @brief Everything a plugin needs, in one include.
+ */
+
+#pragma once
+
+#include "pash/sdk/Access.h"
+#include "pash/sdk/Command.h"
+#include "pash/sdk/Context.h"
+#include "pash/sdk/Error.h"
+#include "pash/sdk/ExitCode.h"
+#include "pash/sdk/Handshake.h"
+#include "pash/sdk/Plugin.h"
+#include "pash/sdk/SimpleCommand.h"
+#include "pash/sdk/Version.h"
+
+#include <pash/console/Console.h>
+#include <pash/core/Error.h>
+
+#include <CLI/CLI.hpp>
