@@ -4,3 +4,9 @@
 [submodule "vendors/cloader"]
 	path = vendors/cloader
 	url = https://github.com/Lord-Turmoil/cloader.git
+[submodule "vendors/Monocypher"]
+	path = vendors/Monocypher
+	url = https://github.com/LoupVaillant/Monocypher.git
+[submodule "vendors/CLI11"]
+	path = vendors/CLI11
+	url = https://github.com/CLIUtils/CLI11.git
