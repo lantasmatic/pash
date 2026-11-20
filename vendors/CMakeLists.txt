@@ -52,3 +52,10 @@ set_target_properties(
         C_VISIBILITY_PRESET hidden
         POSITION_INDEPENDENT_CODE ON
 )
+# Every unlock runs Argon2id over 64 MiB. Unoptimised, that is about 5x slower (0.6 s instead of 0.12 s), so
+# Monocypher is optimised in Debug builds too. Not on MSVC, whose Debug /RTC1 cannot be combined with /O2.
+target_compile_options(
+    pash-vendor-monocypher
+    PRIVATE
+        $<$<AND:$<CONFIG:Debug>,$<NOT:$<C_COMPILER_ID:MSVC>>>:-O2>
+)

@@ -1,8 +1,23 @@
 # algo
 
-Encryption and hashing algorithms used by PassBash. See [ARCHITECTURE.md §7](../../ARCHITECTURE.md#7-algo-cryptography).
+The cryptography behind the vault format. See [ARCHITECTURE.md §7](../../ARCHITECTURE.md#7-algo-cryptography).
 
-- Argon2id: derives the key from the master password (via Monocypher)
-- XChaCha20-Poly1305: authenticated encryption of the vault (via Monocypher)
-- OS CSPRNG, secure wipe, `SecureBuffer`
-- MD5 and XTEA: **legacy only**, used to import PassBashPro vaults
+| Header | Contents |
+|---|---|
+| `Kdf.h` | `DeriveKey`: Argon2id from the master password (default 64 MiB, 3 passes, 1 lane); `KdfParams` and `ValidateKdfParams` |
+| `Aead.h` | `Seal` / `Open`: XChaCha20-Poly1305 authenticated encryption (24-byte nonce, 16-byte tag) |
+| `Key.h` | `Key`: the 32-byte vault key |
+| `SecureBuffer.h` | `SecureBuffer`: fixed-size buffer for secrets, in locked pages, wiped on destruction |
+| `SecureString.h` | `SecureString`: growable password text in a `SecureBuffer` |
+| `Random.h` | `RandomBytes`: the operating system's CSPRNG |
+| `Wipe.h` | `SecureWipe`: erasing memory the compiler cannot skip |
+
+Rules:
+
+- Only standard exceptions are thrown: `std::invalid_argument`, `std::bad_alloc`, and
+  `std::system_error` from the random source.
+- There is no state, and secure memory comes from the operating system rather than the C++
+  heap, so algo can be linked into more than one binary.
+- Monocypher (vendored) provides the primitives and stays a private dependency.
+- PassBashPro's MD5 and XTEA are not supported. Old vaults are imported as plaintext XML by the
+  `import-legacy` plugin (ARCHITECTURE.md §6.8).
