@@ -1,0 +1,40 @@
+# A world-writable plugin must be reported as untrusted and never opened (ARCHITECTURE.md §9.7).
+#
+#   cmake -DPASH=<exe> -DPLUGIN=<a good plugin file> -DWORK_DIR=<scratch dir> -P UntrustedCase.cmake
+cmake_minimum_required(VERSION 3.21)
+
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${WORK_DIR}")
+get_filename_component(plugin_name "${PLUGIN}" NAME)
+set(copy "${WORK_DIR}/${plugin_name}")
+file(COPY_FILE "${PLUGIN}" "${copy}")
+file(
+    CHMOD "${copy}"
+    PERMISSIONS
+        OWNER_READ OWNER_WRITE OWNER_EXECUTE
+        GROUP_READ GROUP_EXECUTE
+        WORLD_READ WORLD_WRITE WORLD_EXECUTE
+)
+
+execute_process(
+    COMMAND "${PASH}" --plugin-dir "${WORK_DIR}" plugins
+    RESULT_VARIABLE code
+    OUTPUT_VARIABLE out
+    ERROR_VARIABLE err
+)
+if(NOT code EQUAL 0 OR NOT out MATCHES "untrusted +test-good[^\n]*writable by everyone")
+    message(FATAL_ERROR "expected the copy to be untrusted (exit ${code})\n--- stdout:\n${out}--- stderr:\n${err}")
+endif()
+
+# Its command must not exist: the file was never loaded.
+execute_process(
+    COMMAND "${PASH}" --plugin-dir "${WORK_DIR}" test-echo hi
+    RESULT_VARIABLE code
+    OUTPUT_VARIABLE out
+    ERROR_VARIABLE err
+)
+if(NOT code EQUAL 2)
+    message(FATAL_ERROR "expected 'unknown command' (exit 2), got exit ${code}\n--- stdout:\n${out}--- stderr:\n${err}")
+endif()
+
+file(REMOVE_RECURSE "${WORK_DIR}")

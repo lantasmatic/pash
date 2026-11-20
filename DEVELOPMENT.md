@@ -3,6 +3,84 @@
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the full design: components, the plugin ABI, the
 permission model and the vault format.
 
+## Building
+
+You need CMake 3.21 or newer, a C++20 compiler with `<format>` (GCC 13+, Clang 17+ or
+MSVC 2022), and the submodules:
+
+```sh
+git submodule update --init --recursive
+```
+
+Configure, build and test with the presets:
+
+```sh
+cmake --preset debug          # build/debug, tests enabled
+cmake --build --preset debug
+ctest --preset debug
+```
+
+| Preset | Build type | Layout | Directory |
+|---|---|---|---|
+| `debug` | Debug | default for the OS | `build/debug` |
+| `release` | Release | default for the OS | `build/release` |
+| `portable` | Release | `portable` | `build/portable` |
+
+The first configure with tests fetches doctest, so it needs a network connection.
+
+Options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `PASH_BUILD_TESTS` | `OFF` (`ON` in the presets) | Build the unit tests, the test plugins and the integration tests |
+| `PASH_PLUGINS` | `all` | Plugins to build: `all`, a list such as `"ls;cat;git"`, or `""` for none |
+| `PASH_LAYOUT` | `fhs` on Unix, `portable` on Windows | Install layout, see [Directory Structure](#directory-structure) |
+
+The build tree mirrors the install tree, so the freshly built program runs in place:
+
+```sh
+build/debug/bin/pash help       # fhs layout
+build/portable/bin/pash help    # portable layout
+```
+
+Install with the usual CMake command. Only pash's own files are installed; vendored
+libraries are static and their install rules are left out.
+
+```sh
+cmake --install build/release --prefix ~/.local
+```
+
+`compile_commands.json` is written to the build directory for editors and clang tools.
+Format code with `clang-format` and the repository's `.clang-format`.
+
+## Writing a Plugin
+
+A plugin is one directory under `plugins/` with one command:
+
+```cmake
+# plugins/ls/CMakeLists.txt
+pash_add_plugin(ls SOURCES plugin.cpp plugin.h)
+```
+
+The plugin includes `<pash/sdk/sdk.h>`, implements `pash::sdk::Plugin` and exports it with
+`PASH_EXPORT_PLUGIN(MyPlugin)`. Every subdirectory of `plugins/` with a `CMakeLists.txt` is
+picked up automatically. `plugins/git` is the smallest real example, `tests/plugins/good.cpp`
+uses `sdk::SimpleCommand`, and ARCHITECTURE.md §9.10 walks through a complete plugin.
+
+Rules that keep plugins safe to load (ARCHITECTURE.md §9.1, §9.5):
+
+- Build plugins with the same toolchain and configuration as pash, normally in this tree.
+- No non-trivial globals or static registrars: they run when the library is opened, before
+  the version handshake.
+- The plugin owns its `Command` objects and keeps them alive until `Shutdown()`.
+
+To see why a plugin did not load:
+
+```sh
+pash plugins                      # status and reason for every candidate
+pash -vv --plugin-dir DIR plugins # also prints cloader's loader log
+```
+
 ## Directory Structure
 
 ### Installation

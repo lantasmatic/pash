@@ -1,0 +1,64 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.name }} (${{ matrix.preset }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, release]
+        include:
+          - name: Linux GCC
+            os: ubuntu-latest
+          - name: Linux Clang + libc++
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            # libc++ compares typeinfo by address: the case ARCHITECTURE.md §9.4 guards against.
+            cxxflags: -stdlib=libc++
+            ldflags: -stdlib=libc++
+            packages: libc++-dev libc++abi-dev
+          - name: macOS
+            os: macos-latest
+          - name: Windows MSVC
+            os: windows-latest
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.cxxflags }}
+      LDFLAGS: ${{ matrix.ldflags }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install packages
+        if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} --parallel
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+
+      - name: Install
+        run: cmake --install build/${{ matrix.preset }} --prefix "${{ runner.temp }}/pash-install" --config ${{ matrix.preset == 'debug' && 'Debug' || 'Release' }}
+
+      - name: Run the installed pash
+        shell: bash
+        run: |
+          prefix="${{ runner.temp }}/pash-install"
+          if [ -x "$prefix/bin/pash" ]; then pash="$prefix/bin/pash"; else pash="$prefix/pash"; fi
+          "$pash" --version
+          "$pash" plugins | tee plugins.txt
+          grep -q "loaded *git" plugins.txt
