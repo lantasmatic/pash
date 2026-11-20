@@ -1,7 +1,8 @@
 # PassBash Architecture
 
-> Status: **Phase 0 implemented** (§15). The build system, the vendors, the core of the
-> plugin SDK, plugin loading and one-shot dispatch exist and are tested. Everything else is
+> Status: **Phase 0 implemented, Phase 1 in progress** (§15). The build system, the vendors,
+> the core of the plugin SDK, plugin loading, one-shot dispatch and the `algo` cryptography
+> (§7) exist and are tested. Everything else is
 > the blueprint for rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as
 > pash. Code sketches show intent and use the real cloader API. They are not final signatures.
 
@@ -22,7 +23,7 @@
 13. [Build system](#13-build-system)
 14. [Risks and upstream issues](#14-risks-and-upstream-issues)
 15. [Roadmap](#15-roadmap)
-16. [Appendix A: legacy PassBashPro format](#appendix-a-legacy-passbashpro-format)
+16. [Appendix A: PassBashPro plaintext dump](#appendix-a-passbashpro-plaintext-dump)
 
 ---
 
@@ -103,8 +104,8 @@ flowchart TB
 
 | Target | Kind | Source dir | Links | Responsibility |
 |---|---|---|---|---|
-| `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | MD5 and XTEA (legacy import only), Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer` |
-| `pash::core` | SHARED | `pash/core` | algo, tinyxml2 (both private) | Vault model, `VaultPath`, codec, encrypted container, legacy reader, atomic write, file lock, errors |
+| `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer`, `SecureString`, `Key` |
+| `pash::core` | SHARED | `pash/core` | algo, tinyxml2 (both private) | Vault model, `VaultPath`, codec, encrypted container, PassBashPro XML reader, atomic write, file lock, errors |
 | `pash::console` | SHARED | `pash/console` | none | Terminal abstraction, styled output, tables and trees, line editor, prompts |
 | `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, CLI11, `cloader::headers` (all public) | Plugin API, typed argument helpers, shared UI helpers, service interfaces |
 | `pash` | EXECUTABLE | `pash/shell` | sdk, cloader | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
@@ -116,7 +117,10 @@ duplicate copies of their state and of every vtable and typeinfo. Exceptions and
 polymorphic types would then stop working reliably across the boundary. Shared libraries give
 one copy per process.
 
-**Why algo stays static.** It is only linked into `core`, and it has no state.
+**Why algo stays static.** It has no state, and its secure memory comes straight from the
+operating system rather than the C++ heap. A copy linked into more than one binary is
+therefore harmless: today it is linked only into `core`, and the shell can link it too once
+the unlock chain holds passwords in `algo::SecureString`.
 
 **Why cloader is linked only into the executable.** cloader keeps a static handle-to-path
 map in `NativeLoaderUnix.cpp`. A second copy of that map in a plugin would be a bug waiting
@@ -134,7 +138,7 @@ pash/
 ├── vendors/                    # tinyxml2, cloader, CLI11, monocypher (+ CMakeLists.txt wrapper)
 ├── pash/
 │   ├── algo/     include/pash/algo/*.h     src/
-│   ├── core/     include/pash/core/*.h     src/  src/legacy/
+│   ├── core/     include/pash/core/*.h     src/
 │   ├── console/  include/pash/console/*.h  src/  src/posix/  src/windows/
 │   ├── sdk/      include/pash/sdk/*.h      src/
 │   └── shell/    src/  src/builtins/  src/platform/
@@ -431,8 +435,8 @@ ctx.GetServices().RunNested({ .prompt = "edit /work/github> ",
   implementation never leave the executable. Plugins never see the key.
 - **Wiping:**
   - The password is read into an `algo::SecureString` and wiped right after the KDF.
-  - The derived key lives in an `algo::SecureBuffer`: wiped with `crypto_wipe` and
-    `mlock`-ed on a best-effort basis.
+  - The derived key is an `algo::Key`, held in a `SecureBuffer`: its own pages, `mlock`-ed on
+    a best-effort basis, kept out of core dumps on Linux, and wiped with `crypto_wipe` (§7).
   - Both are wiped on `lock`, auto-lock, profile switch and exit.
 - **Process hardening at startup:**
   - `setrlimit(RLIMIT_CORE, 0)`.
@@ -595,6 +599,9 @@ detected.
   apart without the key is impossible by design.
 - A bad magic number, an unknown version or an unknown algorithm id gives `FormatError`:
   "not a pash vault" or "unsupported vault version N".
+- KDF parameters outside algo's sanity limits (§7, `algo::ValidateKdfParams`) give
+  `FormatError` too. They are checked before any memory is allocated, so a damaged or
+  crafted header can't demand gigabytes or hours.
 - The KDF parameters are stored in the file, so they can be raised later
   (`profile passwd --rehash`) without breaking older files.
 - Version 1 readers reject any version other than 1. A future version 2 adds a reader
@@ -615,7 +622,7 @@ class PASH_CORE_API VaultStore {
 public:
     static VaultHeader ReadHeader(const std::filesystem::path& file);    // no key needed
     static UnlockedVault Open(const std::filesystem::path& file, algo::SecureString password);
-    static UnlockedVault Reopen(const std::filesystem::path& file, const UnlockedVault& previous); // reuse key if salt unchanged
+    static UnlockedVault Reopen(const std::filesystem::path& file, const UnlockedVault& previous); // reuse key if salt and KDF unchanged
     static void Save(const std::filesystem::path& file, UnlockedVault& vault);        // new nonce + generation
     static void Create(const std::filesystem::path& file, algo::SecureString password, algo::KdfParams = {});
     static void ChangePassword(const std::filesystem::path& file, UnlockedVault& vault, algo::SecureString newPassword);
@@ -624,7 +631,7 @@ public:
 struct UnlockedVault {                  // move-only; owned by the shell's Session
     Vault vault;
     VaultHeader header;
-    algo::SecureBuffer key;             // 32 bytes, wiped on destruction
+    algo::Key key;                      // 32 bytes in secure memory, wiped on destruction
 };
 
 } // namespace pash::core
@@ -649,23 +656,36 @@ non-atomic steps.
 `flock` or `LockFileEx` on `pash.lock`. The shell decides which mode each command needs
 (§5.3). Core only provides the mechanism.
 
-### 6.8 Legacy reader and migration
+### 6.8 Importing from PassBashPro
 
-`core::legacy` reads PassBashPro profiles. The exact format is in
-[Appendix A](#appendix-a-legacy-passbashpro-format).
+pash contains no PassBashPro cryptography: MD5 and XTEA are gone. Old data comes in as
+**plaintext XML**:
+
+1. In PassBashPro, log in and run `order 66`. It writes the decrypted vault to
+   `<username>.xml` in PassBashPro's working directory. The format is in
+   [Appendix A](#appendix-a-passbashpro-plaintext-dump).
+2. Create a pash profile (`pash profile create NAME`) or pick an existing one.
+3. Run `pash import-legacy <username>.xml`.
+4. Delete the plaintext file. `import-legacy` reminds the user to.
+
+`import-legacy` is a dedicated plugin (§12.2):
+
+- It needs `Write` access and merges the dump into the current vault, optionally under
+  `--into GROUP`.
+- A name clash with an existing node aborts the whole import. The dispatcher's transaction
+  rolls it back (§5.3), so nothing is half-imported.
+- Plugins see only the SDK, and tinyxml2 is private to core, so the schema mapping lives in
+  core and the plugin owns the command and its messages:
 
 ```cpp
 namespace pash::core::legacy {
-bool IsLegacyProfile(const std::filesystem::path& dir);       // has config + data, no pash.db
-bool VerifyPassword(const std::filesystem::path& dir, std::string_view password);
-Vault Load(const std::filesystem::path& dir, std::string_view password);   // AuthError / FormatError
-Vault LoadPlainXml(const std::filesystem::path& file);        // old `order 66` dumps
+Vault LoadPlainXml(const std::filesystem::path& file);   // FormatError on malformed input
 }
 ```
 
-How legacy data maps to the new model:
+How the dump maps to the new model:
 
-| Legacy | New |
+| PassBashPro | pash |
 |---|---|
 | `<Group name=".">` (root) | root group |
 | `<Group name>` | group |
@@ -674,58 +694,68 @@ How legacy data maps to the new model:
 
 Sensitivity is guessed from the field names, the same way as for new fields.
 
-**Migration paths:**
-
-1. **Explicit:** `pash profile import-legacy <path> [--as NAME]`.
-   - `<path>` can be an old `.pash/` directory (offers each profile in it) or one profile
-     directory.
-   - The legacy password is asked for and verified. A new password is asked for (it may be
-     the same, but is encouraged to be stronger).
-   - The result is written as a new profile.
-2. **Automatic:** if a profile directory inside `PASH_HOME` holds legacy files and no
-   `pash.db` (the user copied it there), the first unlock migrates it.
-   - pash writes `pash.db` with the same password.
-   - The old `config` and `data` move to `legacy/`.
-   - A notice explains that `legacy/` can be deleted once the result has been checked.
+There is no automatic migration. `ProfileStore` still recognises a directory holding
+PassBashPro's `config` and `data` files, but only to print a hint that points to
+`import-legacy`.
 
 ---
 
 ## 7. Algo: cryptography
 
+Implemented (Phase 1). The headers in `pash/algo/include/pash/algo/` are the reference; this
+is a summary:
+
 ```cpp
 namespace pash::algo {
 
-// ---- modern (vault format v1) ----
-struct KdfParams { std::uint32_t memoryKiB = 65536, passes = 3, lanes = 1; };
-SecureBuffer DeriveKey(const SecureString& password, std::span<const std::byte, 16> salt, const KdfParams&); // Argon2id
-void Seal(std::span<std::byte> cipher, std::span<std::byte, 16> tag, const SecureBuffer& key,
-          std::span<const std::byte, 24> nonce, std::span<const std::byte> ad, std::span<const std::byte> plain);
-bool Open(std::span<std::byte> plain, const SecureBuffer& key, std::span<const std::byte, 24> nonce,
-          std::span<const std::byte> ad, std::span<const std::byte> cipher, std::span<const std::byte, 16> tag);
-void RandomBytes(std::span<std::byte> out);   // getrandom / arc4random_buf / BCryptGenRandom
+// ---- secure memory (SecureBuffer.h, SecureString.h, Key.h, Wipe.h) ----
+class SecureBuffer;   // fixed size, move-only; Clone(), Span(), IsLocked(), Clear(); constant-time ==
+class SecureString;   // growable UTF-8 text in a SecureBuffer: Append(), Truncate(), View(), Bytes()
+class Key;            // exactly 32 bytes; Random(), FromBytes() (tests), Clone(), Bytes(); empty when moved from
 void SecureWipe(void* data, std::size_t size) noexcept;
 
-class SecureBuffer;   // move-only byte buffer; mlock best-effort; wipes on destruction
-class SecureString;   // SecureBuffer holding UTF-8 text
+// ---- randomness (Random.h) ----
+void RandomBytes(std::span<std::byte> out);   // getrandom / arc4random_buf / BCryptGenRandom
 
-// ---- legacy (import only) ----
-std::array<std::uint8_t, 16> Md5(std::span<const std::byte> data);
-namespace xtea {   // 32 cycles, delta 0x9E3779B9, little-endian 32-bit words
-void DecryptEcb(std::span<std::byte> data, std::span<const std::uint8_t, 16> key);   // size % 8 == 0
-void EncryptEcb(std::span<std::byte> data, std::span<const std::uint8_t, 16> key);   // tests only
-}
+// ---- key derivation (Kdf.h) ----
+inline constexpr std::size_t kSaltSize = 16;  // what pash uses; Argon2 accepts 8 and more
+struct KdfParams { std::uint32_t memoryKiB = 65536, passes = 3, lanes = 1; };
+void ValidateKdfParams(const KdfParams&);     // Argon2 rules + sanity limits: 4 GiB, 100 passes, 64 lanes
+Key DeriveKey(const SecureString& password, std::span<const std::byte> salt, const KdfParams&);   // Argon2id
+
+// ---- authenticated encryption (Aead.h) ----
+inline constexpr std::size_t kNonceSize = 24, kTagSize = 16;
+void Seal(std::span<std::byte> cipher, std::span<std::byte, kTagSize> tag, const Key& key,
+          std::span<const std::byte, kNonceSize> nonce, std::span<const std::byte> ad, std::span<const std::byte> plain);
+bool Open(std::span<std::byte> plain, const Key& key, std::span<const std::byte, kNonceSize> nonce,
+          std::span<const std::byte> ad, std::span<const std::byte> cipher, std::span<const std::byte, kTagSize> tag);
 
 } // namespace pash::algo
 ```
 
-- **Modern primitives:** they wrap Monocypher 4.x: `crypto_argon2` with `CRYPTO_ARGON2_ID`,
-  `crypto_aead_lock` and `crypto_aead_unlock` (XChaCha20-Poly1305), and `crypto_wipe`.
-  Monocypher has no random-number generator, so `RandomBytes` uses the OS source directly.
-- **Legacy primitives:** ported from PassBashPro's `Hash/` (standard RFC 1321 MD5) and
-  `TEA/`. The old code relied on `unsigned long` being 4 bytes and on native byte order,
-  which only holds on MSVC/x86. The port uses `std::uint32_t` and explicit little-endian
-  load and store, so it produces the same bytes on every platform.
-- The old `tea` command and its stand-alone file encryption are not carried over.
+- **Primitives:** thin wrappers over Monocypher 4: `crypto_argon2` with `CRYPTO_ARGON2_ID`
+  (version 0x13, no secret, no associated data), and `crypto_aead_lock` / `crypto_aead_unlock`.
+  The AEAD is RFC 8439 ChaCha20-Poly1305 with XChaCha20, the same as libsodium's
+  `crypto_aead_xchacha20poly1305_ietf`. Monocypher has no random-number generator, so
+  `RandomBytes` uses the OS source directly.
+- **Nonces:** the caller supplies them, because core needs the nonce inside the header that
+  is the associated data. Core draws a fresh random 24-byte nonce for every save.
+- **`Open`** returns false for a wrong key and for any change to the ciphertext, tag,
+  associated data or nonce, and leaves the output untouched then. Exact in-place use is
+  allowed; partially overlapping buffers are rejected.
+- **Secure memory:** every `SecureBuffer` owns whole pages mapped from the OS (`mmap`,
+  `VirtualAlloc`). They are locked into RAM on a best-effort basis (`mlock`, `VirtualLock`) and,
+  on Linux, excluded from core dumps (`MADV_DONTDUMP`). Locking is per page and not
+  reference-counted, which is why buffers never share pages. The Argon2 work area uses the
+  same pages, and Monocypher wipes it.
+- **Errors:** algo throws only standard exceptions: `std::invalid_argument` for bad sizes,
+  parameters or an empty key, `std::bad_alloc`, and `std::system_error` from the RNG. Core
+  catches them by type and turns them into `core::Error`s, for example `FormatError` for bad
+  header parameters.
+- **Debug builds** compile Monocypher with `-O2` (GCC and Clang): the default derivation takes
+  about 0.13 s instead of 0.6 s unoptimised.
+- PassBashPro's MD5 and XTEA are not carried over. Old data is imported as plaintext XML
+  (§6.8), and the old `tea` file encryption is dropped.
 
 ---
 
@@ -1222,7 +1252,7 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 | `Shell` | Process hardening (§5.8). Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. |
 | `Paths` | Executable directory, `PASH_HOME` resolution (§11.1), bundled plugin directory. |
 | `Config` | `<PASH_HOME>/pash.conf`: `key = value` lines, `#` comments. Unknown keys produce warnings. |
-| `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`. Detects legacy profiles. Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
+| `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`. Recognises PassBashPro profile directories (`config` + `data`) and points to `import-legacy` (§6.8). Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
 | `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, `$N` results, lock handles, idle timer. Implements `sdk::Session`. |
 | `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
 | `CommandRegistry` | Name and alias lookup, built-in precedence, conflict reporting, the "did you mean" index. |
@@ -1264,8 +1294,7 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
     │   ├── .git/             # optional, managed by the `git` plugin
     │   ├── .gitignore        # written by `git init`: pash.lock, *.bak, *.tmp
     │   ├── .gitattributes    # written by `git init`: pash.db binary
-    │   ├── archive/          # attachments managed by `archive`
-    │   └── legacy/           # PassBashPro config/data kept after migration
+    │   └── archive/          # attachments managed by `archive`
     └── bob/
 ```
 
@@ -1344,7 +1373,6 @@ Unix, `plugins` on Windows.
 | `profile rename OLD NEW` | Profile, ModifiesFiles | |
 | `profile passwd [--rehash]` | Write, Reauth | Replaces `remaster`. New salt; prompts twice. |
 | `profile use NAME` | ReplOnly | Replaces `checkout`. Switches profile in the REPL (locks the current one). |
-| `profile import-legacy PATH [--as NAME]` | None (asks for passwords) | §6.8 |
 
 ### 12.2 Plugins (one command each, in `plugins/<cmd>/`)
 
@@ -1369,7 +1397,8 @@ Unix, `plugins` on Windows.
 | `copy` (c) | Read | EntryScoped | `copy [ENTRY] [FIELD]` to the clipboard, with auto-clear |
 | `git` | Profile | ModifiesFiles | `git ARGS...` runs real `git` in the profile directory, argv passed as-is. `git init` also writes `.gitignore` and `.gitattributes`. |
 | `export` | Read | (plaintext: Reauth, Destructive) | `export FILE` (encrypted copy) / `export --plain FILE` (XML, with warning) |
-| `import` | Write | Destructive | `import FILE` (pash.db, plain XML, or legacy `order 66` XML), merged or replacing |
+| `import` | Write | Destructive | `import FILE` (pash.db or pash's plain XML), merged or replacing |
+| `import-legacy` | Write | | `import-legacy FILE [--into GROUP]` merges a PassBashPro `order 66` dump (§6.8); a name clash aborts the whole import; reminds the user to delete the plaintext file |
 | `archive` (arv) | Profile | ModifiesFiles for writes | `archive [list]` / `add FILE [NAME] [--move]` / `get NAME FILE` / `rm NAME` (attachments in `archive/`, versioned by git) |
 
 The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls;cat;git"`.
@@ -1411,7 +1440,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `generate`, `gen` | `gen` | CSPRNG instead of `rand()`; `--set` and `--copy` |
 | `archive`, `arv` | `archive` | |
 | `pash` | dropped | The banner moves into `version` |
-| `order` (incl. `66`/`99`) | dropped | Dumped the vault as plaintext. Use `export --plain`, which requires reauthentication. |
+| `order` (incl. `66`/`99`) | dropped | Dumped the vault as plaintext. Use `export --plain`, which requires reauthentication. PassBashPro's own `order 66` is how data leaves PassBashPro: its dump is the input of `import-legacy` (§6.8). |
 
 **Editor** (the `editor` table). The new commands work one-shot and inside `edit`:
 
@@ -1449,7 +1478,7 @@ Arguments are no longer split on `|`. Normal shell quoting applies.
 | Root path | `./` | `/` |
 | Command-name case | case-sensitive in the main shell, lowercased in the editor | always case-sensitive |
 | Data location | under the working directory | the data home |
-| Master password | 6–16 characters | at least 8, any UTF-8, no maximum. Legacy passwords are still accepted for migration. |
+| Master password | 6–16 characters | at least 8, any UTF-8, no maximum. Imported data gets the new profile's password. |
 | Escape key | ESC aborted input | Ctrl-C (ESC is normal key input for escape sequences) |
 
 ---
@@ -1508,8 +1537,8 @@ cloader):
 
 | Suite | Implemented (phase 0) | Planned |
 |---|---|---|
-| `algo` | RNG fills buffers; secure wipe | RFC 1321 MD5 vectors; XTEA little-endian vectors (Appendix A); AEAD round-trip; tampered ciphertext, tag and associated data rejected |
-| `core` | (exercised through the `sdk` and integration suites) | `VaultPath` parsing and normalisation; model operations and their errors; deep-copy snapshots; codec round-trip; header tamper detection; atomic save under a simulated failure; legacy fixtures |
+| `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`) | |
+| `core` | (exercised through the `sdk` and integration suites) | `VaultPath` parsing and normalisation; model operations and their errors; deep-copy snapshots; codec round-trip; header tamper detection; atomic save under a simulated failure; PassBashPro XML mapping |
 | `console` | `Console` stream routing | `LineEditor` and `Prompts` driven by a fake terminal; color policy |
 | `sdk` | handshake acceptance and every rejection rule; ABI tag contents; `SimpleCommand` starts every invocation from fresh arguments; `Required()`; errors caught by base type | |
 | `shell` | | tokenizer and `$N`; registry and "did you mean"; access gating; unlock chain; transaction rollback; lock contention (two processes) |
@@ -1538,7 +1567,7 @@ installs, and runs the installed `pash`. `CMakePresets.json` follows cloader's, 
 | 7 | The plugin interface is a C++ ABI. | Mismatched toolchains crash. | Handshake with API version and ABI tag (§9.3); plugins built in-tree. |
 | 8 | Argon2id at 64 MiB × 3 passes takes about 0.3–0.6 s. | Every one-shot vault command pays this. | Acceptable for v1. A key-caching agent can slot into the unlock chain later (§15). |
 | 9 | Secrets in `std::string` can't be wiped reliably. | Values may linger in freed memory. | Documented. Core dumps are disabled. A secure allocator is a possible follow-up. |
-| 10 | The legacy test vectors (Appendix A) come from two independent reimplementations, not from the original program. | The migration could be subtly wrong. | Confirm against a profile created with the original PassBashPro before release. |
+| 10 | Importing from PassBashPro needs a working PassBashPro (Windows) to run `order 66`, and the dump is a plaintext file. | Users without the old program can't migrate; a forgotten dump leaks every secret. | Documented in §6.8. `import-legacy` reminds the user to delete the dump. |
 
 ---
 
@@ -1547,84 +1576,48 @@ installs, and runs the installed `pash`. `CMakePresets.json` follows cloader's, 
 | Phase | Scope | Done when |
 |---|---|---|
 | **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command and handshake types; plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1, 2 and 4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
-| **1: algo + core** | Crypto wrappers, legacy MD5/XTEA, model, `VaultPath`, codec, container v1, atomic save, lock, legacy reader | `algo` and `core` tests green, including the legacy fixtures |
+| **1: algo + core** (algo done) | algo: secure memory, Argon2id, XChaCha20-Poly1305 (done). core: model, `VaultPath`, codec, container v1, atomic save, lock, PassBashPro XML reader | `algo` and `core` tests green. Met for algo on Linux (GCC, Clang with ASan and UBSan). |
 | **2: console** | Terminal (POSIX and Windows), printer, line editor, prompts | The fake-terminal tests are green, and the REPL demo works on all three operating systems |
 | **3: sdk + shell** | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass |
-| **4: plugins** | 1. navigation and nodes (`ls`, `cd`, `pwd`, `tree`, `find`, `cat`, `touch`, `mkdir`, `rm`, `mv`, `rename`)<br>2. fields (`set`, `unset`, `field`, `edit`)<br>3. `gen`, `copy`<br>4. `git`<br>5. `export`, `import`, `archive`<br>6. legacy migration UX | The feature-parity table (§12.3) is covered |
+| **4: plugins** | 1. navigation and nodes (`ls`, `cd`, `pwd`, `tree`, `find`, `cat`, `touch`, `mkdir`, `rm`, `mv`, `rename`)<br>2. fields (`set`, `unset`, `field`, `edit`)<br>3. `gen`, `copy`<br>4. `git`<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
 | **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
 
 ---
 
-## Appendix A: legacy PassBashPro format
+## Appendix A: PassBashPro plaintext dump
 
-This is what `core::legacy` reads. It was reconstructed from the PassBashPro sources:
-`TEA/`, `Hash/`, and in `PassBashPro/src/` the files `core/PashDoc.cpp`,
-`exec/service/ServiceAux.cpp` and `utility/ExecUtil.cpp`.
+This is what `core::legacy::LoadPlainXml` reads (§6.8). It was reconstructed from the
+PassBashPro sources: `exec/function/exec_order.cpp`, `core/PashDoc.cpp`,
+`utility/PassDocUtil.cpp` and `utility/xml.cpp` under `PassBashPro/src/`.
 
-**Layout.** Everything lives under `.pash\` relative to the **working directory** of the old
-executable:
+**Where it comes from.** After logging in, `order 66` saves the decrypted document with
+tinyxml2 as `<username>.xml` in PassBashPro's **working directory** (`PashDoc::DebugSave`).
+`PASH_CHEAT` is hard-coded to 1 in `inc/common/Macros.h`, so every PassBashPro build has
+this command. `order 99` loads such a file back into PassBashPro.
 
-```
-.pash\
-  cache                  plaintext: last username + "\n"
-  <username>\            one directory per profile; username matches [_a-zA-Z0-9]{3,24}
-    config               16 bytes: password check
-    data                 encrypted XML (length a multiple of 8)
-    .git\                optional
-    <archived files>     stored raw
-```
-
-**Key.** `K = MD5(password)`: the raw 16-byte digest over the password's bytes only, with no
-terminating NUL, salt, username or iterations. Passwords were 6–16 printable,
-non-space ASCII characters.
-
-**Cipher.** XTEA in ECB mode, with 8-byte blocks and a 16-byte key:
-
-- 32 cycles (64 Feistel rounds).
-- `delta = 0x9E3779B9`; decryption starts from `sum = 0xC6EF3720`.
-- Block words are read **little-endian**: `v0 = LE32(b[0..3])` and `v1 = LE32(b[4..7])`.
-  Key words are `k[i] = LE32(K[4i..4i+3])`. Output is written back little-endian.
-- There is no IV, MAC, header or length field.
-- On encryption the last partial block is zero-padded. If the length is already a multiple
-  of 8, no extra block is added.
-- Published XTEA test vectors are big-endian and **will not match**.
-
-```c
-// encipher (decipher is the mirror image)
-uint32_t y = v0, z = v1, sum = 0;
-for (int n = 32; n > 0; n--) {
-    y += (((z << 4) ^ (z >> 5)) + z) ^ (sum + k[sum & 3]);
-    sum += 0x9E3779B9;
-    z += (((y << 4) ^ (y >> 5)) + y) ^ (sum + k[(sum >> 11) & 3]);
-}
-```
-
-**`config`** = `XTEA_K(K[0..7]) ‖ XTEA_K(K[8..15])`. A candidate password is correct when
-decrypting `config` with `MD5(candidate)` gives back `MD5(candidate)`.
-
-**`data`** = XTEA-ECB of compact XML. To read it, decrypt every block, **cut at the first
-NUL** (which also drops the zero padding), and parse:
+**Format.** The same XML document PassBashPro keeps encrypted in its `data` file,
+pretty-printed:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <Group name=".">
-  <Group name="work">
-    <Item name="github">
-      <Entry key="Username" value="tony" weight="4"/>
-      <Entry key="Password" value="s3cret" weight="8"/>
-    </Item>
-  </Group>
+    <Group name="work">
+        <Item name="github">
+            <Entry key="Username" value="tony" weight="4"/>
+            <Entry key="Password" value="s3cret" weight="8"/>
+        </Item>
+    </Group>
 </Group>
 ```
 
-There is no integrity check beyond "the XML parses". `cache`, `.profile` and plaintext
-`<username>.xml` dumps (`order 66`) may also exist. `LoadPlainXml` can read the dumps.
+- The root is a `<Group>` named `.`.
+- `<Group>` holds `<Group>` and `<Item>` children; `<Item>` holds only `<Entry>` children.
+- `weight` is an integer used for display order and may be missing, which PassBashPro reads
+  as 0. pash sorts fields by (`weight`, `key`) and then drops the attribute.
+- There is no integrity check beyond "the XML parses". The reader rejects anything else
+  (unknown elements, missing `name` or `key`, duplicate names) with `FormatError`, before the
+  vault is touched.
 
-**Candidate test vectors.** Two independent reimplementations of the algorithm above produce
-these. They must still be confirmed against a real profile created by PassBashPro itself
-(§14, risk 10):
-
-| Password | `MD5(password)` | Expected `config` bytes |
-|---|---|---|
-| `123456` | `e10adc3949ba59abbe56e057f20f883e` | `0a4310c5ea3bbb74a00c15b50237b00f` |
-| `null` | `37a6259cc0c1dae299a7866489dff0bd` | `4a001afe364ae6e83599033f51926337` |
+**Not read.** PassBashPro's encrypted profile files (`.pash/<username>/config` and `data`,
+XTEA with an MD5-derived key) are not supported. `ProfileStore` only recognises them, to
+point to `import-legacy`.

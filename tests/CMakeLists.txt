@@ -16,7 +16,13 @@ FetchContent_MakeAvailable(doctest)
 # ---------- unit tests
 add_executable(
     pash-unit-tests
+    algo/Hex.h
+    algo/TestAead.cpp
+    algo/TestKdf.cpp
+    algo/TestKey.cpp
     algo/TestRandom.cpp
+    algo/TestSecureBuffer.cpp
+    algo/TestSecureString.cpp
     algo/TestWipe.cpp
     console/TestConsole.cpp
     sdk/TestErrors.cpp
