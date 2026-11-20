@@ -28,5 +28,5 @@ pash_add_library(
         pash::core
         pash::console
         CLI11::CLI11
-        pash::cloader_headers
+        cloader::headers
 )

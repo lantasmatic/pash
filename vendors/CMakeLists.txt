@@ -13,30 +13,14 @@ set(tinyxml2_BUILD_TESTING OFF)
 set(tinyxml2_SHARED_LIBS OFF)
 add_subdirectory(tinyxml2 EXCLUDE_FROM_ALL)
 
-# ---------- cloader (plugin loading, linked only into the executable)
-set(CLOADER_BUILD_TESTS OFF)
-set(CLOADER_BUILD_EXAMPLES OFF)
-set(CLOADER_BUILD_DOCS OFF)
-set(CLOADER_BUILD_COVERAGE OFF)
-# Workaround: as a subproject, cloader would otherwise force CMAKE_INSTALL_PREFIX to
-# vendors/cloader/install (ARCHITECTURE.md §14, risk 3). Shadowing the variable in
-# this directory scope keeps PassBash's install prefix intact.
-set(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT OFF)
+# ---------- cloader (plugin loading)
+# Two targets (ARCHITECTURE.md §3):
+#   cloader::cloader  the static library, linked only into the executable;
+#   cloader::headers  Loadable and the factory macros, for the SDK and plugins, so
+#                     that no plugin carries a second copy of the loader's state.
+# As a subproject cloader adds only these targets: its tests, examples and install
+# rules are off by default, and it leaves global settings alone.
 add_subdirectory(cloader EXCLUDE_FROM_ALL)
-# cloader puts its archive into <build>/lib, which is part of the staged tree in the fhs layout.
-set_target_properties(cloader PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${PASH_OUTPUT_ARCHIVEDIR}$<0:>")
-
-# Plugins and the SDK only need the header-only cloader::Loadable and the factory
-# macros. They must not link cloader's static library: a second copy of its handle
-# map in a plugin is a bug waiting to happen (ARCHITECTURE.md §3).
-add_library(pash-cloader-headers INTERFACE)
-add_library(pash::cloader_headers ALIAS pash-cloader-headers)
-target_include_directories(
-    pash-cloader-headers
-    SYSTEM INTERFACE
-        "$<TARGET_PROPERTY:cloader,INTERFACE_INCLUDE_DIRECTORIES>"
-)
-target_compile_features(pash-cloader-headers INTERFACE cxx_std_20)
 
 # ---------- CLI11 (header-only argument parser, part of the plugin API)
 add_library(pash-vendor-cli11 INTERFACE)

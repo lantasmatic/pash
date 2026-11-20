@@ -2,8 +2,6 @@ cmake_minimum_required(VERSION 3.21)
 
 set(PASH_PROJECT_NAME "PassBash")
 
-include(common.cmake)
-
 project(
     ${PASH_PROJECT_NAME}
     VERSION 0.1.0
