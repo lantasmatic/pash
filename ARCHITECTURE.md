@@ -1,0 +1,1609 @@
+# PassBash Architecture
+
+> Status: **design**. Nothing described here is implemented yet. The document is the blueprint for rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as pash.
+> Code sketches show intent and use the real cloader API. They are not final signatures.
+
+## Contents
+
+1. [Goals and non-goals](#1-goals-and-non-goals)
+2. [Overview](#2-overview)
+3. [Components](#3-components)
+4. [CLI experience](#4-cli-experience)
+5. [Permission and session model](#5-permission-and-session-model)
+6. [Core: data model and storage](#6-core-data-model-and-storage)
+7. [Algo: cryptography](#7-algo-cryptography)
+8. [Console: terminal I/O](#8-console-terminal-io)
+9. [Plugin system](#9-plugin-system)
+10. [Shell internals](#10-shell-internals)
+11. [Filesystem layout](#11-filesystem-layout)
+12. [Commands and feature parity](#12-commands-and-feature-parity)
+13. [Build system](#13-build-system)
+14. [Risks and upstream issues](#14-risks-and-upstream-issues)
+15. [Roadmap](#15-roadmap)
+16. [Appendix A: legacy PassBashPro format](#appendix-a-legacy-passbashpro-format)
+
+---
+
+## 1. Goals and non-goals
+
+### Goals
+
+| Goal | What it means concretely |
+|---|---|
+| **Friendly CLI** | Bash-like grammar with `-s`, `--long`, `--` and bundled flags. Generated `--help`, "did you mean" hints, tab completion, colors only on a TTY, stable exit codes, and output safe to pipe. |
+| **Permission control** | Every command declares the access it needs. The host decides when to prompt for the master password and what parts of the vault the command can reach. |
+| **Non-login commands** | Commands that don't need the vault (`help`, `version`, `gen`, `profile list`) never ask for a password. Vault commands work one-shot from any shell (`pash cat /work/github`) and unlock just in time. The interactive REPL is optional. |
+| **Plugins** | Everything except shell built-ins is a shared library loaded at runtime through [cloader](https://github.com/Lord-Turmoil/cloader). |
+| **Cross-platform** | Linux, macOS and Windows from one CMake build. No platform APIs outside dedicated platform files. |
+| **Safe storage** | Argon2id + XChaCha20-Poly1305, a versioned file format, atomic saves, concurrent-access protection, and migration from PassBashPro. |
+
+### Non-goals
+
+- **Sandboxing plugins.** Plugins are in-process C++ code and therefore fully trusted. Access
+  levels catch mistakes and drive prompting; trust is enforced when plugins are discovered
+  (§9.7).
+- **A stable C ABI for third-party binary plugins.** Plugins are built with the same
+  toolchain as the host (§9.1).
+- **Cloud sync.** Sync is delegated to git (the `git` plugin).
+
+---
+
+## 2. Overview
+
+```mermaid
+flowchart TB
+    subgraph exe["pash (executable)"]
+        shell["shell<br/>Dispatcher · Session · REPL · PluginManager · built-ins"]
+    end
+    subgraph so["shared libraries"]
+        sdk["pash-sdk<br/>plugin API + shared helpers"]
+        core["pash-core<br/>vault model · storage"]
+        console["pash-console<br/>terminal I/O"]
+    end
+    subgraph plugins["plugins/ (MODULE libraries, one command each)"]
+        p1["ls"]
+        p2["cat"]
+        p3["git"]
+        p4["…"]
+    end
+    algo["pash::algo (static)<br/>crypto primitives"]
+
+    shell --> sdk
+    shell --> cloader["cloader (static)"]
+    sdk --> core
+    sdk --> console
+    sdk --> cli11["CLI11 (header-only)"]
+    core --> algo
+    core --> tinyxml2["tinyxml2 (static)"]
+    algo --> monocypher["Monocypher (static)"]
+    p1 --> sdk
+    p2 --> sdk
+    p3 --> sdk
+    shell -.->|dlopen through cloader| plugins
+```
+
+**Layering rules** (enforced by target link dependencies):
+
+- `algo` knows nothing about vaults, files or terminals.
+- `core` works only on the data model and its files. It knows nothing about users, profiles,
+  the shell or terminals, as stated in `pash/core/README.md`.
+- `console` is generic terminal I/O and depends on no other pash component. The
+  `# uses core` comment in `pash/pash/CMakeLists.txt` should be dropped.
+- `sdk` is the only API plugins see. It re-exports `core` and `console` types and adds plugin
+  interfaces and helpers shared by several plugins.
+- `shell` implements the SDK interfaces. It owns users and profiles, sessions, passwords,
+  plugin loading and dispatch.
+- Plugins depend only on `pash::sdk`.
+
+---
+
+## 3. Components
+
+| Target | Kind | Source dir | Links | Responsibility |
+|---|---|---|---|---|
+| `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | MD5 and XTEA (legacy import only), Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer` |
+| `pash::core` | SHARED | `pash/core` | algo, tinyxml2 (both private) | Vault model, `VaultPath`, codec, encrypted container, legacy reader, atomic write, file lock, errors |
+| `pash::console` | SHARED | `pash/console` | none | Terminal abstraction, styled output, tables and trees, line editor, prompts |
+| `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, CLI11 (public); `pash::cloader_headers` | Plugin API, typed argument helpers, shared UI helpers, service interfaces |
+| `pash` | EXECUTABLE | `pash/shell` | sdk, cloader | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
+| `<cmd>` | MODULE | `plugins/<cmd>` | `pash::sdk` only | Exactly one command |
+
+**Why core, console and sdk are shared libraries.** Plugins need rich access to the vault
+model and the terminal. If each plugin linked them statically, the process would hold
+duplicate copies of their state and of every vtable and typeinfo. Exceptions and
+polymorphic types would then stop working reliably across the boundary. Shared libraries give
+one copy per process.
+
+**Why algo stays static.** It is only linked into `core`, and it has no state.
+
+**Why cloader is linked only into the executable.** cloader keeps a static handle-to-path
+map in `NativeLoaderUnix.cpp`. A second copy of that map in a plugin would be a bug waiting
+to happen. Plugins only need the header-only `cloader::Loadable`, which they get through an
+INTERFACE target that carries just the include directories (`pash::cloader_headers`).
+
+### Source tree
+
+```
+pash/
+├── CMakeLists.txt  version.cmake  CMakePresets.json  .clang-format
+├── cmake/common.cmake          # pash_configure_target / pash_add_library / pash_add_plugin
+├── vendors/                    # tinyxml2, cloader, CLI11, monocypher (+ CMakeLists.txt wrapper)
+├── pash/
+│   ├── algo/     include/pash/algo/*.h     src/
+│   ├── core/     include/pash/core/*.h     src/  src/legacy/
+│   ├── console/  include/pash/console/*.h  src/  src/posix/  src/windows/
+│   ├── sdk/      include/pash/sdk/*.h      src/
+│   └── shell/    src/  src/builtins/  src/platform/
+├── plugins/
+│   └── <cmd>/    CMakeLists.txt  plugin.h  plugin.cpp  README.md
+└── tests/        algo/  core/  console/  shell/  integration/  plugins/
+```
+
+The header layout `include/pash/<component>/` mirrors cloader, so includes read
+`#include <pash/core/Vault.h>`.
+
+---
+
+## 4. CLI experience
+
+### 4.1 Grammar and modes
+
+```
+pash [GLOBAL OPTIONS] [COMMAND [ARGS...]]
+```
+
+| Invocation | Mode | Behaviour |
+|---|---|---|
+| `pash cat /work/github` | **one-shot** | Runs one command. Unlocks only if the command needs it, saves if it changed anything, wipes the key, exits. |
+| `pash` on a TTY | **REPL** | Picks a profile, unlocks, shows the prompt `alice:/work/github> `. |
+| `pash < script` | **batch** | Roadmap: commands read line by line from non-TTY stdin. |
+
+The root parser uses CLI11's `prefix_command()`. Everything after the first positional
+argument is handed untouched to that command's own parser. So `pash -u alice rm -r /old`
+gives `-u alice` to pash and `-r /old` to `rm`.
+
+### 4.2 Global options
+
+| Option | Env | Meaning |
+|---|---|---|
+| `-u, --user <profile>` | `PASH_USER` | Profile to use (§5.3 explains how the default is resolved) |
+| `--home <dir>` | `PASH_HOME` | Data home (§11.1) |
+| `--password-stdin` | | Read the master password from the first line of stdin |
+| `--password-fd <n>` | | Read the master password from file descriptor *n* |
+| `--color <auto\|always\|never>` | `NO_COLOR` | Color policy. `auto` means only on a TTY with `TERM≠dumb`. |
+| `-y, --yes` | | Answer "yes" to confirmations (needed for destructive commands without a TTY) |
+| `-q, --quiet` | | Suppress informational stderr output |
+| `-v, --verbose` | | More diagnostics. `-vv` also sets `CLOADER_LOG=debug` before plugins load. |
+| `--plugin-dir <dir>` | `PASH_PLUGIN_PATH` | Extra plugin directory, for development. pash prints a notice when it is used. |
+| `--no-plugins` | | Safe mode: built-ins only |
+| `-h, --help` / `-V, --version` | | |
+
+There is **no option that takes a password or secret value on the command line.** Argv is
+visible in `ps` and lands in shell history. PassBashPro's `-p`, `export <pw>` and
+`checkout -u U -p P` are deliberately gone.
+
+### 4.3 Help
+
+- `pash help` lists commands grouped by category. Each line shows aliases and the access
+  needed (for example `needs unlock`). Plugins that failed to load are summarised at the
+  bottom.
+- `pash help <cmd>` and `pash <cmd> --help` show the same text, rendered by CLI11 through a
+  custom `CLI::Formatter` so every command looks the same.
+- Help never triggers a password prompt.
+
+### 4.4 Errors and exit codes
+
+Diagnostics go to **stderr** as `pash: <cmd>: <message>`. A hint line follows when the host
+can offer one:
+
+```
+pash: lss: unknown command
+hint: did you mean 'ls'?           # edit distance over names and aliases
+pash: cat: no profile found
+hint: create one with 'pash profile create <name>'
+```
+
+| Code | Name | When |
+|---|---|---|
+| 0 | `Ok` | |
+| 1 | `Error` | The command failed (not found, already exists, …) |
+| 2 | `Usage` | Bad arguments, unknown command |
+| 3 | `AuthFailed` | Wrong master password (after 3 attempts on a TTY) |
+| 4 | `NeedsInteraction` | A password or confirmation is needed but no TTY or password source is available |
+| 5 | `Busy` | The vault is locked by another process, or it changed on disk mid-operation |
+| 130 | `Interrupted` | Ctrl-C |
+
+### 4.5 Output discipline
+
+- **Data goes to stdout; everything else goes to stderr.** This includes prompts, notices,
+  warnings and errors. `pash ls -1 /work | grep git` works.
+- **Prompts never hang a pipeline.** They read from the controlling terminal (`/dev/tty`,
+  `CONIN$` on Windows), not stdin, the way `ssh` and `gpg` do. A pipe on stdin therefore still
+  allows a password prompt. With no controlling terminal the command exits with code 4
+  instead of waiting forever.
+- **Destructive commands** (`rm -r`, `profile delete`, plaintext export) ask for
+  confirmation on a TTY. They require `--yes` otherwise.
+
+### 4.6 Secrets in the UI
+
+- `cat` masks fields marked sensitive (`******`) unless `--show` is given. This replaces the
+  old `more`.
+- `set ENTRY FIELD` without a value prompts with hidden input and asks for confirmation.
+  `--stdin` reads the value from stdin. A value on the command line is accepted but warned
+  about, unless the field is non-sensitive.
+- `copy ENTRY [FIELD]` copies to the clipboard, defaulting to the first sensitive field.
+  The clipboard is cleared after `clipboard-clear` seconds (default 30), and only if it still
+  holds what pash put there (compared by hash). In one-shot mode the process is about to
+  exit, so a detached helper (`pash --internal-clear-clipboard`) does the clearing.
+- `$N` result variables hold **paths, never secret values**. This differs from PassBashPro,
+  which stored values in `$0`–`$9`.
+
+### 4.7 REPL
+
+- **Prompt:** `<profile>:<cwd>> `, colored when allowed.
+- **Line editing:** Emacs-style keys, history on ↑/↓, Ctrl-C clears the line, Ctrl-D on an
+  empty line exits, Ctrl-L clears the screen.
+- **Tab completion** works like bash: the common prefix first, then a list on the second
+  Tab. It completes command names, option names, and argument values by kind: vault paths,
+  fields, profiles, files (§9.9).
+- **History** is kept in memory only, never on disk, because command lines can contain entry
+  names and values. Lines starting with a space are not recorded (like bash
+  `HISTCONTROL=ignorespace`). `history -c` clears it.
+- **`$N`:** `ls` and `find` number their results. `cat $2` uses result 2. Expansion
+  produces exactly one argument, so values containing spaces are not split, which fixes a
+  PassBashPro bug.
+- **Auto-lock:** after `auto-lock` minutes idle (default 10), the REPL wipes the key, the
+  decrypted vault, `$N` and any snapshot. The next vault command prompts again.
+
+---
+
+## 5. Permission and session model
+
+### 5.1 Access levels
+
+Every command declares a **minimum** access level. An invocation may raise it after parsing
+its arguments (`Invocation::Required()`, §9.8): for example `gen` needs `None`, but
+`gen --set ENTRY FIELD` needs `Write`.
+
+| Level | The host guarantees | The command can reach | Examples |
+|---|---|---|---|
+| `None` | nothing | console, services | `help`, `version`, `gen`, `plugins`, `profile list`, `profile create` |
+| `Profile` | a profile is resolved; the vault stays **locked** (no key in memory) | `GetProfile()`: profile directory and encrypted files | `git`, `archive`, `profile info` |
+| `Read` | the vault is unlocked | `GetVault()`: a `const core::Vault&` | `ls`, `cat`, `tree`, `find`, `copy`, `export` |
+| `Write` | the vault is unlocked and a transaction is open | `EditVault()`: a `core::Vault&` | `mkdir`, `touch`, `set`, `rm`, `mv`, `import`, `gen --set` |
+
+Levels are ordered: `None < Profile < Read < Write`. Each one implies the levels below it.
+
+### 5.2 Command flags
+
+| Flag | Effect |
+|---|---|
+| `Reauth` | Always re-enter the master password, even if already unlocked (`profile passwd`, `profile delete`, plaintext `export`) |
+| `Destructive` | Confirm on a TTY, otherwise require `--yes` |
+| `Interactive` | Needs a TTY (`edit`). Fails with exit code 4 otherwise. |
+| `ReplOnly` | Meaningless one-shot (`cd`, `exit`, `lock`). Fails with a usage error outside the REPL. |
+| `ModifiesFiles` | At `Profile` level, take the **exclusive** lock (`git`, `archive` writes) |
+| `EntryScoped` | Offered inside the nested `edit` mode (§5.7) |
+| `Hidden` | Not listed by `help` |
+
+### 5.3 The dispatcher
+
+The same pipeline runs a one-shot command and every REPL line:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant D as Dispatcher (shell)
+    participant C as Command (plugin)
+    participant S as Session (shell)
+    participant V as core::VaultStore
+    U->>D: pash -u alice cat /work/github
+    D->>D: resolve "cat" in registry (unknown → hint, exit 2)
+    D->>D: check flags vs mode (ReplOnly / Interactive)
+    D->>C: NewInvocation(), Define(fresh CLI::App)
+    D->>D: parse args (usage error → exit 2, never prompts)
+    D->>S: Ensure(max(Info().access, inv.Required()))
+    S->>S: resolve profile, take shared lock
+    S->>U: master password? (/dev/tty)
+    S->>V: Open(pash.db, password) → Argon2id → AEAD open
+    D->>C: Run(Context granting Read)
+    C-->>D: ExitCode::Ok
+    D->>S: release lock, wipe key and vault (one-shot)
+    D-->>U: exit 0
+```
+
+1. **Resolve the command** by name or alias. An unknown name gets a hint and exit code 2.
+2. **Check flags against the mode.** `ReplOnly` outside the REPL is a usage error.
+   `Interactive` without a TTY gives exit code 4.
+3. **Define and parse.** The command creates a fresh `Invocation`, which defines its
+   options on a fresh `CLI::App`. The host then parses. `--help` and usage errors end the
+   dispatch here, before any password prompt.
+4. **`Session::Ensure(need)`**, where `need = max(Info().access, inv->Required())`:
+   - **Profile resolution:** `-u`, then `PASH_USER`, then the REPL's current profile, then
+     `default-profile` in `pash.conf`, then the only existing profile. Otherwise exit 1 with
+     the list of profiles and a hint.
+   - **Lock:**
+
+     | Level | Lock |
+     |---|---|
+     | `Profile` (no `ModifiesFiles`), `Read` | shared |
+     | `Write`, `ModifiesFiles` | exclusive |
+
+     The lock is on `pash.lock` (§6.7). If it can't be taken within a short timeout, exit 5.
+   - **Unlock** (when `need ≥ Read` and the vault isn't unlocked, or `Reauth` is set) goes
+     through the unlock-source chain (§5.4).
+   - **Stale check:** if the vault is already unlocked (REPL), re-read the plaintext header
+     and compare its `generation`. If it changed and the salt is the same, reload with the
+     cached key; if the salt changed, re-prompt.
+5. **Build the `Context`** with exactly `need`. Its accessors check the level and throw
+   `sdk::AccessDenied` on violation. The dispatcher reports that as a bug in the plugin,
+   because the declared level was wrong.
+6. **Run inside a transaction**, for `Write`:
+   - Snapshot the vault (`core::Vault` is deep-copyable; vaults are small) and record
+     `Revision()`.
+   - Run the command.
+   - **On failure or exception:** restore the snapshot. The vault is never left
+     half-modified.
+   - **On success with a changed revision:** save atomically (§6.6) while still holding the
+     exclusive lock.
+7. **Release the lock.** In one-shot mode, wipe the key and the decrypted vault, then exit.
+
+**Saving happens after every successful `Write` command.** There is no `save` command and no
+"unsaved changes" state. Edits can't be lost to a crash or to `git pull`, both of which were
+real data-loss paths in PassBashPro.
+
+### 5.4 Where the master password comes from
+
+`Session` asks an ordered chain of `UnlockSource`s. The first one that produces a password
+wins:
+
+1. **Already unlocked**: the REPL key is cached (skipped for `Reauth`).
+2. **`--password-fd N` / `--password-stdin`**: for scripts.
+3. **`password-command`** in `pash.conf`: its stdout is the password. Examples are
+   `secret-tool lookup pash alice` and `security find-generic-password -w …`.
+4. **TTY prompt** on the controlling terminal, hidden input, up to 3 attempts.
+5. Otherwise exit with code 4 (`NeedsInteraction`).
+
+A plain `PASH_PASSWORD` environment variable is deliberately **not** supported. Child
+processes such as `git` inherit the environment, and it shows up in `/proc/<pid>/environ`.
+
+The chain is an interface, so a future key-caching agent (like `ssh-agent`) can be inserted
+at position 2 without touching commands (§15).
+
+### 5.5 Concurrency
+
+- **The lock file is separate.** `pash.db` is replaced on every save by a rename, so it
+  can't be the lock target. Advisory locks use `flock` on POSIX and `LockFileEx` on
+  Windows.
+- **Readers take a shared lock.** On Windows this also keeps a writer from replacing a file
+  that is being read.
+- **The REPL holds no lock while idle.** Before each vault command it checks the header
+  `generation` (step 4), so changes made by another `pash` process or by `git pull` are picked
+  up.
+- **`git` runs with the `Profile` level and `ModifiesFiles`.** It holds the exclusive lock
+  while git runs, so no pash process saves in the middle of a pull. The next vault command
+  reloads through the stale check.
+
+### 5.6 What "non-login" means
+
+There is no login step any more. "Logging in" was really two things, and pash keeps them
+apart:
+
+- **choosing a profile**: `-u`, `PASH_USER`, `default-profile`, or the only profile;
+- **unlocking the vault**: done just in time, and only when the command needs `Read` or
+  higher.
+
+So `pash gen -n 5`, `pash help`, `pash profile list` and `pash git push` never ask for a
+password. `pash cat /work/github` asks once and exits. The REPL unlocks once at start and
+keeps the key until `lock`, auto-lock or exit.
+
+### 5.7 Nested `edit` mode
+
+`edit ENTRY` is `Read` + `Interactive`. It doesn't edit anything itself. It asks the host
+for a nested REPL scoped to one entry:
+
+```cpp
+ctx.GetServices().RunNested({ .prompt = "edit /work/github> ",
+                              .scope  = entryPath,
+                              .filter = sdk::CommandFlag::EntryScoped });
+```
+
+- **Commands offered:** only commands flagged `EntryScoped`: `set`, `unset`, `field`, `cat`,
+  `copy`, `gen`, plus `help` and `exit`.
+- **Optional `ENTRY`:** those commands take their entry through `sdk::arg::EntryOrScope`, so
+  the positional is optional inside the scope. `set password` means
+  `set /work/github password`.
+- **Same machinery:** each nested line goes through the normal dispatcher, so it gets the
+  same parsing, permissions, transaction and autosave.
+- **`exit` returns to the outer REPL.** It does not quit pash.
+
+### 5.8 Security posture and hygiene
+
+- **Trust model:** access levels are an API contract, **not a sandbox**. A plugin is
+  in-process native code and could read memory directly. Protection comes from loading only
+  trusted plugins (§9.7). The SDK's job is to make honest plugins hard to get wrong.
+- **Only the host prompts for the master password.** The key and the `Session`
+  implementation never leave the executable. Plugins never see the key.
+- **Wiping:**
+  - The password is read into an `algo::SecureString` and wiped right after the KDF.
+  - The derived key lives in an `algo::SecureBuffer`: wiped with `crypto_wipe` and
+    `mlock`-ed on a best-effort basis.
+  - Both are wiped on `lock`, auto-lock, profile switch and exit.
+- **Process hardening at startup:**
+  - `setrlimit(RLIMIT_CORE, 0)`.
+  - `prctl(PR_SET_DUMPABLE, 0)` on Linux.
+  - `umask(077)` before creating any file.
+  - On Windows, `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`.
+- **Known limitation:** decrypted values live in `std::string`s inside `core::Vault`. Their
+  copies and reallocations can't be guaranteed wiped. A secure allocator for field values is
+  a possible later improvement.
+
+---
+
+## 6. Core: data model and storage
+
+### 6.1 Model
+
+```cpp
+namespace pash::core {
+
+struct Field {
+    std::string name;
+    std::string value;
+    bool sensitive = false;   // explicit; guessed only at creation (see below)
+};
+
+enum class NodeKind { Group, Entry };
+
+class PASH_CORE_API Node {
+public:
+    virtual ~Node();                         // key function, in Node.cpp
+    virtual NodeKind Kind() const = 0;
+    const std::string& Name() const;
+    const Group* Parent() const;             // nullptr for the root
+    VaultPath Path() const;
+};
+
+class PASH_CORE_API Group final : public Node {
+public:
+    std::span<const std::unique_ptr<Node>> Children() const;   // sorted: groups first, then by name
+    const Node* Child(std::string_view name) const;
+};
+
+class PASH_CORE_API Entry final : public Node {   // PassBashPro's <Item>
+public:
+    std::span<const Field> Fields() const;        // order is meaningful (replaces `weight`)
+    const Field* FindField(std::string_view nameOrIndex) const;   // "password" or "#2"
+    Field& SetField(std::string name, std::string value, std::optional<bool> sensitive = {});
+    void RemoveField(std::string_view nameOrIndex);
+    void RenameField(std::string_view from, std::string to);
+    void MoveField(std::string_view name, std::size_t newIndex);
+};
+
+class PASH_CORE_API Vault {
+public:
+    Vault();
+    Vault(const Vault&);                     // deep copy, used for transaction snapshots
+    Vault& operator=(const Vault&);
+
+    const Group& Root() const;
+    const Node* Find(const VaultPath& path) const;
+    const Group& GetGroup(const VaultPath& path) const;   // throws NotFound / NotAGroup
+    const Entry& GetEntry(const VaultPath& path) const;   // throws NotFound / NotAnEntry
+
+    Group& CreateGroup(const VaultPath& path, bool parents = true);
+    Entry& CreateEntry(const VaultPath& path, bool parents = true);
+    Entry& EditEntry(const VaultPath& path);
+    void Remove(const VaultPath& path, bool recursive = false);
+    void Move(const VaultPath& source, const VaultPath& targetGroup);
+    void Rename(const VaultPath& path, std::string newName);
+
+    void Walk(const VaultPath& from, const std::function<WalkAction(const Node&, int depth)>& visit) const;
+
+    std::uint64_t Revision() const;          // increments on every mutation; drives dirty tracking
+};
+
+} // namespace pash::core
+```
+
+Rules:
+
+- **Names:**
+  - Sibling names are unique across groups and entries. Comparison is exact (case-sensitive).
+  - A name must not be empty, `.` or `..`, and must not contain `/` or control characters.
+- **Creating entries:** an entry can be created only inside a group. PassBashPro could create
+  a group under an item; that bug is fixed here.
+- **Moving:** `Move` rejects moving a group into itself or one of its descendants, and name
+  clashes.
+- **Sensitive fields:** a new field is marked sensitive when its name matches
+  `password|passwd|pwd|pin|token|secret|key` (case-insensitive) and the caller didn't decide
+  explicitly. PassBashPro checked only the first three patterns because of a count bug.
+  After creation the flag only changes explicitly, via `field ENTRY sensitive NAME on|off`.
+- **Errors:** all mutations throw typed errors derived from `core::Error`:
+
+  | Error | Exit code |
+  |---|---|
+  | `NotFound`, `AlreadyExists`, `InvalidName`, `NotAGroup`, `NotAnEntry`, `InvalidMove` | 1 |
+  | `AuthError` | 3 |
+  | `FormatError` | 1 |
+  | `IoError` | 1 |
+  | `BusyError` | 5 |
+
+### 6.2 Paths
+
+`VaultPath` is an immutable, normalised list of segments.
+
+| Input | Meaning |
+|---|---|
+| `/` | root (PassBashPro used `./`) |
+| `/work/github` | absolute |
+| `github`, `./github` | relative to the session's cwd |
+| `..`, `../x` | parent; `..` at the root stays at the root |
+| `$3` | REPL result 3, expanded by the tokenizer before parsing |
+
+When displayed, groups end in `/` (`/work/`) and entries don't (`/work/github`). The cwd
+is always a group.
+
+### 6.3 Payload codec
+
+The decrypted payload is XML, written with the already-vendored tinyxml2, behind a
+`VaultCodec` interface so another encoding could be added later:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<pash version="1">
+  <group name="work">
+    <entry name="github">
+      <field name="username" value="tony"/>
+      <field name="password" value="s3cret" sensitive="true"/>
+    </entry>
+  </group>
+</pash>
+```
+
+tinyxml2 is a **private** dependency of core. No tinyxml2 type appears in a public header.
+
+### 6.4 Container format: `pash.db` v1
+
+All integers are little-endian. The header (bytes 0–87) is plaintext and authenticated: the
+whole header is passed as associated data to the AEAD, so any change to its parameters is
+detected.
+
+| Offset | Size | Field | Notes |
+|---|---|---|---|
+| 0 | 8 | magic | `PASHVLT\0` |
+| 8 | 2 | format version | `1` |
+| 10 | 1 | KDF id | `1` = Argon2id |
+| 11 | 1 | AEAD id | `1` = XChaCha20-Poly1305 |
+| 12 | 4 | KDF memory (KiB) | default 65536 (64 MiB) |
+| 16 | 4 | KDF passes | default 3 |
+| 20 | 4 | KDF lanes | default 1 (Monocypher's Argon2 is single-threaded) |
+| 24 | 16 | salt | random; new on every password change |
+| 40 | 16 | generation | random; new on every save, used for stale detection (§5.3) |
+| 56 | 24 | nonce | random; new on every save |
+| 80 | 8 | payload length | ciphertext length in bytes |
+| 88 | n | ciphertext | XChaCha20 of the payload |
+| 88+n | 16 | tag | Poly1305 MAC |
+
+- The key is `Argon2id(password, salt, memory, passes, lanes)`, 32 bytes.
+- A tag mismatch gives `AuthError`: **"wrong password or corrupted vault"**. Telling the two
+  apart without the key is impossible by design.
+- A bad magic number, an unknown version or an unknown algorithm id gives `FormatError`:
+  "not a pash vault" or "unsupported vault version N".
+- The KDF parameters are stored in the file, so they can be raised later
+  (`profile passwd --rehash`) without breaking older files.
+- Version 1 readers reject any version other than 1. A future version 2 adds a reader
+  alongside, not instead.
+
+### 6.5 Storage API (sketch)
+
+```cpp
+namespace pash::core {
+
+struct VaultHeader {                    // parsed plaintext header
+    algo::KdfParams kdf;
+    std::array<std::byte, 16> salt;
+    std::array<std::byte, 16> generation;
+};
+
+class PASH_CORE_API VaultStore {
+public:
+    static VaultHeader ReadHeader(const std::filesystem::path& file);    // no key needed
+    static UnlockedVault Open(const std::filesystem::path& file, algo::SecureString password);
+    static UnlockedVault Reopen(const std::filesystem::path& file, const UnlockedVault& previous); // reuse key if salt unchanged
+    static void Save(const std::filesystem::path& file, UnlockedVault& vault);        // new nonce + generation
+    static void Create(const std::filesystem::path& file, algo::SecureString password, algo::KdfParams = {});
+    static void ChangePassword(const std::filesystem::path& file, UnlockedVault& vault, algo::SecureString newPassword);
+};
+
+struct UnlockedVault {                  // move-only; owned by the shell's Session
+    Vault vault;
+    VaultHeader header;
+    algo::SecureBuffer key;             // 32 bytes, wiped on destruction
+};
+
+} // namespace pash::core
+```
+
+### 6.6 Atomic save
+
+1. Serialise and encrypt into memory.
+2. Write `pash.db.tmp` in the same directory (created with mode 0600), then `fsync` it.
+3. Copy the current `pash.db` to `pash.db.bak` (one generation of backup).
+4. Replace atomically: `rename` on POSIX, `MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`
+   on Windows.
+5. On POSIX, `fsync` the directory.
+
+A crash at any point leaves either the old or the new file, never a truncated one.
+PassBashPro truncated `data` in place, and `remaster` wrote `config` and `data` as two
+non-atomic steps.
+
+### 6.7 File locking
+
+`core::FileLock(path, Mode::Shared | Mode::Exclusive, timeout)` is an RAII wrapper around
+`flock` or `LockFileEx` on `pash.lock`. The shell decides which mode each command needs
+(§5.3). Core only provides the mechanism.
+
+### 6.8 Legacy reader and migration
+
+`core::legacy` reads PassBashPro profiles. The exact format is in
+[Appendix A](#appendix-a-legacy-passbashpro-format).
+
+```cpp
+namespace pash::core::legacy {
+bool IsLegacyProfile(const std::filesystem::path& dir);       // has config + data, no pash.db
+bool VerifyPassword(const std::filesystem::path& dir, std::string_view password);
+Vault Load(const std::filesystem::path& dir, std::string_view password);   // AuthError / FormatError
+Vault LoadPlainXml(const std::filesystem::path& file);        // old `order 66` dumps
+}
+```
+
+How legacy data maps to the new model:
+
+| Legacy | New |
+|---|---|
+| `<Group name=".">` (root) | root group |
+| `<Group name>` | group |
+| `<Item name>` | entry |
+| `<Entry key value weight>` | field; fields are sorted by (`weight`, `key`) and kept in that order |
+
+Sensitivity is guessed from the field names, the same way as for new fields.
+
+**Migration paths:**
+
+1. **Explicit:** `pash profile import-legacy <path> [--as NAME]`.
+   - `<path>` can be an old `.pash/` directory (offers each profile in it) or one profile
+     directory.
+   - The legacy password is asked for and verified. A new password is asked for (it may be
+     the same, but is encouraged to be stronger).
+   - The result is written as a new profile.
+2. **Automatic:** if a profile directory inside `PASH_HOME` holds legacy files and no
+   `pash.db` (the user copied it there), the first unlock migrates it.
+   - pash writes `pash.db` with the same password.
+   - The old `config` and `data` move to `legacy/`.
+   - A notice explains that `legacy/` can be deleted once the result has been checked.
+
+---
+
+## 7. Algo: cryptography
+
+```cpp
+namespace pash::algo {
+
+// ---- modern (vault format v1) ----
+struct KdfParams { std::uint32_t memoryKiB = 65536, passes = 3, lanes = 1; };
+SecureBuffer DeriveKey(const SecureString& password, std::span<const std::byte, 16> salt, const KdfParams&); // Argon2id
+void Seal(std::span<std::byte> cipher, std::span<std::byte, 16> tag, const SecureBuffer& key,
+          std::span<const std::byte, 24> nonce, std::span<const std::byte> ad, std::span<const std::byte> plain);
+bool Open(std::span<std::byte> plain, const SecureBuffer& key, std::span<const std::byte, 24> nonce,
+          std::span<const std::byte> ad, std::span<const std::byte> cipher, std::span<const std::byte, 16> tag);
+void RandomBytes(std::span<std::byte> out);   // getrandom / arc4random_buf / BCryptGenRandom
+void SecureWipe(void* data, std::size_t size) noexcept;
+
+class SecureBuffer;   // move-only byte buffer; mlock best-effort; wipes on destruction
+class SecureString;   // SecureBuffer holding UTF-8 text
+
+// ---- legacy (import only) ----
+std::array<std::uint8_t, 16> Md5(std::span<const std::byte> data);
+namespace xtea {   // 32 cycles, delta 0x9E3779B9, little-endian 32-bit words
+void DecryptEcb(std::span<std::byte> data, std::span<const std::uint8_t, 16> key);   // size % 8 == 0
+void EncryptEcb(std::span<std::byte> data, std::span<const std::uint8_t, 16> key);   // tests only
+}
+
+} // namespace pash::algo
+```
+
+- **Modern primitives:** they wrap Monocypher 4.x: `crypto_argon2` with `CRYPTO_ARGON2_ID`,
+  `crypto_aead_lock` and `crypto_aead_unlock` (XChaCha20-Poly1305), and `crypto_wipe`.
+  Monocypher has no random-number generator, so `RandomBytes` uses the OS source directly.
+- **Legacy primitives:** ported from PassBashPro's `Hash/` (standard RFC 1321 MD5) and
+  `TEA/`. The old code relied on `unsigned long` being 4 bytes and on native byte order,
+  which only holds on MSVC/x86. The port uses `std::uint32_t` and explicit little-endian
+  load and store, so it produces the same bytes on every platform.
+- The old `tea` command and its stand-alone file encryption are not carried over.
+
+---
+
+## 8. Console: terminal I/O
+
+`pash::console` replaces PassBashPro's Windows-only `cnsl` library (`conio.h`,
+`SetConsoleCursorPosition`, `system("cls")`, …).
+
+| Class | Responsibility |
+|---|---|
+| `Terminal` | Platform layer. `IsTty(stream)`; RAII `RawMode` (termios / `SetConsoleMode`); `ReadKey(timeout) → std::optional<KeyEvent>` (ANSI escape decoding with an ESC timeout on POSIX, where `0x7F` is Backspace; `ReadConsoleInputW` with UTF-16→UTF-8 on Windows); `Size()` with `SIGWINCH`; Windows startup sets the UTF-8 code page and enables VT processing. The terminal is restored on exit and on fatal signals. |
+| `Printer` | Separate `Out()` and `Err()` streams with SGR styles under a `ColorPolicy` (`auto`/`always`/`never`, `NO_COLOR`, `TERM=dumb`). Helpers: `Table` (used by `cat`) and `Tree` (used by `tree`). |
+| `LineEditor` | Single-line editor with Emacs keys and a `History` object (dedupe, size cap, ignore-space). Completion: `std::function<Completion(std::string_view line, std::size_t cursor)>` returning a replace range and candidates. UTF-8-aware cursor movement. Optional read timeout, used for auto-lock. Returns `Line`, `Eof`, `Interrupted` or `Timeout`. Without a TTY it falls back to `std::getline`. |
+| `Prompts` | `ReadSecret(prompt)`, `ReadSecretConfirmed(prompt)`, `Confirm(question, default)`, `ReadLine(prompt, default)`, `Choose(question, options)`. They read from the controlling terminal (§4.5). |
+| `Console` | Bundles the above. One instance is created by the shell and passed down through `sdk::Context`. **No globals.** |
+
+Tests drive `LineEditor` and `Prompts` through a fake `Terminal` that replays key events and
+captures output.
+
+---
+
+## 9. Plugin system
+
+### 9.1 Binary-boundary rules
+
+Plugins and the host exchange C++ objects (`std::string`, `std::vector`, `CLI::App`, virtual
+calls, exceptions). **This is a C++ ABI.** It works because everything is built with the
+same toolchain and configuration, normally in-tree. The rules that make it reliable:
+
+- **Same compiler, standard library and build type.**
+  - On MSVC: `/MD` everywhere (`CMAKE_MSVC_RUNTIME_LIBRARY`). A Debug plugin must never load
+    into a Release host. The ABI tag in §9.3 detects this.
+- **Hidden visibility by default.**
+  - Set `CXX_VISIBILITY_PRESET hidden` and `VISIBILITY_INLINES_HIDDEN ON`.
+  - Mark exports with macros from `generate_export_header`: `PASH_CORE_API`,
+    `PASH_CONSOLE_API`, `PASH_SDK_API`.
+  - Linux then behaves like Windows, so a missing export fails at link time on every
+    platform instead of only on Windows.
+- **Polymorphic or thrown types that cross the boundary:**
+  - They are exported and have an out-of-line key function (the virtual destructor, defined
+    in a `.cpp`).
+  - That gives exactly one vtable and one typeinfo per process, so `catch (const core::NotFound&)`
+    works across libraries on libstdc++, libc++ and MSVC.
+- **Headers hold no state.** No function-local statics in inline functions and no mutable
+  `inline` variables. Otherwise every library gets its own "singleton".
+- **Never set `BUILD_SHARED_LIBS` globally.** It would turn vendored static libraries into
+  shared ones.
+
+### 9.2 Entry point
+
+Every plugin exports the same un-namespaced class name, `PashPlugin`. cloader opens each
+library with `RTLD_LOCAL` and looks symbols up per handle, so identical names in different
+plugins never clash. The un-namespaced name also avoids cloader's namespace-macro bug (§14).
+
+```cpp
+// pash/sdk/Plugin.h (sketch)
+#if defined(_WIN32)
+#define PASH_PLUGIN_EXPORT __declspec(dllexport)
+#else
+#define PASH_PLUGIN_EXPORT __attribute__((visibility("default")))
+#endif
+
+#define PASH_EXPORT_PLUGIN(PluginClass)                                                     \
+    extern "C" PASH_PLUGIN_EXPORT cloader::Loadable*                                        \
+    Cloader_NewLoadableInstance_PashPlugin(void* args)                                      \
+    {                                                                                       \
+        auto* handshake = static_cast<PashHandshake*>(args);                                \
+        if (!pash::sdk::detail::Accept(handshake))                                          \
+            return nullptr;                                                                 \
+        auto* plugin = new PluginClass();                                                   \
+        handshake->outPlugin = plugin;                                                      \
+        return plugin;                                                                      \
+    }                                                                                       \
+    extern "C" PASH_PLUGIN_EXPORT void                                                      \
+    Cloader_DeleteLoadableInstance_PashPlugin(cloader::Loadable* instance)                  \
+    {                                                                                       \
+        delete instance;                                                                    \
+    }
+```
+
+The macro adds its **own export attribute**. cloader's `DECLARE_CLOADER_NEW_INSTANCE` has
+`CLOADER_EXPORT`, which is the same.
+
+### 9.3 Handshake and versioning
+
+The host passes a C-layout struct through cloader's `void* args`. It is checked **inside the
+plugin** (`Accept` is inline) before any C++ object is exchanged:
+
+```cpp
+extern "C" struct PashHandshake {
+    std::uint32_t magic;            // 'PASH'
+    std::uint32_t size;             // sizeof(PashHandshake) as compiled into the host
+    std::uint32_t apiMajor, apiMinor;
+    const char*   abiTag;           // host's PASH_ABI_TAG
+    // written by the plugin:
+    std::uint32_t outApiMajor, outApiMinor;
+    const char*   outAbiTag;
+    const char*   outError;         // static string inside the plugin; copy before unloading
+    pash::sdk::Plugin* outPlugin;   // typed pointer; see §9.4
+};
+```
+
+`Accept()` rejects the plugin, returning `nullptr` with `outError` set, unless all of these
+hold:
+
+- the magic matches and the size is large enough;
+- the API major versions are equal;
+- the plugin's minor version is no newer than the host's;
+- `strcmp(abiTag, PASH_ABI_TAG) == 0`.
+
+`PASH_ABI_TAG` is a string built by the preprocessor, so it records how each binary was
+*actually* compiled. It is made from:
+
+- the compiler id and major version;
+- `_GLIBCXX_USE_CXX11_ABI` or `_LIBCPP_ABI_VERSION`;
+- `_ITERATOR_DEBUG_LEVEL` (MSVC);
+- `CLI11_VERSION`;
+- the API major version.
+
+On rejection cloader throws `InstantiationException`. The host reports both sides, for
+example "cat: built for SDK 2.0 (gcc-15/cxx11), host has SDK 1.3". **No virtual function is
+ever called on a mismatched object.**
+
+`PASH_SDK_API_MAJOR` and `PASH_SDK_API_MINOR` live in the generated `pash/sdk/Version.h`
+(§13). Bump the minor version for additive changes. Bump the major version for any change
+to the layout or vtable of an SDK type.
+
+### 9.4 No cross-library `dynamic_cast`
+
+`ClassLoader<T>::NewInstance` does `dynamic_cast<T*>(Loadable*)`. `cloader::Loadable` is
+header-only and has no key function, so every image has its own weak copy of its typeinfo.
+
+| Runtime | How typeinfo is compared | Result for this cast |
+|---|---|---|
+| libstdc++ | falls back to comparing names | works |
+| MSVC | compares decorated names | works |
+| libc++ (macOS, and clang + libc++ on Linux) | compares addresses | can fail spuriously |
+
+So the host instantiates `ClassLoader<cloader::Loadable>` (casting to the same type is a
+no-op). It takes the typed `sdk::Plugin*` from `handshake.outPlugin`, which the plugin
+filled in from its own `new`. RTTI is then needed only for exceptions, and the key-function
+rule covers those.
+
+### 9.5 Loading sequence and lifetime
+
+```mermaid
+sequenceDiagram
+    participant PM as PluginManager (shell)
+    participant CL as cloader ClassLoader of Loadable
+    participant P as cat.so
+    PM->>PM: discover, trust-check, canonical absolute path
+    PM->>CL: ClassLoader(path, "PashPlugin") → dlopen(RTLD_LAZY | RTLD_LOCAL)
+    PM->>CL: NewInstance(&handshake)
+    CL->>P: Cloader_NewLoadableInstance_PashPlugin(&handshake)
+    P->>P: Accept(handshake)
+    alt compatible
+        P-->>PM: CatPlugin* (and handshake.outPlugin)
+        PM->>P: Info(), Register(registrar)
+    else rejected
+        P-->>CL: nullptr
+        CL-->>PM: InstantiationException
+        PM->>PM: copy out* strings, report, then destroy loader (after the catch)
+    end
+```
+
+```cpp
+struct LoadedPlugin {                                             // destroyed bottom-up
+    std::unique_ptr<cloader::ClassLoader<cloader::Loadable>> loader;   // dlclose happens LAST
+    cloader::LoadablePtr<cloader::Loadable> instance;              // deleted via the plugin's own delete fn
+    sdk::Plugin* plugin = nullptr;                                 // borrowed (== instance.get())
+    std::vector<const sdk::Command*> commands;                     // borrowed; owned by the plugin
+};
+```
+
+**Lifetime rules:**
+
+- **Plugins are loaded once at startup and never unloaded while pash runs.** Loading about 20
+  small libraries is cheap.
+- **Everything created by plugin code dies before its library is unloaded.** That covers
+  commands, invocations, the `std::function`s and validators stored inside a `CLI::App`, and
+  completion candidates. Invocations and `CLI::App`s live for a single dispatch, so this
+  holds naturally.
+- **Shutdown is explicit.** `main()` calls `Shell::Shutdown()` instead of relying on static
+  destructors, in this order:
+  1. wipe the session;
+  2. clear the registry, completion caches and `$N`;
+  3. call `Plugin::Shutdown()` on each plugin;
+  4. reset the instances;
+  5. reset the loaders in reverse load order.
+
+  This also matters because cloader's `UnloadLibrary` reads a static map that may already be
+  destroyed during static destruction.
+- **Keep the loader alive through the `catch`.** `InstantiationException` can hold an
+  `exception_ptr` to an object thrown by plugin code. The loader must outlive that exception
+  object, so it must not be a local inside the `try` block.
+- **No non-trivial globals or static registrars in plugins.** Static initializers run during
+  `dlopen`, before the handshake can reject the plugin.
+
+### 9.6 Error handling at the boundary
+
+The dispatcher wraps **every** call into plugin code: `Register`, `NewInvocation`, `Define`,
+parse, `Required`, `Run`, `Complete`.
+
+| Caught | Reported as | Exit |
+|---|---|---|
+| `CLI::ParseError` | usage message (or help text for `CallForHelp`) | 2 (0 for help) |
+| `sdk::Error` | its message and hint | its code |
+| `core::Error` | its message | mapped (§6.1) |
+| `sdk::AccessDenied` | "internal error: plugin 'x' declared access Read but requested Write" | 1 |
+| `std::exception`, `...` | "internal error in plugin 'x': …" | 1 |
+
+Messages are copied into host-owned strings **inside** the `catch`, and no `exception_ptr`
+from plugin code is kept after it. If `Register` throws, only that plugin is disabled.
+Completion callbacks are `noexcept` where they meet the line editor.
+
+### 9.7 Discovery and trust
+
+A plugin can read the decrypted vault, so loading one is equivalent to trusting it
+completely.
+
+**Search order** (all paths canonical and absolute; never a bare name, which would trigger
+the system library search):
+
+1. **The bundled directory.** It is baked in relative to the executable
+   (`PASH_REL_PLUGIN_DIR`; §11.2). The executable's location comes from `/proc/self/exe`,
+   `_NSGetExecutablePath` or `GetModuleFileNameW`, never from `argv[0]` or the current
+   directory.
+2. **`--plugin-dir` / `PASH_PLUGIN_PATH`**, with a notice on stderr.
+3. **`<PASH_HOME>/plugins/`**, only if `allow-user-plugins = true` in `pash.conf`.
+
+**Never loaded from:**
+
+- the current directory;
+- anything under `<PASH_HOME>/vault/`. Profile directories are git-synced, so a compromised
+  remote could push a library into them.
+
+**POSIX trust check** (in the spirit of ssh's `StrictModes`):
+
+- The file and every directory up to the plugin root must be owned by root or the current
+  user.
+- None of them may be group- or world-writable.
+- The file must be a regular file, and symlinks must not lead outside the root.
+
+On Windows the hardened DLL search order (§5.8) applies.
+
+**Selection:**
+
+- Every file with the platform's module suffix is loaded, in sorted order. Files are
+  de-duplicated by identity (device and inode, or the Windows file id).
+- Built-in names can't be shadowed.
+- Otherwise the priority is bundled, then explicit, then user plugins. The first loaded wins
+  and the duplicate gets a warning.
+- `disabled-plugins = git, archive` in `pash.conf` skips listed plugins.
+- `--no-plugins` loads none.
+- **A load failure is a warning, never fatal.** `pash plugins` lists every candidate with
+  its status (loaded, rejected, failed or untrusted) and the reason. cloader turns every
+  `dlopen` failure into `FileNotFoundException`, so the manager checks file existence and
+  permissions first, and `-vv` turns on `CLOADER_LOG` to show `dlerror()`.
+
+### 9.8 SDK API (sketch)
+
+```cpp
+namespace pash::sdk {
+
+enum class Access : std::uint8_t { None, Profile, Read, Write };
+
+namespace CommandFlag {
+enum : std::uint32_t {
+    None          = 0,
+    Interactive   = 1u << 0,
+    ReplOnly      = 1u << 1,
+    Destructive   = 1u << 2,
+    Reauth        = 1u << 3,
+    ModifiesFiles = 1u << 4,
+    EntryScoped   = 1u << 5,
+    Hidden        = 1u << 6,
+};
+}
+
+enum class ExitCode : int { Ok = 0, Error = 1, Usage = 2, AuthFailed = 3, NeedsInteraction = 4, Busy = 5, Interrupted = 130 };
+
+struct CommandInfo {
+    std::string name;                     // "ls"
+    std::string summary;                  // one line for `help`
+    std::string category;                 // "Navigation", "Fields", "Sync", …
+    std::vector<std::string> aliases;     // {"l"}
+    Access access = Access::None;         // minimum
+    std::uint32_t flags = CommandFlag::None;
+};
+
+struct PluginInfo { std::string name, version, description; };
+
+class PASH_SDK_API Invocation {           // one per dispatch, help render or completion request
+public:
+    virtual ~Invocation();
+    virtual void Define(CLI::App& app) = 0;          // fresh, host-owned App; bind options to members
+    virtual Access Required() const;                 // called after parse; default: Access::None
+    virtual ExitCode Run(Context& ctx) = 0;
+    virtual void Complete(const CompletionRequest& request, Completions& out) noexcept;   // optional
+};
+
+class PASH_SDK_API Command {
+public:
+    virtual ~Command();
+    virtual const CommandInfo& Info() const = 0;
+    virtual std::unique_ptr<Invocation> NewInvocation() const = 0;
+};
+
+class PASH_SDK_API Registrar {
+public:
+    virtual ~Registrar();
+    virtual void Add(const Command& command) = 0;    // non-owning; the plugin owns its commands
+};
+
+class PASH_SDK_API Plugin : public cloader::Loadable {
+public:
+    ~Plugin() override;                              // key function in pash-sdk
+    virtual PluginInfo Info() const = 0;
+    virtual void Register(Registrar& registrar) = 0;
+    virtual void Shutdown() noexcept {}
+};
+
+struct ProfileInfo {
+    std::string name;
+    std::filesystem::path directory;                 // <PASH_HOME>/vault/<name>
+    std::filesystem::path vaultFile;                 // .../pash.db (encrypted)
+};
+
+class PASH_SDK_API Session {
+public:
+    virtual ~Session();
+    virtual bool IsInteractive() const = 0;          // REPL or nested shell
+    virtual const core::VaultPath& Cwd() const = 0;
+    virtual void SetCwd(const core::VaultPath& path) = 0;
+    virtual core::VaultPath Resolve(std::string_view userPath) const = 0;   // relative to cwd
+    virtual std::optional<core::VaultPath> Scope() const = 0;              // set inside `edit`
+    virtual void SetResults(std::vector<core::VaultPath> results) = 0;     // $1..$N
+};
+
+class PASH_SDK_API Services {
+public:
+    virtual ~Services();
+    virtual ProcessResult RunProcess(const ProcessSpec& spec) = 0;  // argv vector + cwd; never a shell
+    virtual Clipboard& GetClipboard() = 0;                          // set / clear with auto-clear
+    virtual ExitCode RunNested(const NestedShellSpec& spec) = 0;    // §5.7
+};
+
+class PASH_SDK_API Context {                  // implemented by the shell; one per dispatch
+public:
+    virtual ~Context();
+    virtual Access Granted() const = 0;
+    virtual console::Console& GetConsole() = 0;
+    virtual Session& GetSession() = 0;
+    virtual Services& GetServices() = 0;
+    virtual const ProfileInfo& GetProfile() = 0;   // needs Profile, else throws AccessDenied
+    virtual const core::Vault& GetVault() = 0;     // needs Read
+    virtual core::Vault& EditVault() = 0;          // needs Write (inside the host's transaction)
+};
+
+// Convenience for commands whose state is a plain struct:
+//   SimpleCommand<Args>(info, define: void(CLI::App&, Args&), execute: ExitCode(Context&, const Args&))
+template <class Args> class SimpleCommand;
+
+} // namespace pash::sdk
+```
+
+Accessors use a `Get` prefix (as cloader does with `GetMessage()`). A member called
+`Session()` that returns a `Session&` would change the meaning of the name inside the class,
+which is ill-formed.
+
+### 9.9 CLI11 integration and completion
+
+- **A fresh `CLI::App` and `Invocation` for every parse.** CLI11 writes parsed values into
+  bound variables and never resets them, so reusing an App in the REPL would leak values from
+  the previous line. Building an App costs microseconds.
+- **The host owns the App** and configures it consistently: name, the custom formatter,
+  `-h/--help`, `allow_windows_style_options(false)`. On Windows, `ensure_utf8(argv)` runs
+  before parsing.
+- **REPL lines** are tokenized by the shell (shell-like quotes and backslash escapes, `$N`
+  expansion) and then given to CLI11. CLI11's `parse(std::vector<std::string>&)` consumes
+  arguments in **reverse** order, so the shell passes a reversed copy.
+- **CLI11 configuration macros**, if any, are INTERFACE compile definitions on the vendored
+  target, so every library sees the same class layout.
+- **Typed arguments.** SDK helpers tag argument values with a completion kind through
+  `type_name()`. The tag doubles as the placeholder shown in help:
+
+  ```cpp
+  sdk::arg::Group(app, "group", _group, "Group to list");                // GROUP
+  sdk::arg::Entry(app, "entry", _entry, "Entry to show");                // ENTRY
+  sdk::arg::EntryOrScope(app, "entry", _entry, "Entry (default: edit scope)");
+  sdk::arg::Path(app, "path", _path, "Group or entry");                  // PATH
+  sdk::arg::FieldName(app, "field", _field, "Field name or #index");     // FIELD
+  sdk::arg::Profile(app, "profile", _profile, "Profile name");           // PROFILE
+  sdk::arg::LocalFile(app, "file", _file, "File on disk");               // FILE
+  ```
+
+- **How completion works:**
+
+  | Token being completed | Candidates |
+  |---|---|
+  | the first token | commands allowed in the current mode (or nested scope) |
+  | a token starting with `-` | the options of a throwaway `Define()`d App (`get_options()`) |
+  | a value | chosen by its kind tag, otherwise from `Invocation::Complete()` |
+
+  Vault paths are completed only while the vault is unlocked. **Completion never prompts.**
+- **Shell completion scripts** (`pash completion bash|zsh|fish|pwsh`, roadmap) complete
+  command and option names only. They never unlock the vault.
+
+> The CLI11 details above (`prefix_command`, `type_name`, `Formatter`, `ensure_utf8`, the
+> reversed vector `parse`) must be re-checked against the CLI11 release that gets pinned.
+
+### 9.10 Writing a plugin
+
+```cpp
+// plugins/ls/plugin.cpp
+#include <pash/sdk/sdk.h>
+
+namespace {
+
+using namespace pash;
+
+class LsInvocation final : public sdk::Invocation {
+public:
+    void Define(CLI::App& app) override
+    {
+        sdk::arg::Group(app, "group", _group, "Group to list (default: current group)");
+        app.add_flag("-1", _onePerLine, "One name per line, no decoration");
+    }
+
+    sdk::ExitCode Run(sdk::Context& ctx) override
+    {
+        sdk::Session& session = ctx.GetSession();
+        const core::Group& group = ctx.GetVault().GetGroup(session.Resolve(_group.value_or(".")));
+
+        std::vector<core::VaultPath> results;
+        for (const auto& child : group.Children()) {
+            sdk::ui::PrintNodeName(ctx.GetConsole(), *child, results.size() + 1, _onePerLine);
+            results.push_back(child->Path());
+        }
+        session.SetResults(std::move(results));
+        return sdk::ExitCode::Ok;
+    }
+
+private:
+    std::optional<std::string> _group;
+    bool _onePerLine = false;
+};
+
+class LsCommand final : public sdk::Command {
+public:
+    const sdk::CommandInfo& Info() const override { return _info; }
+    std::unique_ptr<sdk::Invocation> NewInvocation() const override { return std::make_unique<LsInvocation>(); }
+
+private:
+    sdk::CommandInfo _info{
+        .name = "ls",
+        .summary = "List the contents of a group",
+        .category = "Navigation",
+        .aliases = { "l" },
+        .access = sdk::Access::Read,
+    };
+};
+
+class LsPlugin final : public sdk::Plugin {
+public:
+    sdk::PluginInfo Info() const override { return { "ls", "1.0.0", "List groups and entries" }; }
+    void Register(sdk::Registrar& registrar) override { registrar.Add(_command); }
+
+private:
+    LsCommand _command;
+};
+
+} // namespace
+
+PASH_EXPORT_PLUGIN(LsPlugin)
+```
+
+```cmake
+# plugins/ls/CMakeLists.txt
+pash_add_plugin(ls SOURCES plugin.cpp plugin.h)
+```
+
+---
+
+## 10. Shell internals
+
+The executable (`pash/shell`) owns everything stateful. Its source files:
+
+| Module | Responsibility |
+|---|---|
+| `main.cpp` | `Shell shell; int code = shell.Run(argc, argv); shell.Shutdown(); return code;` with a last-resort `catch`. |
+| `Shell` | Process hardening (§5.8). Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. |
+| `Paths` | Executable directory, `PASH_HOME` resolution (§11.1), bundled plugin directory. |
+| `Config` | `<PASH_HOME>/pash.conf`: `key = value` lines, `#` comments. Unknown keys produce warnings. |
+| `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`. Detects legacy profiles. Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
+| `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, `$N` results, lock handles, idle timer. Implements `sdk::Session`. |
+| `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
+| `CommandRegistry` | Name and alias lookup, built-in precedence, conflict reporting, the "did you mean" index. |
+| `Dispatcher` | The pipeline in §5.3. Also builds `ContextImpl` and handles transactions. |
+| `ContextImpl` | Implements `sdk::Context` with access checks. |
+| `Repl` | Prompt, `LineEditor`, tokenizer, `$N` expansion, completion, auto-lock, nested shells. |
+| `PluginManager` | §9.5 and §9.7. |
+| `builtins/` | An internal plugin, registered through `ClassLoader<Loadable>(&Builtins::NewInstance)` so built-ins go through exactly the same path as external plugins. |
+| `platform/` | Executable path, data directories, process spawning (`posix_spawnp` / `CreateProcessW`, never `system()`), clipboard backends (Windows API; `pbcopy`; `wl-copy`/`xclip`/`xsel`; OSC 52 fallback), process hardening. |
+
+---
+
+## 11. Filesystem layout
+
+### 11.1 Data home
+
+`PASH_HOME` is resolved in order. The first match wins:
+
+1. `--home <dir>`
+2. the `PASH_HOME` environment variable
+3. **portable mode**: if `<exe_dir>/vault/` exists, the home is `<exe_dir>`
+4. the OS default:
+
+| OS | Default |
+|---|---|
+| Linux / BSD | `$XDG_DATA_HOME/pash`, falling back to `~/.local/share/pash` |
+| macOS | `~/Library/Application Support/pash` |
+| Windows | `%APPDATA%\pash` (`FOLDERID_RoamingAppData`) |
+
+```
+<PASH_HOME>/
+├── pash.conf                 # optional settings (below)
+├── plugins/                  # user plugins; ignored unless allow-user-plugins = true
+└── vault/
+    ├── alice/                # one directory per profile
+    │   ├── pash.db           # encrypted vault (§6.4)
+    │   ├── pash.db.bak       # previous version, written on each save
+    │   ├── pash.lock         # advisory lock file
+    │   ├── .git/             # optional, managed by the `git` plugin
+    │   ├── .gitignore        # written by `git init`: pash.lock, *.bak, *.tmp
+    │   ├── .gitattributes    # written by `git init`: pash.db binary
+    │   ├── archive/          # attachments managed by `archive`
+    │   └── legacy/           # PassBashPro config/data kept after migration
+    └── bob/
+```
+
+| `pash.conf` key | Default | Meaning |
+|---|---|---|
+| `default-profile` | (none) | Profile used when `-u` and `PASH_USER` are absent |
+| `color` | `auto` | `auto`, `always`, `never` |
+| `auto-lock` | `10` | REPL idle minutes before locking; `0` disables it |
+| `clipboard-clear` | `30` | Seconds before `copy` clears the clipboard; `0` disables it |
+| `password-command` | (none) | Command whose stdout is the master password (§5.4) |
+| `allow-user-plugins` | `false` | Load `<PASH_HOME>/plugins/` |
+| `disabled-plugins` | (none) | Comma-separated plugin names to skip |
+
+### 11.2 Install and build layout
+
+**The build tree mirrors the install tree** (`BUILD_WITH_INSTALL_RPATH ON`), so `build/bin/pash`
+runs without installing.
+
+Unix (FHS layout):
+
+```
+<prefix>/
+├── bin/pash                              # RPATH $ORIGIN/../lib/pash
+└── lib/pash/
+    ├── libpash-core.so.0                 # RPATH $ORIGIN
+    ├── libpash-console.so.0
+    ├── libpash-sdk.so.0
+    └── plugins/                          # each plugin: RPATH $ORIGIN/..
+        ├── ls.so
+        ├── cat.so
+        ├── git.so
+        └── …
+```
+
+- The private `lib/pash/` directory keeps pash's internal libraries off the system library
+  path.
+- On macOS the same layout uses `@executable_path`, `@loader_path` and `@rpath` install
+  names, with `.dylib` suffixes (set explicitly for plugins, because CMake's MODULE suffix on
+  macOS is `.so`).
+
+Windows (portable layout, matching `DEVELOPMENT.md`):
+
+```
+<install-dir>/
+├── pash.exe
+├── pash-core.dll  pash-console.dll  pash-sdk.dll
+└── plugins/
+    ├── ls.dll  cat.dll  git.dll  …
+```
+
+When a plugin DLL needs `pash-sdk.dll`, Windows reuses the module already loaded by
+`pash.exe` under that name.
+
+The plugin directory relative to the executable is computed at configure time
+(`file(RELATIVE_PATH)`) and compiled in as `PASH_REL_PLUGIN_DIR`: `../lib/pash/plugins` on
+Unix, `plugins` on Windows.
+
+---
+
+## 12. Commands and feature parity
+
+### 12.1 Built-ins (internal plugin)
+
+| Command | Access | Notes |
+|---|---|---|
+| `help [CMD]` (h) | None | §4.3 |
+| `version` (ver) | None | Also `pash -V` |
+| `exit` (quit, q) | None, ReplOnly | Leaves the REPL, or the nested `edit` scope |
+| `clear` (cls) | None, ReplOnly | |
+| `history [-c]` | None, ReplOnly | Replaces `flush` |
+| `lock` / `unlock` | ReplOnly | Wipe the key now, or unlock again |
+| `plugins` | None | Loaded, rejected and failed plugins, with reasons |
+| `profile list` | None | Marks the current or default profile |
+| `profile create NAME` | None | Prompts for the new master password twice |
+| `profile delete NAME` | Profile, Reauth, Destructive | |
+| `profile rename OLD NEW` | Profile, ModifiesFiles | |
+| `profile passwd [--rehash]` | Write, Reauth | Replaces `remaster`. New salt; prompts twice. |
+| `profile use NAME` | ReplOnly | Replaces `checkout`. Switches profile in the REPL (locks the current one). |
+| `profile import-legacy PATH [--as NAME]` | None (asks for passwords) | §6.8 |
+
+### 12.2 Plugins (one command each, in `plugins/<cmd>/`)
+
+| Plugin | Access | Flags | Synopsis |
+|---|---|---|---|
+| `ls` (l) | Read | | `ls [GROUP] [-1]`, numbered results go to `$N` |
+| `cd` | Read | ReplOnly | `cd [GROUP\|-]` (`-` is the previous group) |
+| `pwd` | None | ReplOnly | Prints the REPL cwd |
+| `tree` | Read | | `tree [GROUP] [-g groups only] [-L depth]` |
+| `find` (f) | Read | | `find [GROUP] PATTERN [-r regex] [-d also match field names and non-sensitive values]`, results go to `$N` |
+| `cat` | Read | EntryScoped | `cat [ENTRY] [--show] [FIELD...]` (replaces `more`) |
+| `touch` | Write | | `touch ENTRY...` (creates entries and missing parent groups) |
+| `mkdir` | Write | | `mkdir GROUP...` (creates parents too) |
+| `rm` | Write | Destructive | `rm [-r] [-f] PATH...`, `rm /` refused |
+| `mv` (move) | Write | | `mv SOURCE... GROUP` |
+| `rename` (rn) | Write | | `rename PATH NEW-NAME` |
+| `set` | Write | EntryScoped | `set [ENTRY] FIELD [VALUE \| --stdin] [--sensitive\|--plain]`. With no value, a hidden prompt. Creates or overwrites. |
+| `unset` | Write | EntryScoped | `unset [ENTRY] FIELD` |
+| `field` | Write | EntryScoped | `field [ENTRY] rename OLD NEW` / `move FIELD (--to N\|--before F)` / `sensitive FIELD on\|off` |
+| `edit` (mod) | Read | Interactive | `edit ENTRY` opens the nested scope (§5.7); creates the entry if it is missing, after confirmation |
+| `gen` (generate) | None (Write with `--set`) | EntryScoped | `gen [-n COUNT] [-l LENGTH] [--no-symbols] [--no-digits] [--set [ENTRY] FIELD] [--copy]`, using the OS CSPRNG |
+| `copy` (c) | Read | EntryScoped | `copy [ENTRY] [FIELD]` to the clipboard, with auto-clear |
+| `git` | Profile | ModifiesFiles | `git ARGS...` runs real `git` in the profile directory, argv passed as-is. `git init` also writes `.gitignore` and `.gitattributes`. |
+| `export` | Read | (plaintext: Reauth, Destructive) | `export FILE` (encrypted copy) / `export --plain FILE` (XML, with warning) |
+| `import` | Write | Destructive | `import FILE` (pash.db, plain XML, or legacy `order 66` XML), merged or replacing |
+| `archive` (arv) | Profile | ModifiesFiles for writes | `archive [list]` / `add FILE [NAME] [--move]` / `get NAME FILE` / `rm NAME` (attachments in `archive/`, versioned by git) |
+
+The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls;cat;git"`.
+
+### 12.3 Mapping from PassBashPro
+
+**Main shell** (the `global` table in `PassBashPro/src/exec/Init.cpp`):
+
+| PassBashPro | pash | Change |
+|---|---|---|
+| `cd` | `cd` plugin | `cd -` kept. The stale pointer after reload is fixed, because the cwd is a path. |
+| `ls`, `l` | `ls` plugin | Adds `-1` and numbered results |
+| `touch` | `touch` | Accepts several entries |
+| `mkdir` | `mkdir` | |
+| `rm` | `rm` | Any path, not only descendants of the cwd. `-rf` bundling works. Confirms on a TTY. |
+| `move`, `mv` | `mv` | Several sources |
+| `rename`, `rn` | `rename` | Uses the same name rules as everything else |
+| `cat` | `cat` | |
+| `more` | `cat --show` | |
+| `save`, `s` | dropped | Autosave after every write (§5.3) |
+| `pwd` | `pwd` | |
+| `tree` | `tree` | Adds `-L` |
+| `find`, `f` | `find` | Regex is opt-in with `-r`. The ignored third positional is now an error. |
+| `clear`, `cls` | built-in | |
+| `version`, `ver` | built-in | |
+| `exit`, `quit`, `q` | built-in | |
+| `edit`, `mod` | `edit` plugin plus the `set`/`unset`/`field` plugins | |
+| `help`, `h` | built-in | Generated from the command specs, not from `manual/*.txt` |
+| `remaster` | `profile passwd` | Hidden and confirmed input, and atomic |
+| `profile`, `branch` | `profile list/create/delete` | No passwords in argv |
+| `checkout` | `profile use` (REPL) or `-u` (one-shot) | |
+| `import` | `import` plugin | No password argument; any file path |
+| `export` | `export` plugin | No password argument; any file path |
+| `copy`, `cp`, `c` | `copy` (c) | Copies a field, not arbitrary text. `cp` is freed for a possible node-copy command. |
+| `echo` | dropped | Not needed outside the old `$N`-of-secrets flow |
+| `flush`, `fl` | `history -c` | `$N` no longer holds secrets |
+| `git` | `git` plugin | No `system()`; argv is passed straight through; no lost edits. `git destroy` is dropped (remove `.git` manually). |
+| `tea`, `encrypt` | dropped | Legacy ECB file encryption |
+| `generate`, `gen` | `gen` | CSPRNG instead of `rand()`; `--set` and `--copy` |
+| `archive`, `arv` | `archive` | |
+| `pash` | dropped | The banner moves into `version` |
+| `order` (incl. `66`/`99`) | dropped | Dumped the vault as plaintext. Use `export --plain`, which requires reauthentication. |
+
+**Editor** (the `editor` table). The new commands work one-shot and inside `edit`:
+
+| PassBashPro (`edit` mode) | pash |
+|---|---|
+| `see`, `s` | `cat` |
+| `more` | `cat --show` |
+| `set`, `st` (`key\|value\|weight`) | `set FIELD [VALUE]`; position via `field move` |
+| `setk`, `sk` (`id\|key`) | `field rename OLD NEW`; fields are addressed by name or `#index` |
+| `setv`, `sv` (`id\|value`) | `set FIELD [VALUE]` |
+| `setw`, `sw` (`id\|weight`) | `field move FIELD --to N` |
+| `unset`, `ust` (`id`) | `unset FIELD` |
+| `generate`, `gen` | `gen --set FIELD` |
+| `clear`, `cls`, `c`; `help`, `h`; `exit`, `quit`, `q` | the built-ins of the same names |
+
+Arguments are no longer split on `|`. Normal shell quoting applies.
+
+**Hidden table:** `unk` and `edit_unk` are replaced by the dispatcher's
+"unknown command / did you mean" path. `order` is dropped (see above).
+
+**Service table.** These internal entry points were never user commands:
+
+| PassBashPro service | Replaced by |
+|---|---|
+| `start` | `Shell::Run` |
+| `login` | profile resolution plus the unlock chain (§5.3, §5.4) |
+| `host` | `Repl` |
+| `editor` | the nested `edit` scope (§5.7) |
+| `profile`, `remaster`, `checkout`, `save`, `import`, `export`, `git`, `archive` | the commands above |
+
+**Other behaviour changes:**
+
+| Area | PassBashPro | pash |
+|---|---|---|
+| Root path | `./` | `/` |
+| Command-name case | case-sensitive in the main shell, lowercased in the editor | always case-sensitive |
+| Data location | under the working directory | the data home |
+| Master password | 6–16 characters | at least 8, any UTF-8, no maximum. Legacy passwords are still accepted for migration. |
+| Escape key | ESC aborted input | Ctrl-C (ESC is normal key input for escape sequences) |
+
+---
+
+## 13. Build system
+
+Nothing here exists yet. It is the target state for Phase 0 (§15).
+
+**Top-level `CMakeLists.txt`:**
+
+- `project(... LANGUAGES C CXX)`, because Monocypher is C.
+- `CMAKE_CXX_STANDARD 20`, `CMAKE_CXX_STANDARD_REQUIRED ON`, `CMAKE_CXX_EXTENSIONS OFF`.
+- `CMAKE_POSITION_INDEPENDENT_CODE ON`.
+- MSVC: `CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"`.
+- Output directories laid out as in §11.2.
+- Options:
+  - `PASH_BUILD_TESTS` (exists);
+  - `PASH_PLUGINS` (the list of plugins to build; default all);
+  - `PASH_LAYOUT` (`fhs` or `portable`; default `fhs` on Unix and `portable` on Windows).
+- `add_subdirectory(pash/sdk)` must come before `shell`. Fix the `console # uses core`
+  comment in `pash/pash/CMakeLists.txt`.
+
+**`version.cmake`** generates `pash/sdk/Version.h`. It contains `PASH_VERSION_*`,
+`PASH_SDK_API_MAJOR`, `PASH_SDK_API_MINOR` and `PASH_ABI_TAG` (the tag's preprocessor
+logic lives in the header).
+
+**`cmake/common.cmake` helpers:**
+
+| Helper | What it does |
+|---|---|
+| `pash_configure_target(target)` | C++20, warnings (`-Wall -Wextra -Wpedantic`; MSVC `/W4 /permissive- /utf-8`), hidden visibility, inlines hidden |
+| `pash_add_library(name SHARED\|STATIC SOURCES … PUBLIC_DEPS … PRIVATE_DEPS …)` | Target `pash-<name>`, alias `pash::<name>`; include dir `include/`; `generate_export_header` → `<pash/<name>/Export.h>` with `PASH_<NAME>_API`; install rules; RPATH |
+| `pash_add_plugin(cmd SOURCES …)` | `MODULE` library named `<cmd>` with `PREFIX ""` (and `.dylib` on macOS); links `pash::sdk`; output and install into the plugin directory; RPATH `$ORIGIN/..`; skipped if `cmd` isn't in `PASH_PLUGINS` |
+
+**`vendors/CMakeLists.txt`:**
+
+| Vendor | Integration |
+|---|---|
+| tinyxml2 (submodule) | `tinyxml2_BUILD_TESTING OFF`, static, PIC |
+| cloader (submodule) | `set(BUILD_TESTING OFF)` (directory-scoped) before `add_subdirectory`, `CLOADER_BUILD_EXAMPLES OFF`; plus `pash::cloader_headers`, an INTERFACE target that copies cloader's include directories, for the SDK. Its install-prefix and install-rule side effects need the upstream fix (§14). |
+| CLI11 (**new** submodule) | Header-only `CLI11::CLI11`, pinned to a release tag |
+| Monocypher (**new** submodule) | Pinned to 4.0.x. A local static PIC `monocypher` C target wraps `src/monocypher.c` (upstream ships no CMake). |
+
+**Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest fetched the same way as in
+cloader):
+
+| Suite | Coverage |
+|---|---|
+| `algo` | RFC 1321 MD5 vectors; XTEA little-endian vectors (Appendix A); AEAD round-trip; tampered ciphertext, tag and associated data rejected; RNG smoke test |
+| `core` | `VaultPath` parsing and normalisation; model operations and their errors; deep-copy snapshots; codec round-trip; header tamper detection; atomic save under a simulated failure; legacy fixtures |
+| `console` | `LineEditor` and `Prompts` driven by a fake terminal; color policy |
+| `shell` | tokenizer and `$N`; registry and "did you mean"; access gating; unlock chain; transaction rollback; lock contention (two processes) |
+| `integration` | Test plugins: a good one, an API-version mismatch, an ABI-tag mismatch, one whose `Register` throws, and one that throws a typed `core::NotFound` that the host must catch *by type* (run on every OS). Plus one-shot runs against a temporary `PASH_HOME` that assert exit codes, stdout and stderr. |
+
+**CI:** a GitHub Actions matrix on Ubuntu (GCC and Clang + libc++), macOS and Windows
+(MSVC), in Debug and Release. Add a `CMakePresets.json` like cloader's, and reuse
+`.clang-format`.
+
+---
+
+## 14. Risks and upstream issues
+
+| # | Issue | Impact | Mitigation |
+|---|---|---|---|
+| 1 | cloader's Windows loader (`NativeLoaderWindows.cpp`) exists only on the unmerged `origin/feat--windows` branch. That branch uses ANSI `LoadLibrary`. | No Windows build. Non-ASCII `%APPDATA%` paths fail. | Merge the branch upstream using `LoadLibraryExW` and wide paths, then bump the submodule. |
+| 2 | **Macro bug (verified):** `_CLOADER_GET_SYMBOL_NAME_3..5` join namespaces with a single `_` (`…_a_b__C`), while `ResolveSymbolName` maps every `:` to `_` (`a::b::C` → `…_a__b__C`). | `DECLARE_CLOADER_NEW_INSTANCE(a, b, C)` is never found. | pash uses the un-namespaced `PashPlugin` symbol (§9.2). Fix upstream to use `__` between namespaces. |
+| 3 | **cloader misbehaves as a subproject (verified):** it force-sets `CMAKE_INSTALL_PREFIX` to `vendors/cloader/install` whenever the prefix is left at its default. It installs its headers, library and package config, and it defines the global `BUILD_TESTING` option. | pash's install prefix is hijacked, and its install tree gets polluted. | Guard all of these with `PROJECT_IS_TOP_LEVEL` upstream. Until then, always pass `-DCMAKE_INSTALL_PREFIX`. |
+| 4 | Every `dlopen` failure becomes `FileNotFoundException`. `dlerror()` is only logged with `CLOADER_LOG`. | Unhelpful plugin errors. | Pre-check files and permissions in `PluginManager`; set `CLOADER_LOG` under `-vv`. Upstream: include `dlerror()` in the exception message. |
+| 5 | `UnloadLibrary` uses a static map, and `ClassLoaderBase` unloads in its destructor. | A crash at exit if loaders are destroyed during static destruction. | Explicit `Shell::Shutdown()` (§9.5). |
+| 6 | `cloader::Loadable` has no key function or export attribute. | Cross-library `dynamic_cast` is fragile on libc++. | `ClassLoader<Loadable>` plus a typed handshake pointer (§9.4). Upstream: `CLOADER_API` / default visibility on `Loadable`. |
+| 7 | The plugin interface is a C++ ABI. | Mismatched toolchains crash. | Handshake with API version and ABI tag (§9.3); plugins built in-tree. |
+| 8 | Argon2id at 64 MiB × 3 passes takes about 0.3–0.6 s. | Every one-shot vault command pays this. | Acceptable for v1. A key-caching agent can slot into the unlock chain later (§15). |
+| 9 | Secrets in `std::string` can't be wiped reliably. | Values may linger in freed memory. | Documented. Core dumps are disabled. A secure allocator is a possible follow-up. |
+| 10 | The legacy test vectors (Appendix A) come from two independent reimplementations, not from the original program. | The migration could be subtly wrong. | Confirm against a profile created with the original PassBashPro before release. |
+
+---
+
+## 15. Roadmap
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **0: plumbing** | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; upstream cloader fixes 1–4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems |
+| **1: algo + core** | Crypto wrappers, legacy MD5/XTEA, model, `VaultPath`, codec, container v1, atomic save, lock, legacy reader | `algo` and `core` tests green, including the legacy fixtures |
+| **2: console** | Terminal (POSIX and Windows), printer, line editor, prompts | The fake-terminal tests are green, and the REPL demo works on all three operating systems |
+| **3: sdk + shell** | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass |
+| **4: plugins** | 1. navigation and nodes (`ls`, `cd`, `pwd`, `tree`, `find`, `cat`, `touch`, `mkdir`, `rm`, `mv`, `rename`)<br>2. fields (`set`, `unset`, `field`, `edit`)<br>3. `gen`, `copy`<br>4. `git`<br>5. `export`, `import`, `archive`<br>6. legacy migration UX | The feature-parity table (§12.3) is covered |
+| **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
+
+---
+
+## Appendix A: legacy PassBashPro format
+
+This is what `core::legacy` reads. It was reconstructed from the PassBashPro sources:
+`TEA/`, `Hash/`, and in `PassBashPro/src/` the files `core/PashDoc.cpp`,
+`exec/service/ServiceAux.cpp` and `utility/ExecUtil.cpp`.
+
+**Layout.** Everything lives under `.pash\` relative to the **working directory** of the old
+executable:
+
+```
+.pash\
+  cache                  plaintext: last username + "\n"
+  <username>\            one directory per profile; username matches [_a-zA-Z0-9]{3,24}
+    config               16 bytes: password check
+    data                 encrypted XML (length a multiple of 8)
+    .git\                optional
+    <archived files>     stored raw
+```
+
+**Key.** `K = MD5(password)`: the raw 16-byte digest over the password's bytes only, with no
+terminating NUL, salt, username or iterations. Passwords were 6–16 printable,
+non-space ASCII characters.
+
+**Cipher.** XTEA in ECB mode, with 8-byte blocks and a 16-byte key:
+
+- 32 cycles (64 Feistel rounds).
+- `delta = 0x9E3779B9`; decryption starts from `sum = 0xC6EF3720`.
+- Block words are read **little-endian**: `v0 = LE32(b[0..3])` and `v1 = LE32(b[4..7])`.
+  Key words are `k[i] = LE32(K[4i..4i+3])`. Output is written back little-endian.
+- There is no IV, MAC, header or length field.
+- On encryption the last partial block is zero-padded. If the length is already a multiple
+  of 8, no extra block is added.
+- Published XTEA test vectors are big-endian and **will not match**.
+
+```c
+// encipher (decipher is the mirror image)
+uint32_t y = v0, z = v1, sum = 0;
+for (int n = 32; n > 0; n--) {
+    y += (((z << 4) ^ (z >> 5)) + z) ^ (sum + k[sum & 3]);
+    sum += 0x9E3779B9;
+    z += (((y << 4) ^ (y >> 5)) + y) ^ (sum + k[(sum >> 11) & 3]);
+}
+```
+
+**`config`** = `XTEA_K(K[0..7]) ‖ XTEA_K(K[8..15])`. A candidate password is correct when
+decrypting `config` with `MD5(candidate)` gives back `MD5(candidate)`.
+
+**`data`** = XTEA-ECB of compact XML. To read it, decrypt every block, **cut at the first
+NUL** (which also drops the zero padding), and parse:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Group name=".">
+  <Group name="work">
+    <Item name="github">
+      <Entry key="Username" value="tony" weight="4"/>
+      <Entry key="Password" value="s3cret" weight="8"/>
+    </Item>
+  </Group>
+</Group>
+```
+
+There is no integrity check beyond "the XML parses". `cache`, `.profile` and plaintext
+`<username>.xml` dumps (`order 66`) may also exist. `LoadPlainXml` can read the dumps.
+
+**Candidate test vectors.** Two independent reimplementations of the algorithm above produce
+these. They must still be confirmed against a real profile created by PassBashPro itself
+(§14, risk 10):
+
+| Password | `MD5(password)` | Expected `config` bytes |
+|---|---|---|
+| `123456` | `e10adc3949ba59abbe56e057f20f883e` | `0a4310c5ea3bbb74a00c15b50237b00f` |
+| `null` | `37a6259cc0c1dae299a7866489dff0bd` | `4a001afe364ae6e83599033f51926337` |
