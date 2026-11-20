@@ -106,7 +106,7 @@ flowchart TB
 | `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | MD5 and XTEA (legacy import only), Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer` |
 | `pash::core` | SHARED | `pash/core` | algo, tinyxml2 (both private) | Vault model, `VaultPath`, codec, encrypted container, legacy reader, atomic write, file lock, errors |
 | `pash::console` | SHARED | `pash/console` | none | Terminal abstraction, styled output, tables and trees, line editor, prompts |
-| `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, CLI11 (public); `pash::cloader_headers` | Plugin API, typed argument helpers, shared UI helpers, service interfaces |
+| `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, CLI11, `cloader::headers` (all public) | Plugin API, typed argument helpers, shared UI helpers, service interfaces |
 | `pash` | EXECUTABLE | `pash/shell` | sdk, cloader | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
 | `<cmd>` | MODULE | `plugins/<cmd>` | `pash::sdk` only | Exactly one command |
 
@@ -120,8 +120,8 @@ one copy per process.
 
 **Why cloader is linked only into the executable.** cloader keeps a static handle-to-path
 map in `NativeLoaderUnix.cpp`. A second copy of that map in a plugin would be a bug waiting
-to happen. Plugins only need the header-only `cloader::Loadable`, which they get through an
-INTERFACE target that carries just the include directories (`pash::cloader_headers`).
+to happen. Plugins only need the header-only `cloader::Loadable` and the factory macros,
+which they get through cloader's headers-only target `cloader::headers`.
 
 ### Source tree
 
@@ -1499,7 +1499,7 @@ and adds the ones selected by `PASH_PLUGINS`. An unknown name is a configure err
 | Vendor | Integration |
 |---|---|
 | tinyxml2 (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, `tinyxml2_BUILD_TESTING OFF`, static, PIC |
-| cloader (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)` with its `CLOADER_BUILD_*` options off. `EXCLUDE_FROM_ALL` also drops its install rules, and shadowing `CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT` in the directory scope stops it from forcing the install prefix (§14, risk 3). Its archive is moved out of the staged tree. `pash::cloader_headers` is an INTERFACE target carrying only cloader's include directories, for the SDK and plugins. |
+| cloader (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, nothing else. As a subproject cloader defines only its two targets: `cloader::cloader` (static, linked into the executable) and `cloader::headers` (for the SDK and plugins). Its tests, examples and install rules are off by default, and it touches no global settings. |
 | CLI11 (submodule) | A local header-only INTERFACE target `CLI11::CLI11` over `CLI11/include`. Currently at a commit just past v2.7.2. |
 | Monocypher (submodule) | A local static PIC C target `monocypher::monocypher` wrapping `src/monocypher.c` (upstream ships no CMake). Currently at a commit just past 4.0.3. |
 
@@ -1531,7 +1531,7 @@ installs, and runs the installed `pash`. `CMakePresets.json` follows cloader's, 
 |---|---|---|---|
 | 1 | cloader's Windows loader (`NativeLoaderWindows.cpp`) is merged into `main`, but it calls the ANSI `LoadLibrary`. pash's Windows code paths have not been built or run yet. | Non-ASCII install paths fail on Windows. Windows-only bugs surface only in CI. | Upstream: `LoadLibraryExW` with wide paths. Watch the Windows CI job. |
 | 2 | **Macro bug (verified):** `_CLOADER_GET_SYMBOL_NAME_3..5` join namespaces with a single `_` (`…_a_b__C`), while `ResolveSymbolName` maps every `:` to `_` (`a::b::C` → `…_a__b__C`). | `DECLARE_CLOADER_NEW_INSTANCE(a, b, C)` is never found. | pash uses the un-namespaced `PashPlugin` symbol (§9.2). Fix upstream to use `__` between namespaces. |
-| 3 | **cloader misbehaves as a subproject (verified):** it force-sets `CMAKE_INSTALL_PREFIX` to `vendors/cloader/install` whenever the prefix is left at its default. It installs its headers, library and package config, and it defines the global `BUILD_TESTING` option. | pash's install prefix is hijacked, and its install tree gets polluted. | Worked around in `vendors/CMakeLists.txt` (`EXCLUDE_FROM_ALL`, plus shadowing `CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT`); verified to leave the prefix and the install tree clean. Upstream: guard these with `PROJECT_IS_TOP_LEVEL`. |
+| 3 | ~~cloader misbehaves as a subproject.~~ **Fixed upstream** (cloader `ae93db1`): top-level-only settings are guarded with `PROJECT_IS_TOP_LEVEL`, install rules sit behind `CLOADER_INSTALL` (off as a subproject), and `cloader::headers` replaces pash's own headers target. | — | pash's workarounds are gone. tinyxml2 still runs `include(CTest)` unconditionally, which adds `BUILD_TESTING` and the CTest dashboard targets to pash's build; it is harmless, because pash uses `PASH_BUILD_TESTS`. |
 | 4 | Every `dlopen` failure becomes `FileNotFoundException`. `dlerror()` is only logged with `CLOADER_LOG`. | Unhelpful plugin errors. | Pre-check files and permissions in `PluginManager`; set `CLOADER_LOG` under `-vv`. Upstream: include `dlerror()` in the exception message. |
 | 5 | `UnloadLibrary` uses a static map, and `ClassLoaderBase` unloads in its destructor. | A crash at exit if loaders are destroyed during static destruction. | Explicit `Shell::Shutdown()` (§9.5). |
 | 6 | `cloader::Loadable` now has `CLOADER_EXPORT` (default visibility), but still no key function. | Cross-library `dynamic_cast` can still be fragile on libc++. | `ClassLoader<Loadable>` plus a typed handshake pointer (§9.4); covered by the Clang + libc++ CI job. |
@@ -1546,7 +1546,7 @@ installs, and runs the installed `pash`. `CMakePresets.json` follows cloader's, 
 
 | Phase | Scope | Done when |
 |---|---|---|
-| **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command and handshake types; plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1–4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
+| **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command and handshake types; plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1, 2 and 4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
 | **1: algo + core** | Crypto wrappers, legacy MD5/XTEA, model, `VaultPath`, codec, container v1, atomic save, lock, legacy reader | `algo` and `core` tests green, including the legacy fixtures |
 | **2: console** | Terminal (POSIX and Windows), printer, line editor, prompts | The fake-terminal tests are green, and the REPL demo works on all three operating systems |
 | **3: sdk + shell** | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass |
