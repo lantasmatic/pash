@@ -87,7 +87,7 @@ PluginManager::~PluginManager()
     Shutdown();
 }
 
-void PluginManager::LoadBuiltin(cloader::ClassLoaderBase::NewInstanceFn factory, CommandRegistry& registry)
+void PluginManager::LoadBuiltin(cloader::NewInstanceFn factory, CommandRegistry& registry)
 {
     PluginRecord record;
     record.name = "builtins";
