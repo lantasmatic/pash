@@ -13,7 +13,7 @@ namespace pash::shell::platform
 {
 
 /// Separator of directory lists in environment variables such as PASH_PLUGIN_PATH.
-#if defined(_WIN32)
+#ifdef PASH_PLATFORM_WINDOWS
 inline constexpr char kPathListSeparator = ';';
 #else
 inline constexpr char kPathListSeparator = ':';

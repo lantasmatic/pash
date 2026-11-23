@@ -1,0 +1,232 @@
+/**
+ * @file Vault.h
+ * @brief The decrypted vault: one tree, viewed through const references and changed only through its methods.
+ */
+
+#pragma once
+
+#include "pash/core/Export.h"
+#include "pash/core/Node.h"
+#include "pash/core/VaultPath.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace pash::core
+{
+
+namespace detail
+{
+struct NodeAccess;
+}
+
+/**
+ * @brief What Vault::Walk() does after visiting a node.
+ */
+enum class WalkAction : std::uint8_t
+{
+    Continue,     ///< go on, into the node's children
+    SkipChildren, ///< go on, but not into this node's children
+    Stop,         ///< end the walk
+};
+
+/**
+ * @brief The tree of groups, entries and fields: the single place where vault data is viewed and changed.
+ * @details
+ * - **Viewing:** everything is reachable through const references (Root(), Get…(), Walk()). Commands with `Read`
+ *   access get a `const Vault&`.
+ * - **Editing:** every change is a method here, addressed by a VaultPath plus, for fields, a selector (a field name or
+ *   "#N", see Entry::IndexOf()). Each one validates first and changes nothing when it throws, except that an allocation
+ *   failure in Merge() can leave it partly done; the shell's Transaction covers that. Every real change raises
+ *   Revision(); setting what is already there changes nothing.
+ * - **References:** a `const Node&` stays valid until that node or one of its ancestors is removed, or the vault is
+ *   assigned to or destroyed. A group's Children() range is invalidated by any insertion, removal or rename in that
+ *   group. Field pointers and spans are invalidated by any change to that entry's fields. Never change the vault while
+ *   iterating over it.
+ * - **Secrets:** field values are wiped on a best-effort basis when they are overwritten or removed and when entries
+ *   are destroyed. Copies a caller made are out of reach.
+ * - Nothing here is thread-safe.
+ */
+class PASH_CORE_API Vault
+{
+public:
+    /**
+     * @brief Called for each node by Walk(), with its depth below the starting node (0 for the start). It must not
+     * change the vault.
+     */
+    using Visitor = std::function<WalkAction(const Node& node, std::size_t depth)>;
+
+    /**
+     * @brief An empty vault: just the root group.
+     */
+    Vault();
+
+    /**
+     * @brief A deep copy, with the same revision. Used for transaction snapshots; vaults are small.
+     */
+    Vault(const Vault& other);
+
+    /**
+     * @brief Takes the tree; other is left empty but valid.
+     */
+    Vault(Vault&& other) noexcept;
+
+    /**
+     * @brief Replaces the tree with a deep copy of other's. Counts as one change.
+     */
+    Vault& operator=(const Vault& other);
+
+    /**
+     * @brief Replaces the tree with other's; other is left empty but valid. Counts as one change.
+     */
+    Vault& operator=(Vault&& other) noexcept;
+
+    ~Vault();
+
+    // ---- viewing ---------------------------------------------------------------------------------------------------
+
+    const Group& Root() const noexcept
+    {
+        return _root;
+    }
+
+    /**
+     * @brief The node at a path, or nullptr if there is none.
+     */
+    const Node* Find(const VaultPath& path) const noexcept;
+
+    /**
+     * @throws NotFound If there is no node at the path. NotAGroup If the path goes through an entry.
+     */
+    const Node& Get(const VaultPath& path) const;
+
+    /**
+     * @throws NotFound, NotAGroup
+     */
+    const Group& GetGroup(const VaultPath& path) const;
+
+    /**
+     * @throws NotFound, NotAGroup, NotAnEntry
+     */
+    const Entry& GetEntry(const VaultPath& path) const;
+
+    /**
+     * @throws NotFound If the entry or the field does not exist. NotAGroup, NotAnEntry
+     */
+    const Field& GetField(const VaultPath& entry, std::string_view selector) const;
+
+    /**
+     * @brief Visit the node at from and everything below it, depth first, parents before children, in Children()
+     * order.
+     * @throws NotFound, NotAGroup If from does not exist. Whatever visit throws.
+     */
+    void Walk(const VaultPath& from, const Visitor& visit) const;
+
+    // ---- editing groups and entries ------------------------------------------------------------------------------
+
+    /**
+     * @brief Create a group.
+     * @param parents Also create missing ancestor groups (like `mkdir -p`).
+     * @throws AlreadyExists If anything exists at the path. NotFound If the parent is missing and parents is false.
+     * NotAGroup If an ancestor is an entry. InvalidOperation If the path is deeper than kMaxDepth.
+     */
+    void CreateGroup(const VaultPath& path, bool parents = true);
+
+    /**
+     * @brief Create an empty entry. Entries live only inside groups.
+     * @param parents Also create missing ancestor groups.
+     * @throws Like CreateGroup().
+     */
+    void CreateEntry(const VaultPath& path, bool parents = true);
+
+    /**
+     * @brief Remove a group or an entry.
+     * @param recursive Allow removing a non-empty group and everything in it.
+     * @throws NotFound, NotAGroup. NotEmpty If a non-empty group is removed without recursive. InvalidOperation For the
+     * root.
+     */
+    void Remove(const VaultPath& path, bool recursive = false);
+
+    /**
+     * @brief Move a group or an entry into another group, keeping its name.
+     * @return The new path. Moving a node into the group it is already in changes nothing.
+     * @throws NotFound, NotAGroup. AlreadyExists If the target holds that name. InvalidOperation For the root, for a
+     * group moved into itself or its own subtree, or if the result would nest deeper than kMaxDepth.
+     */
+    VaultPath Move(const VaultPath& source, const VaultPath& targetGroup);
+
+    /**
+     * @brief Rename a group or an entry in place. Renaming to the current name changes nothing.
+     * @throws NotFound, NotAGroup, InvalidName. AlreadyExists If a sibling has that name. InvalidOperation For the
+     * root.
+     */
+    void Rename(const VaultPath& path, std::string_view newName);
+
+    // ---- editing fields
+    // ----------------------------------------------------------------------------------------------
+
+    /**
+     * @brief Set a field's value, creating the field at the end if a name is given and there is no such field.
+     * @param selector A field name, or "#N" for an existing field.
+     * @param value The new value. Wiped after use whatever happens.
+     * @param sensitive For a new field, nothing means GuessSensitive(); for an existing field, nothing keeps its flag.
+     * @throws NotFound If the entry is missing, or "#N" names no field. NotAGroup, NotAnEntry. InvalidName For a bad
+     * new field name. InvalidValue For a bad value.
+     */
+    void SetField(const VaultPath& entry, std::string_view selector, std::string value,
+                  std::optional<bool> sensitive = std::nullopt);
+
+    /**
+     * @throws NotFound, NotAGroup, NotAnEntry
+     */
+    void RemoveField(const VaultPath& entry, std::string_view selector);
+
+    /**
+     * @brief Rename a field, keeping its position and value.
+     * @throws NotFound, NotAGroup, NotAnEntry, InvalidName. AlreadyExists If another field has that name.
+     */
+    void RenameField(const VaultPath& entry, std::string_view selector, std::string_view newName);
+
+    /**
+     * @brief Move a field to a 0-based position; the fields in between shift.
+     * @throws NotFound, NotAGroup, NotAnEntry. InvalidValue If index is not below FieldCount().
+     */
+    void MoveField(const VaultPath& entry, std::string_view selector, std::size_t index);
+
+    /**
+     * @brief Mark a field sensitive (masked by default) or not.
+     * @throws NotFound, NotAGroup, NotAnEntry
+     */
+    void SetSensitive(const VaultPath& entry, std::string_view selector, bool sensitive);
+
+    // ---- bulk ------------------------------------------------------------------------------------------------------
+
+    /**
+     * @brief Copy everything under source's root into the group at into, for `import` and `import-legacy`.
+     * @details Groups of the same name are merged recursively. Everything is checked before anything changes. Merging
+     * a vault into itself works on a copy.
+     * @throws NotFound, NotAGroup If into is not a group. AlreadyExists If an entry, or a group and an entry, clash.
+     * InvalidOperation If the result would nest deeper than kMaxDepth.
+     */
+    void Merge(const Vault& source, const VaultPath& into);
+
+    /**
+     * @brief A counter raised by every real change. Compare two readings to see whether anything changed.
+     */
+    std::uint64_t Revision() const noexcept
+    {
+        return _revision;
+    }
+
+private:
+    friend struct detail::NodeAccess;
+
+    Group _root;
+    std::uint64_t _revision = 0;
+};
+
+} // namespace pash::core

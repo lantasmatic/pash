@@ -24,12 +24,14 @@ inline constexpr std::size_t kMinSaltSize = 8;
 /**
  * @name Sanity limits
  * @brief Upper bounds on what a vault header may ask for.
- * @details Headers are read from files that may be damaged or crafted, so parameters are checked before any memory is
- * allocated. The limits are far above the defaults, so stronger settings remain possible.
+ * @details Headers are read from files that may be damaged or crafted (one pulled through git, say), so parameters are
+ * checked before any memory is allocated. The limits allow RFC 9106's first recommended option (2 GiB, 1 pass) and
+ * settings far stronger than the defaults, while capping what a crafted header can demand: at most 2 GiB and about
+ * 15 seconds of derivation on a current machine.
  * @{
  */
-inline constexpr std::uint32_t kMaxKdfMemoryKiB = 4u * 1024 * 1024; // 4 GiB
-inline constexpr std::uint32_t kMaxKdfPasses = 100;
+inline constexpr std::uint32_t kMaxKdfMemoryKiB = 2u * 1024 * 1024; // 2 GiB
+inline constexpr std::uint32_t kMaxKdfPasses = 10;
 inline constexpr std::uint32_t kMaxKdfLanes = 64;
 
 /** @} */

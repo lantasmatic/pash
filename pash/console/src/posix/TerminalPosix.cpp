@@ -1,3 +1,6 @@
+// The POSIX implementation. Every platform compiles this file; it is empty on Windows.
+#ifdef PASH_PLATFORM_POSIX
+
 #include "pash/console/Terminal.h"
 
 #include <unistd.h>
@@ -25,3 +28,5 @@ void InitializeTerminal() noexcept
 }
 
 } // namespace pash::console
+
+#endif // defined(PASH_PLATFORM_POSIX)

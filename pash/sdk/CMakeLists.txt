@@ -6,24 +6,21 @@ configure_file(
     @ONLY
 )
 
+# Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on every build, so new files are
+# picked up).
+file(
+    GLOB_RECURSE sdk_sources
+    CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
+
 pash_add_library(
     sdk SHARED
     SOURCES
-        include/pash/sdk/Access.h
-        include/pash/sdk/Command.h
-        include/pash/sdk/Context.h
-        include/pash/sdk/Error.h
-        include/pash/sdk/ExitCode.h
-        include/pash/sdk/Handshake.h
-        include/pash/sdk/Plugin.h
-        include/pash/sdk/SimpleCommand.h
-        include/pash/sdk/sdk.h
+        ${sdk_sources}
         "${sdk_generated_include_dir}/pash/sdk/Version.h"
-        src/Access.cpp
-        src/Command.cpp
-        src/Context.cpp
-        src/Error.cpp
-        src/Plugin.cpp
     PUBLIC_DEPS
         pash::core
         pash::console

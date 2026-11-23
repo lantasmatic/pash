@@ -1,30 +1,19 @@
-if(WIN32)
-    set(algo_platform_sources src/windows/PagesWindows.cpp)
-else()
-    set(algo_platform_sources src/posix/PagesPosix.cpp)
-endif()
+# Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on every build, so new files are
+# picked up). Platform files in src/posix/ and src/windows/ are compiled everywhere and guarded
+# inside with PASH_PLATFORM_POSIX or PASH_PLATFORM_WINDOWS (top-level CMakeLists.txt).
+file(
+    GLOB_RECURSE algo_sources
+    CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
 
 pash_add_library(
     algo STATIC
     SOURCES
-        include/pash/algo/Aead.h
-        include/pash/algo/Kdf.h
-        include/pash/algo/Key.h
-        include/pash/algo/Random.h
-        include/pash/algo/SecureBuffer.h
-        include/pash/algo/SecureString.h
-        include/pash/algo/Wipe.h
-        include/pash/algo/detail/Pages.h
-        src/Aead.cpp
-        src/Internal.h
-        src/Kdf.cpp
-        src/Key.cpp
-        src/Random.cpp
-        src/SecureBuffer.cpp
-        src/SecureString.cpp
-        src/Wipe.cpp
-        ${algo_platform_sources}
+        ${algo_sources}
     PRIVATE_DEPS
         monocypher::monocypher
-        $<$<PLATFORM_ID:Windows>:bcrypt>
+        $<$<BOOL:${PASH_PLATFORM_WINDOWS}>:bcrypt>
 )

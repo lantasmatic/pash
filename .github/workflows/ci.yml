@@ -7,13 +7,15 @@ on:
 
 jobs:
   build:
-    name: ${{ matrix.name }} (${{ matrix.preset }})
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.config.name }} (${{ matrix.preset }})
+    runs-on: ${{ matrix.config.os }}
     strategy:
       fail-fast: false
       matrix:
         preset: [debug, release]
-        include:
+        # One dimension listing every platform, so each is combined with each preset: 8 jobs. (As
+        # `include` entries they would all be merged into the same two jobs, the last one winning.)
+        config:
           - name: Linux GCC
             os: ubuntu-latest
           - name: Linux Clang + libc++
@@ -29,18 +31,18 @@ jobs:
           - name: Windows MSVC
             os: windows-latest
     env:
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
-      CXXFLAGS: ${{ matrix.cxxflags }}
-      LDFLAGS: ${{ matrix.ldflags }}
+      CC: ${{ matrix.config.cc }}
+      CXX: ${{ matrix.config.cxx }}
+      CXXFLAGS: ${{ matrix.config.cxxflags }}
+      LDFLAGS: ${{ matrix.config.ldflags }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
 
       - name: Install packages
-        if: matrix.packages
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+        if: matrix.config.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.config.packages }}
 
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
@@ -62,3 +64,34 @@ jobs:
           "$pash" --version
           "$pash" plugins | tee plugins.txt
           grep -q "loaded *git" plugins.txt
+
+  # The `sanitize` preset: every target, vendors included, with AddressSanitizer (and LeakSanitizer)
+  # and UndefinedBehaviorSanitizer. Any report fails the test that triggered it.
+  sanitize:
+    name: Sanitizers (${{ matrix.compiler }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    env:
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # Recent runner kernels randomise mmap addresses with more bits than some sanitizer runtimes
+      # expect, which makes instrumented programs crash at startup.
+      - name: Limit address randomisation for the sanitizers
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+
+      - name: Configure
+        run: cmake --preset sanitize
+
+      - name: Build
+        run: cmake --build --preset sanitize --parallel
+
+      - name: Test
+        run: ctest --preset sanitize

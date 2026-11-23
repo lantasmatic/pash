@@ -79,6 +79,8 @@ TEST_CASE("Argon2 parameters are validated before anything is allocated")
     CHECK_NOTHROW(algo::ValidateKdfParams({ .memoryKiB = 8, .passes = 1, .lanes = 1 }));
     CHECK_NOTHROW(algo::ValidateKdfParams(
         { .memoryKiB = algo::kMaxKdfMemoryKiB, .passes = algo::kMaxKdfPasses, .lanes = algo::kMaxKdfLanes }));
+    // RFC 9106 §4, first recommended option.
+    CHECK_NOTHROW(algo::ValidateKdfParams({ .memoryKiB = 2u * 1024 * 1024, .passes = 1, .lanes = 4 }));
 
     CHECK_THROWS_AS(algo::ValidateKdfParams({ .memoryKiB = 64, .passes = 0, .lanes = 1 }), std::invalid_argument);
     CHECK_THROWS_AS(algo::ValidateKdfParams({ .memoryKiB = 64, .passes = 1, .lanes = 0 }), std::invalid_argument);
@@ -92,7 +94,7 @@ TEST_CASE("Argon2 parameters are validated before anything is allocated")
                     std::invalid_argument);
 
     CHECK_THROWS_WITH_AS(algo::ValidateKdfParams({ .memoryKiB = 64, .passes = 0, .lanes = 1 }),
-                         "unsupported Argon2 parameters: passes must be between 1 and 100, got 0",
+                         "unsupported Argon2 parameters: passes must be between 1 and 10, got 0",
                          std::invalid_argument);
 }
 

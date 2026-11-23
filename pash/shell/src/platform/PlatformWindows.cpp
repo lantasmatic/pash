@@ -1,3 +1,6 @@
+// The Windows implementation. Every platform compiles this file; it is empty elsewhere.
+#ifdef PASH_PLATFORM_WINDOWS
+
 #include "platform/Platform.h"
 
 #include <cstdlib>
@@ -80,3 +83,5 @@ void SetEnvironment(const char* name, const char* value)
 }
 
 } // namespace pash::shell::platform
+
+#endif // defined(PASH_PLATFORM_WINDOWS)

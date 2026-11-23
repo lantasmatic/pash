@@ -6,31 +6,21 @@ configure_file(
     @ONLY
 )
 
-if(WIN32)
-    set(shell_platform_sources src/platform/PlatformWindows.cpp)
-else()
-    set(shell_platform_sources src/platform/PlatformPosix.cpp)
-endif()
+# Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on every build, so new files are
+# picked up). Platform files in src/platform/ are compiled everywhere and guarded inside with
+# PASH_PLATFORM_POSIX or PASH_PLATFORM_WINDOWS (top-level CMakeLists.txt).
+file(
+    GLOB_RECURSE shell_sources
+    CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+)
 
 pash_add_executable(
     pash
     SOURCES
-        src/main.cpp
-        src/Shell.cpp
-        src/Shell.h
-        src/CommandRegistry.cpp
-        src/CommandRegistry.h
-        src/ContextImpl.cpp
-        src/ContextImpl.h
-        src/Dispatcher.cpp
-        src/Dispatcher.h
-        src/PluginManager.cpp
-        src/PluginManager.h
-        src/builtins/Builtins.cpp
-        src/builtins/Builtins.h
-        src/platform/Platform.h
-        ${shell_platform_sources}
-        src/BuildConfig.h.in
+        ${shell_sources}
+        "${shell_generated_dir}/BuildConfig.h"
     DEPS
         pash::sdk
         cloader::cloader

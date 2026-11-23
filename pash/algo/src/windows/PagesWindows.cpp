@@ -1,3 +1,6 @@
+// The Windows implementation. Every platform compiles this file; it is empty elsewhere.
+#ifdef PASH_PLATFORM_WINDOWS
+
 #include "pash/algo/detail/Pages.h"
 
 #include "Internal.h"
@@ -65,3 +68,5 @@ void Pages::Release() noexcept
 }
 
 } // namespace pash::algo::detail
+
+#endif // defined(PASH_PLATFORM_WINDOWS)

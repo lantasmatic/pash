@@ -1,3 +1,6 @@
+// The POSIX implementation. Every platform compiles this file; it is empty on Windows.
+#ifdef PASH_PLATFORM_POSIX
+
 #include "platform/Platform.h"
 
 #include <cerrno>
@@ -11,11 +14,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#if defined(__linux__)
+#ifdef PASH_PLATFORM_LINUX
 #include <sys/prctl.h>
 #endif
 
-#if defined(__APPLE__)
+#ifdef PASH_PLATFORM_MACOS
 #include <cstdint>
 
 #include <mach-o/dyld.h>
@@ -51,7 +54,7 @@ std::string CheckOwnership(const std::filesystem::path& path, const struct stat&
 
 std::filesystem::path ExecutablePath()
 {
-#if defined(__APPLE__)
+#ifdef PASH_PLATFORM_MACOS
     std::uint32_t size = 0;
     _NSGetExecutablePath(nullptr, &size);
     std::string buffer(size, '\0');
@@ -72,7 +75,7 @@ void HardenProcess() noexcept
     struct rlimit noCore = { 0, 0 };
     setrlimit(RLIMIT_CORE, &noCore);
 
-#if defined(__linux__)
+#ifdef PASH_PLATFORM_LINUX
     // Also blocks ptrace attach and /proc/<pid>/mem access by other processes of the same user.
     prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 #endif
@@ -141,3 +144,5 @@ void SetEnvironment(const char* name, const char* value)
 }
 
 } // namespace pash::shell::platform
+
+#endif // defined(PASH_PLATFORM_POSIX)
