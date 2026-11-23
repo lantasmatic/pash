@@ -35,6 +35,8 @@ target_link_libraries(
 if(PASH_PLATFORM_WINDOWS)
     # Windows has no RPATH: run next to the DLLs.
     set_target_properties(pash-unit-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PASH_OUTPUT_BINDIR}$<0:>")
+    # MSVC's <string_view> stream inserter requires <ostream> to be included before it.
+    target_compile_options(pash-unit-tests PRIVATE /FIostream)
 endif()
 add_test(NAME unit COMMAND pash-unit-tests)
 
