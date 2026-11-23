@@ -16,7 +16,7 @@
 include_guard(GLOBAL)
 
 if(PASH_LAYOUT STREQUAL "fhs")
-    if(WIN32)
+    if(PASH_PLATFORM_WINDOWS)
         message(FATAL_ERROR "PASH_LAYOUT=fhs is not supported on Windows; use 'portable'")
     endif()
     set(PASH_INSTALL_BINDIR "${CMAKE_INSTALL_BINDIR}")
@@ -51,13 +51,13 @@ _pash_relative_path(pash_exe_to_lib "${PASH_INSTALL_BINDIR}" "${PASH_INSTALL_LIB
 _pash_relative_path(pash_plugin_to_lib "${PASH_INSTALL_PLUGINDIR}" "${PASH_INSTALL_LIBDIR}")
 
 # CMake's MODULE suffix on macOS is ".so"; DEVELOPMENT.md promises ".dylib".
-if(APPLE)
+if(PASH_PLATFORM_MACOS)
     set(PASH_PLUGIN_SUFFIX ".dylib")
 else()
     set(PASH_PLUGIN_SUFFIX "${CMAKE_SHARED_MODULE_SUFFIX}")
 endif()
 
-if(APPLE)
+if(PASH_PLATFORM_MACOS)
     set(pash_origin_exe "@executable_path")
     set(pash_origin_lib "@loader_path")
 else()

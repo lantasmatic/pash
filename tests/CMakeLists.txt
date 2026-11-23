@@ -14,21 +14,16 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(doctest)
 
 # ---------- unit tests
-add_executable(
-    pash-unit-tests
-    algo/Hex.h
-    algo/TestAead.cpp
-    algo/TestKdf.cpp
-    algo/TestKey.cpp
-    algo/TestRandom.cpp
-    algo/TestSecureBuffer.cpp
-    algo/TestSecureString.cpp
-    algo/TestWipe.cpp
-    console/TestConsole.cpp
-    sdk/TestErrors.cpp
-    sdk/TestHandshake.cpp
-    sdk/TestSimpleCommand.cpp
-)
+# One binary for every suite directory. Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on
+# every build, so new test files are picked up). tests/plugins/ holds separate libraries, below.
+set(unit_test_suites algo console core sdk)
+set(unit_test_patterns)
+foreach(suite IN LISTS unit_test_suites)
+    list(APPEND unit_test_patterns "${CMAKE_CURRENT_SOURCE_DIR}/${suite}/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/${suite}/*.cpp")
+endforeach()
+file(GLOB unit_test_sources CONFIGURE_DEPENDS ${unit_test_patterns})
+
+add_executable(pash-unit-tests ${unit_test_sources})
 pash_configure_target(pash-unit-tests)
 target_link_libraries(
     pash-unit-tests
@@ -37,7 +32,7 @@ target_link_libraries(
         pash::sdk
         doctest::doctest_with_main
 )
-if(WIN32)
+if(PASH_PLATFORM_WINDOWS)
     # Windows has no RPATH: run next to the DLLs.
     set_target_properties(pash-unit-tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PASH_OUTPUT_BINDIR}$<0:>")
 endif()
@@ -124,6 +119,9 @@ pash_add_cli_test(access-raised-after-parse ARGS test-echo --write hi EXPECT_COD
 # Exceptions across the library boundary (ARCHITECTURE.md §9.6)
 pash_add_cli_test(typed-core-error ARGS test-throw-core EXPECT_CODE 1 EXPECT_STDERR "no such entry '/missing'"
                   REJECT_STDERR "internal error" WITH_TEST_PLUGINS)
+pash_add_cli_test(typed-core-busy ARGS test-throw-busy EXPECT_CODE 5 EXPECT_STDERR "in use by another pash process"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(typed-core-auth ARGS test-throw-auth EXPECT_CODE 3 EXPECT_STDERR "wrong password" WITH_TEST_PLUGINS)
 pash_add_cli_test(typed-sdk-error ARGS test-throw-sdk EXPECT_CODE 5 EXPECT_STDERR "hint: try again later"
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(untyped-error ARGS test-throw-std EXPECT_CODE 1 EXPECT_STDERR "internal error in plugin 'test-throws'"
@@ -144,7 +142,7 @@ pash_add_cli_test(builtins-not-shadowed ARGS help EXPECT_CODE 0 EXPECT_STDOUT "L
                   EXPECT_STDERR "command 'help' is already registered by 'builtins'" WITH_TEST_PLUGINS)
 
 # Trust check: a world-writable copy of a good plugin is never opened (POSIX only)
-if(UNIX)
+if(PASH_PLATFORM_POSIX)
     add_test(
         NAME cli-untrusted-plugin
         COMMAND

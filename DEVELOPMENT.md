@@ -25,6 +25,7 @@ ctest --preset debug
 | `debug` | Debug | default for the OS | `build/debug` |
 | `release` | Release | default for the OS | `build/release` |
 | `portable` | Release | `portable` | `build/portable` |
+| `sanitize` | Debug, with AddressSanitizer and UndefinedBehaviorSanitizer | default for the OS | `build/sanitize` |
 
 The first configure with tests fetches doctest, so it needs a network connection.
 
@@ -35,6 +36,24 @@ Options:
 | `PASH_BUILD_TESTS` | `OFF` (`ON` in the presets) | Build the unit tests, the test plugins and the integration tests |
 | `PASH_PLUGINS` | `all` | Plugins to build: `all`, a list such as `"ls;cat;git"`, or `""` for none |
 | `PASH_LAYOUT` | `fhs` on Unix, `portable` on Windows | Install layout, see [Directory Structure](#directory-structure) |
+| `PASH_SANITIZERS` | empty | Sanitizers for every target, vendors included: a list of `address`, `undefined`, `leak`, `thread` (GCC, Clang). MSVC supports `address` only. `thread` cannot be combined with `address` or `leak`. |
+
+Source files are found with `file(GLOB … CONFIGURE_DEPENDS …)`, so a new `.cpp` or `.h` under a
+component's `include/` or `src/` is built without editing CMake. Platform-specific files go in
+`src/posix/` or `src/windows/`. Every platform compiles them, so each one wraps its contents in
+`#if defined(PASH_PLATFORM_POSIX)` or `#if defined(PASH_PLATFORM_WINDOWS)`.
+
+Platform tests always use the macros the top-level `CMakeLists.txt` defines, never compiler
+macros such as `_WIN32` or `__APPLE__`:
+
+| Macro | Platform |
+|---|---|
+| `PASH_PLATFORM_WINDOWS` | Windows |
+| `PASH_PLATFORM_MACOS` | macOS |
+| `PASH_PLATFORM_LINUX` | Linux |
+| `PASH_PLATFORM_POSIX` | macOS and Linux |
+
+CMake code tests the variables of the same names.
 
 The build tree mirrors the install tree, so the freshly built program runs in place:
 
@@ -59,7 +78,8 @@ A plugin is one directory under `plugins/` with one command:
 
 ```cmake
 # plugins/ls/CMakeLists.txt
-pash_add_plugin(ls SOURCES plugin.cpp plugin.h)
+file(GLOB ls_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+pash_add_plugin(ls SOURCES ${ls_sources})
 ```
 
 The plugin includes `<pash/sdk/sdk.h>`, implements `pash::sdk::Plugin` and exports it with

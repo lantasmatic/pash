@@ -95,7 +95,7 @@ int Shell::Run(int argc, char** argv)
         ->take_all();
     root.add_flag("--no-plugins", options.noPlugins, "Safe mode: load the built-in commands only");
 
-#if defined(_WIN32)
+#ifdef PASH_PLATFORM_WINDOWS
     argv = root.ensure_utf8(argv);
 #endif
 

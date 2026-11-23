@@ -70,6 +70,16 @@ sdk::ExitCode Dispatcher::Dispatch(const std::vector<std::string>& args)
         Report(entry->name, e.what(), e.Hint());
         return e.Code();
     }
+    catch (const core::AuthError& e)
+    {
+        Report(entry->name, e.what());
+        return sdk::ExitCode::AuthFailed;
+    }
+    catch (const core::BusyError& e)
+    {
+        Report(entry->name, e.what());
+        return sdk::ExitCode::Busy;
+    }
     catch (const core::Error& e)
     {
         Report(entry->name, e.what());

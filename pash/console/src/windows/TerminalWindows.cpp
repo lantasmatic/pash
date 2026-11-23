@@ -1,3 +1,6 @@
+// The Windows implementation. Every platform compiles this file; it is empty elsewhere.
+#ifdef PASH_PLATFORM_WINDOWS
+
 #include "pash/console/Terminal.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -56,3 +59,5 @@ void InitializeTerminal() noexcept
 }
 
 } // namespace pash::console
+
+#endif // defined(PASH_PLATFORM_WINDOWS)

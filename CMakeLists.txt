@@ -17,12 +17,49 @@ set(PASH_SDK_API_PATCH "${PROJECT_VERSION_PATCH}")
 
 include(GNUInstallDirs)
 
+# ========== DETECT PLATFORM
+# The one place that decides the platform. CMake code tests the PASH_PLATFORM_* variables, and
+# every C and C++ source in the tree gets the matching macros, defined to 1:
+#   PASH_PLATFORM_WINDOWS   Windows
+#   PASH_PLATFORM_MACOS     macOS
+#   PASH_PLATFORM_LINUX     Linux
+#   PASH_PLATFORM_POSIX     macOS and Linux: the code in src/posix/
+# Exactly one of the first three is set. Sources test them with `#if defined(PASH_PLATFORM_...)`,
+# never with compiler macros such as _WIN32, __APPLE__ or __linux__. Feature tests (MADV_DONTDUMP,
+# F_FULLFSYNC) and compiler tests (MSVC, _MSC_VER) are not platform tests and stay as they are.
+set(PASH_PLATFORM_WINDOWS OFF)
+set(PASH_PLATFORM_MACOS OFF)
+set(PASH_PLATFORM_LINUX OFF)
+set(PASH_PLATFORM_POSIX OFF)
+if(WIN32)
+    set(PASH_PLATFORM "WINDOWS")
+    set(PASH_PLATFORM_WINDOWS ON)
+elseif(APPLE)
+    set(PASH_PLATFORM "MACOS")
+    set(PASH_PLATFORM_MACOS ON)
+    set(PASH_PLATFORM_POSIX ON)
+elseif(UNIX)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(WARNING "${CMAKE_SYSTEM_NAME} is not a supported platform; trying the Linux code paths")
+    endif()
+    set(PASH_PLATFORM "LINUX")
+    set(PASH_PLATFORM_LINUX ON)
+    set(PASH_PLATFORM_POSIX ON)
+else()
+    message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
+endif()
+
+add_compile_definitions("PASH_PLATFORM_${PASH_PLATFORM}=1")
+if(PASH_PLATFORM_POSIX)
+    add_compile_definitions(PASH_PLATFORM_POSIX=1)
+endif()
+
 # ========== OPTIONS
 option(PASH_BUILD_TESTS "Build the unit and integration tests" OFF)
 
 set(PASH_PLUGINS "all" CACHE STRING "Semicolon-separated list of plugins to build, or 'all' to build all of them")
 
-if(WIN32)
+if(PASH_PLATFORM_WINDOWS)
     set(pash_default_layout "portable")
 else()
     set(pash_default_layout "fhs")
@@ -51,12 +88,17 @@ endif()
 
 include(cmake/layout.cmake)
 include(cmake/common.cmake)
+include(cmake/sanitizers.cmake) # PASH_SANITIZERS; before any target, vendors included
 
 # ========== CONFIGURATION SUMMARY
 message(STATUS "PassBash version ${PROJECT_VERSION} (SDK API ${PASH_SDK_API_MAJOR}.${PASH_SDK_API_MINOR})")
+message(STATUS "PassBash platform: ${PASH_PLATFORM}")
 message(STATUS "PassBash layout: ${PASH_LAYOUT} (bin='${PASH_INSTALL_BINDIR}', lib='${PASH_INSTALL_LIBDIR}', plugins='${PASH_INSTALL_PLUGINDIR}')")
 message(STATUS "PassBash plugins: ${PASH_PLUGINS}")
 message(STATUS "PassBash build tests: ${PASH_BUILD_TESTS}")
+if(PASH_SANITIZERS)
+    message(STATUS "PassBash sanitizers: ${PASH_SANITIZERS}")
+endif()
 
 # ========== BUILD
 add_subdirectory(vendors) # 3rd-party dependencies

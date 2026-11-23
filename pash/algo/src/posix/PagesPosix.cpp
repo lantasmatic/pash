@@ -1,3 +1,6 @@
+// The POSIX implementation. Every platform compiles this file; it is empty on Windows.
+#ifdef PASH_PLATFORM_POSIX
+
 #include "pash/algo/detail/Pages.h"
 
 #include "Internal.h"
@@ -40,7 +43,7 @@ Pages::Pages(std::size_t minimumBytes)
         throw std::bad_alloc();
     }
 
-#if defined(MADV_DONTDUMP)
+#ifdef MADV_DONTDUMP
     // Linux: leave the pages out of core dumps, in case the process hardening that disables them was undone.
     // Best effort, like the lock.
     (void)madvise(data, capacity, MADV_DONTDUMP);
@@ -69,3 +72,5 @@ void Pages::Release() noexcept
 }
 
 } // namespace pash::algo::detail
+
+#endif // defined(PASH_PLATFORM_POSIX)

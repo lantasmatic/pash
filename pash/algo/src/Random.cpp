@@ -2,7 +2,7 @@
 
 #include <system_error>
 
-#if defined(_WIN32)
+#ifdef PASH_PLATFORM_WINDOWS
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -12,12 +12,14 @@
 #include <windows.h>
 
 #include <bcrypt.h>
-#elif defined(__APPLE__)
+#elif defined(PASH_PLATFORM_MACOS)
 #include <stdlib.h>
-#else
+#elif defined(PASH_PLATFORM_LINUX)
 #include <cerrno>
 
 #include <sys/random.h>
+#else
+#error "No PASH_PLATFORM_* macro is defined: build pash through its top-level CMakeLists.txt"
 #endif
 
 namespace pash::algo
@@ -25,7 +27,7 @@ namespace pash::algo
 
 void RandomBytes(std::span<std::byte> out)
 {
-#if defined(_WIN32)
+#ifdef PASH_PLATFORM_WINDOWS
     auto* cursor = reinterpret_cast<PUCHAR>(out.data());
     std::size_t remaining = out.size();
     while (remaining > 0)
@@ -40,10 +42,10 @@ void RandomBytes(std::span<std::byte> out)
         cursor += chunk;
         remaining -= chunk;
     }
-#elif defined(__APPLE__)
+#elif defined(PASH_PLATFORM_MACOS)
     // arc4random_buf cannot fail.
     arc4random_buf(out.data(), out.size());
-#else
+#elif defined(PASH_PLATFORM_LINUX)
     std::size_t filled = 0;
     while (filled < out.size())
     {

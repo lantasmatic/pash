@@ -35,6 +35,16 @@
             "cacheVariables": {
                 "PASH_LAYOUT": "portable"
             }
+        },
+        {
+            "name": "sanitize",
+            "displayName": "Sanitizers",
+            "description": "Debug build with tests, AddressSanitizer and UndefinedBehaviorSanitizer (GCC, Clang; MSVC: address only)",
+            "inherits": "debug",
+            "binaryDir": "${sourceDir}/build/sanitize",
+            "cacheVariables": {
+                "PASH_SANITIZERS": "address;undefined"
+            }
         }
     ],
     "buildPresets": [
@@ -52,6 +62,11 @@
             "name": "portable",
             "configurePreset": "portable",
             "configuration": "Release"
+        },
+        {
+            "name": "sanitize",
+            "configurePreset": "sanitize",
+            "configuration": "Debug"
         }
     ],
     "testPresets": [
@@ -77,6 +92,17 @@
             "configuration": "Release",
             "output": {
                 "outputOnFailure": true
+            }
+        },
+        {
+            "name": "sanitize",
+            "configurePreset": "sanitize",
+            "configuration": "Debug",
+            "output": {
+                "outputOnFailure": true
+            },
+            "environment": {
+                "UBSAN_OPTIONS": "print_stacktrace=1"
             }
         }
     ]
