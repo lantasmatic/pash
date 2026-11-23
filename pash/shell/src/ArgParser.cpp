@@ -210,7 +210,12 @@ void Build(Parser& parser, CLI::App& app, const sdk::ArgSpec& spec, Mode mode)
             binding.app = &app;
             option = app.add_flag(Switches(def), binding.occurrences, def.help);
             option->disable_flag_override();
-            option->default_str(""); // a counter starting at 0 is not a default worth showing
+            // A counter starting at 0 is not a default worth showing, so clear CLI11's "0". CLI11 also
+            // forces the callback of an integer flag, feeding it the default string when the flag is
+            // absent; with "" that conversion fails wherever strtoll("") sets errno (macOS does,
+            // glibc and MSVC do not). Without the forced callback an absent flag never reaches the
+            // conversion and `occurrences` keeps its initial 0.
+            option->default_str("")->force_callback(false);
             if (def.hidden)
             {
                 option->group("");
