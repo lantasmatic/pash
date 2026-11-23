@@ -6,6 +6,8 @@
 #pragma once
 
 #include "pash/sdk/Access.h"
+#include "pash/sdk/ArgSpec.h"
+#include "pash/sdk/Arguments.h"
 #include "pash/sdk/Command.h"
 #include "pash/sdk/Context.h"
 #include "pash/sdk/Error.h"
@@ -17,5 +19,3 @@
 
 #include <pash/console/Console.h>
 #include <pash/core/Error.h>
-
-#include <CLI/CLI.hpp>

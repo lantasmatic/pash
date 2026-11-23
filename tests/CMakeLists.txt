@@ -16,20 +16,26 @@ FetchContent_MakeAvailable(doctest)
 # ---------- unit tests
 # One binary for every suite directory. Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on
 # every build, so new test files are picked up). tests/plugins/ holds separate libraries, below.
-set(unit_test_suites algo console core sdk)
+set(unit_test_suites algo console core sdk shell)
 set(unit_test_patterns)
 foreach(suite IN LISTS unit_test_suites)
     list(APPEND unit_test_patterns "${CMAKE_CURRENT_SOURCE_DIR}/${suite}/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/${suite}/*.cpp")
 endforeach()
 file(GLOB unit_test_sources CONFIGURE_DEPENDS ${unit_test_patterns})
 
-add_executable(pash-unit-tests ${unit_test_sources})
+# The shell is an executable, so the shell suite compiles the shell sources it tests directly. Only
+# sources that depend on nothing else in the shell belong here.
+set(shell_tested_sources "${PROJECT_SOURCE_DIR}/pash/shell/src/ArgParser.cpp")
+
+add_executable(pash-unit-tests ${unit_test_sources} ${shell_tested_sources})
 pash_configure_target(pash-unit-tests)
+target_include_directories(pash-unit-tests PRIVATE "${PROJECT_SOURCE_DIR}/pash/shell/src")
 target_link_libraries(
     pash-unit-tests
     PRIVATE
         pash::algo
         pash::sdk
+        CLI11::CLI11
         doctest::doctest_with_main
 )
 if(PASH_PLATFORM_WINDOWS)
@@ -44,7 +50,7 @@ add_test(NAME unit COMMAND pash-unit-tests)
 # Built into their own directory, so they are never mistaken for bundled plugins, and never installed.
 set(PASH_TEST_PLUGIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 
-foreach(plugin good throws bad-register shadow api-mismatch abi-mismatch)
+foreach(plugin good throws bad-register bad-spec shadow api-mismatch abi-mismatch)
     pash_add_plugin(
         "test-${plugin}"
         SOURCES "plugins/${plugin}.cpp"
@@ -105,6 +111,8 @@ pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "un
 if(TARGET pash-plugin-git)
     pash_add_cli_test(bundled-plugin-listed ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "loaded +git")
     pash_add_cli_test(access-gate-profile ARGS git status EXPECT_CODE 1 EXPECT_STDERR "needs 'profile' access")
+    # Unknown options belong to git, so they are passed through rather than rejected as usage errors.
+    pash_add_cli_test(git-passthrough ARGS git -C x status EXPECT_CODE 1 EXPECT_STDERR "needs 'profile' access")
 endif()
 pash_add_cli_test(safe-mode ARGS --no-plugins git EXPECT_CODE 2 EXPECT_STDERR "unknown command")
 
@@ -117,6 +125,27 @@ pash_add_cli_test(echo-help ARGS test-echo --help EXPECT_CODE 0 EXPECT_STDOUT "p
 pash_add_cli_test(echo-help-command ARGS help test-echo EXPECT_CODE 0 EXPECT_STDOUT "Aliases: te" WITH_TEST_PLUGINS)
 pash_add_cli_test(access-raised-after-parse ARGS test-echo --write hi EXPECT_CODE 1 EXPECT_STDERR "needs 'write' access"
                   WITH_TEST_PLUGINS)
+pash_add_cli_test(echo-repeat ARGS test-echo -n 2 hi EXPECT_CODE 0 EXPECT_STDOUT "^hi hi$" WITH_TEST_PLUGINS)
+pash_add_cli_test(echo-repeat-range ARGS test-echo -n 0 hi EXPECT_CODE 2 EXPECT_STDERR "not between 1 and 9"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(echo-repeat-not-integer ARGS test-echo --repeat=x hi EXPECT_CODE 2 EXPECT_STDERR "is not an integer"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(echo-help-default ARGS test-echo --help EXPECT_CODE 0 EXPECT_STDOUT "--repeat N.*\\[1\\]"
+                  WITH_TEST_PLUGINS)
+
+# Subcommands
+pash_add_cli_test(kv-get ARGS test-kv get a EXPECT_CODE 0 EXPECT_STDOUT "^get a$" WITH_TEST_PLUGINS)
+pash_add_cli_test(kv-set ARGS test-kv set -f a b EXPECT_CODE 0 EXPECT_STDOUT "^set a=b \\(forced\\)$" WITH_TEST_PLUGINS)
+pash_add_cli_test(kv-missing-subcommand ARGS test-kv EXPECT_CODE 2 EXPECT_STDERR "pash: test-kv: .*subcommand"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(kv-missing-positional ARGS test-kv set a EXPECT_CODE 2 EXPECT_STDERR "pash: test-kv: " WITH_TEST_PLUGINS)
+pash_add_cli_test(kv-sub-help ARGS test-kv set --help EXPECT_CODE 0 EXPECT_STDOUT "pash test-kv set" WITH_TEST_PLUGINS)
+pash_add_cli_test(kv-help-command ARGS help test-kv EXPECT_CODE 0 EXPECT_STDOUT "^  get" WITH_TEST_PLUGINS)
+
+# An invalid argument spec rejects only that command
+pash_add_cli_test(bad-spec-rejected ARGS test-bad-spec EXPECT_CODE 2 EXPECT_STDERR "invalid argument spec"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(bad-spec-sibling-works ARGS test-fine EXPECT_CODE 0 EXPECT_STDOUT "^fine$" WITH_TEST_PLUGINS)
 
 # Exceptions across the library boundary (ARCHITECTURE.md §9.6)
 pash_add_cli_test(typed-core-error ARGS test-throw-core EXPECT_CODE 1 EXPECT_STDERR "no such entry '/missing'"

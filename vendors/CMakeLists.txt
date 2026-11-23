@@ -22,7 +22,9 @@ add_subdirectory(tinyxml2 EXCLUDE_FROM_ALL)
 # rules are off by default, and it leaves global settings alone.
 add_subdirectory(cloader EXCLUDE_FROM_ALL)
 
-# ---------- CLI11 (header-only argument parser, part of the plugin API)
+# ---------- CLI11 (header-only argument parser)
+# Private to the shell: the root parser and the parser of command arguments. Never part of the
+# plugin API, so plugins and the SDK do not compile against it (ARCHITECTURE.md §9.9).
 add_library(pash-vendor-cli11 INTERFACE)
 add_library(CLI11::CLI11 ALIAS pash-vendor-cli11)
 target_include_directories(

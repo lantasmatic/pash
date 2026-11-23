@@ -85,7 +85,30 @@ pash_add_plugin(ls SOURCES ${ls_sources})
 The plugin includes `<pash/sdk/sdk.h>`, implements `pash::sdk::Plugin` and exports it with
 `PASH_EXPORT_PLUGIN(MyPlugin)`. Every subdirectory of `plugins/` with a `CMakeLists.txt` is
 picked up automatically. `plugins/git` is the smallest real example, `tests/plugins/good.cpp`
-uses `sdk::SimpleCommand`, and ARCHITECTURE.md §9.10 walks through a complete plugin.
+uses `sdk::SimpleCommand` with options and subcommands, and ARCHITECTURE.md §9.10 walks through
+a complete plugin.
+
+A command declares its arguments in `Define(sdk::ArgSpec&)` and reads them in
+`Run(ctx, const sdk::Arguments&)`; the shell does the parsing (ARCHITECTURE.md §9.9):
+
+```cpp
+void Define(sdk::ArgSpec& spec) const override
+{
+    spec.Positional("entry", "Entry to show").Kind(sdk::ValueKind::Entry).Required();
+    spec.Flag("show", "-s,--show", "Show sensitive fields");
+    spec.Option("depth", "-L", "How deep").Integer(1, 9).Default("2").Placeholder("N");
+}
+
+sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
+{
+    const std::string_view entry = *args.Get("entry");
+    const bool show = args.Flag("show");
+    const std::int64_t depth = args.Integer("depth");
+    // ...
+}
+```
+
+Plugins do not include or link CLI11.
 
 Rules that keep plugins safe to load (ARCHITECTURE.md §9.1, §9.5):
 

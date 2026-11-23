@@ -1,6 +1,7 @@
 #include "CommandRegistry.h"
 
 #include <algorithm>
+#include <exception>
 #include <utility>
 
 namespace pash::shell
@@ -60,8 +61,23 @@ CommandRegistry::AddResult CommandRegistry::Add(const sdk::Command& command, std
         return result;
     }
 
+    // The spec is declared once, here, and kept by the host: parsing, help and completion never call plugin code. An
+    // invalid spec rejects the command like an invalid name does. The message is copied inside the catch (§9.6).
+    sdk::ArgSpec spec;
+    try
+    {
+        command.Define(spec);
+        spec.Validate();
+    }
+    catch (const std::exception& e)
+    {
+        result.error = "command '" + info.name + "' has an invalid argument spec: " + e.what();
+        return result;
+    }
+
     auto entry = std::make_unique<RegisteredCommand>();
     entry->command = &command;
+    entry->spec = std::move(spec);
     entry->name = info.name;
     entry->plugin = std::move(plugin);
     entry->owner = owner;

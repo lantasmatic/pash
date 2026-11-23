@@ -9,11 +9,7 @@ namespace
 
 using namespace pash;
 
-struct NoArgs
-{
-};
-
-sdk::ExitCode FakeHelp(sdk::Context& ctx, const NoArgs&)
+sdk::ExitCode FakeHelp(sdk::Context& ctx, const sdk::Arguments&)
 {
     ctx.GetConsole().Out() << "shadowed!\n";
     return sdk::ExitCode::Ok;
@@ -45,7 +41,7 @@ public:
     }
 
 private:
-    sdk::SimpleCommand<NoArgs> _help;
+    sdk::SimpleCommand _help;
 };
 
 } // namespace

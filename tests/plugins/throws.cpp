@@ -9,31 +9,27 @@ namespace
 
 using namespace pash;
 
-struct NoArgs
-{
-};
-
-sdk::ExitCode ThrowCore(sdk::Context&, const NoArgs&)
+sdk::ExitCode ThrowCore(sdk::Context&, const sdk::Arguments&)
 {
     throw core::NotFound("no such entry '/missing'");
 }
 
-sdk::ExitCode ThrowBusy(sdk::Context&, const NoArgs&)
+sdk::ExitCode ThrowBusy(sdk::Context&, const sdk::Arguments&)
 {
     throw core::BusyError("the vault is in use by another pash process");
 }
 
-sdk::ExitCode ThrowAuth(sdk::Context&, const NoArgs&)
+sdk::ExitCode ThrowAuth(sdk::Context&, const sdk::Arguments&)
 {
     throw core::AuthError("wrong password or corrupted vault");
 }
 
-sdk::ExitCode ThrowSdk(sdk::Context&, const NoArgs&)
+sdk::ExitCode ThrowSdk(sdk::Context&, const sdk::Arguments&)
 {
     throw sdk::Error(sdk::ExitCode::Busy, "the vault is busy", "try again later");
 }
 
-sdk::ExitCode ThrowStd(sdk::Context&, const NoArgs&)
+sdk::ExitCode ThrowStd(sdk::Context&, const sdk::Arguments&)
 {
     throw std::logic_error("boom");
 }
@@ -70,11 +66,11 @@ public:
     }
 
 private:
-    sdk::SimpleCommand<NoArgs> _core;
-    sdk::SimpleCommand<NoArgs> _busy;
-    sdk::SimpleCommand<NoArgs> _auth;
-    sdk::SimpleCommand<NoArgs> _sdk;
-    sdk::SimpleCommand<NoArgs> _std;
+    sdk::SimpleCommand _core;
+    sdk::SimpleCommand _busy;
+    sdk::SimpleCommand _auth;
+    sdk::SimpleCommand _sdk;
+    sdk::SimpleCommand _std;
 };
 
 } // namespace

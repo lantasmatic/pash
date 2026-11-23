@@ -6,13 +6,12 @@
 #pragma once
 
 #include "pash/sdk/Access.h"
+#include "pash/sdk/ArgSpec.h"
+#include "pash/sdk/Arguments.h"
 #include "pash/sdk/ExitCode.h"
 #include "pash/sdk/Export.h"
 
-#include <CLI/CLI.hpp>
-
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -35,37 +34,10 @@ struct CommandInfo
 };
 
 /**
- * @brief One use of a command: one dispatch, one help render or one completion request.
- * @details The host creates a fresh Invocation and a fresh CLI::App every time, so options bound to members never carry
- * values over from an earlier REPL line (ARCHITECTURE.md §9.9).
- */
-class PASH_SDK_API Invocation
-{
-public:
-    virtual ~Invocation();
-
-    /**
-     * @brief Declare options and positionals on a fresh, host-owned App. Bind them to members of this object.
-     */
-    virtual void Define(CLI::App& app) = 0;
-
-    /**
-     * @brief The access level needed for the parsed arguments.
-     * @details Called after a successful parse. The host uses the maximum of this and CommandInfo::access, so the
-     * default (Access::None) means "what the command declared".
-     */
-    virtual Access Required() const;
-
-    /**
-     * @brief Run the command.
-     * @param ctx Grants exactly the access the host resolved for this invocation.
-     * @throws sdk::Error, core::Error To report a failure to the user.
-     */
-    virtual ExitCode Run(Context& ctx) = 0;
-};
-
-/**
  * @brief A command. Owned by the plugin that registers it, and alive until the plugin shuts down.
+ * @details A command is stateless: everything one run needs arrives through the Context and the Arguments, so the same
+ * object serves every dispatch, help render and completion request. The host owns the argument parser; plugins only
+ * declare their arguments (ARCHITECTURE.md §9.9).
  */
 class PASH_SDK_API Command
 {
@@ -74,7 +46,27 @@ public:
 
     virtual const CommandInfo& Info() const = 0;
 
-    virtual std::unique_ptr<Invocation> NewInvocation() const = 0;
+    /**
+     * @brief Declare the arguments. Called once, when the command is registered; the host keeps the spec.
+     * @details The default declares no arguments. An invalid spec (ArgSpec::Validate()) gets the command rejected with
+     * a warning, the same as an invalid name.
+     */
+    virtual void Define(ArgSpec& spec) const;
+
+    /**
+     * @brief The access level needed for these arguments.
+     * @details Called after a successful parse. The host uses the maximum of this and CommandInfo::access, so the
+     * default (Access::None) means "what the command declared".
+     */
+    virtual Access Required(const Arguments& args) const;
+
+    /**
+     * @brief Run the command.
+     * @param ctx Grants exactly the access the host resolved for this run.
+     * @param args The parsed and checked arguments.
+     * @throws sdk::Error, core::Error To report a failure to the user.
+     */
+    virtual ExitCode Run(Context& ctx, const Arguments& args) const = 0;
 };
 
 } // namespace pash::sdk

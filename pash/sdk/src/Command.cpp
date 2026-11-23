@@ -3,13 +3,15 @@
 namespace pash::sdk
 {
 
-Invocation::~Invocation() = default;
+Command::~Command() = default;
 
-Access Invocation::Required() const
+void Command::Define(ArgSpec&) const
+{
+}
+
+Access Command::Required(const Arguments&) const
 {
     return Access::None;
 }
-
-Command::~Command() = default;
 
 } // namespace pash::sdk

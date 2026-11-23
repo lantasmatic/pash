@@ -24,6 +24,5 @@ pash_add_library(
     PUBLIC_DEPS
         pash::core
         pash::console
-        CLI11::CLI11
         cloader::headers
 )

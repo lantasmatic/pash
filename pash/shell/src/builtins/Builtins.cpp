@@ -1,7 +1,7 @@
 #include "builtins/Builtins.h"
 
+#include "ArgParser.h"
 #include "ContextImpl.h"
-#include "Dispatcher.h"
 #include "Shell.h"
 
 #include <pash/sdk/sdk.h>
@@ -10,7 +10,6 @@
 #include <cstddef>
 #include <iomanip>
 #include <map>
-#include <memory>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -53,11 +52,6 @@ std::string NamesOf(const RegisteredCommand& entry)
 
 // ---------- help
 
-struct HelpArgs
-{
-    std::string command;
-};
-
 ExitCode ShowCommandHelp(sdk::Context& ctx, const Shell& shell, const std::string& name)
 {
     const RegisteredCommand* entry = shell.Registry().Find(name);
@@ -68,21 +62,9 @@ ExitCode ShowCommandHelp(sdk::Context& ctx, const Shell& shell, const std::strin
                          suggestion ? "did you mean '" + *suggestion + "'?" : "run 'pash help' to list commands");
     }
 
+    // Rendered from the spec the registry keeps, so no plugin code runs apart from Info().
     const sdk::CommandInfo& info = entry->command->Info();
-    std::unique_ptr<sdk::Invocation> invocation;
-    std::string text;
-    try
-    {
-        invocation = entry->command->NewInvocation();
-        CLI::App app;
-        Dispatcher::ConfigureApp(app, info);
-        invocation->Define(app);
-        text = app.help();
-    }
-    catch (const std::exception& e)
-    {
-        throw sdk::Error(ExitCode::Error, "internal error in plugin '" + entry->plugin + "': " + e.what());
-    }
+    const std::string text = Help(entry->spec, "pash " + info.name, info.summary);
 
     std::ostream& out = ctx.GetConsole().Out();
     out << text;
@@ -162,19 +144,21 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell)
     return ExitCode::Ok;
 }
 
-ExitCode RunHelp(sdk::Context& ctx, const HelpArgs& args)
+void DefineHelp(sdk::ArgSpec& spec)
+{
+    spec.Positional("command", "Command to describe").Kind(sdk::ValueKind::Command);
+}
+
+ExitCode RunHelp(sdk::Context& ctx, const sdk::Arguments& args)
 {
     const Shell& shell = ContextImpl::From(ctx).GetShell();
-    return args.command.empty() ? ShowOverview(ctx, shell) : ShowCommandHelp(ctx, shell, args.command);
+    const auto command = args.Get("command");
+    return command ? ShowCommandHelp(ctx, shell, std::string(*command)) : ShowOverview(ctx, shell);
 }
 
 // ---------- version
 
-struct NoArgs
-{
-};
-
-ExitCode RunVersion(sdk::Context& ctx, const NoArgs&)
+ExitCode RunVersion(sdk::Context& ctx, const sdk::Arguments&)
 {
     ctx.GetConsole().Out() << Shell::VersionText() << '\n';
     return ExitCode::Ok;
@@ -182,7 +166,7 @@ ExitCode RunVersion(sdk::Context& ctx, const NoArgs&)
 
 // ---------- plugins
 
-ExitCode RunPlugins(sdk::Context& ctx, const NoArgs&)
+ExitCode RunPlugins(sdk::Context& ctx, const sdk::Arguments&)
 {
     const Shell& shell = ContextImpl::From(ctx).GetShell();
     std::ostream& out = ctx.GetConsole().Out();
@@ -225,10 +209,7 @@ public:
                   .category = std::string(kBuiltinCategory),
                   .aliases = { "h" },
               },
-              [](CLI::App& app, HelpArgs& args) {
-                  app.add_option("command", args.command, "Command to describe")->type_name("COMMAND");
-              },
-              &RunHelp),
+              &DefineHelp, &RunHelp),
           _version(
               {
                   .name = "version",
@@ -261,9 +242,9 @@ public:
     }
 
 private:
-    sdk::SimpleCommand<HelpArgs> _help;
-    sdk::SimpleCommand<NoArgs> _version;
-    sdk::SimpleCommand<NoArgs> _plugins;
+    sdk::SimpleCommand _help;
+    sdk::SimpleCommand _version;
+    sdk::SimpleCommand _plugins;
 };
 
 } // namespace

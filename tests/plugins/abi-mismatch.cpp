@@ -25,7 +25,7 @@ DECLARE_CLOADER_NEW_INSTANCE(PashPlugin)
     auto* handshake = static_cast<pash::sdk::PashHandshake*>(args);
     if (pash::sdk::detail::CheckHandshake(
             handshake, PASH_SDK_API_MAJOR, PASH_SDK_API_MINOR,
-            "othercompiler/otherstdlib/std0/cli11-0/sdk" PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR)) != nullptr)
+            "othercompiler/otherstdlib/std0/sdk" PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR)) != nullptr)
     {
         return nullptr;
     }
