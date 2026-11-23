@@ -1,0 +1,53 @@
+name: Sanitizers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  sanitize:
+    name: ${{ matrix.config.name }} (sanitize)
+    runs-on: ${{ matrix.config.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only Linux for now. To add a platform, append an entry here (same fields as in ci.yml);
+        # the steps below are platform-neutral.
+        config:
+          - name: Linux GCC
+            os: ubuntu-latest
+          - name: Linux Clang + libc++
+            os: ubuntu-latest
+            cc: clang
+            cxx: clang++
+            # libc++ compares typeinfo by address: the case ARCHITECTURE.md §9.4 guards against.
+            cxxflags: -stdlib=libc++
+            ldflags: -stdlib=libc++
+            packages: libc++-dev libc++abi-dev
+          # - name: macOS
+          #   os: macos-latest
+          # - name: Windows MSVC
+          #   os: windows-latest
+    env:
+      CC: ${{ matrix.config.cc }}
+      CXX: ${{ matrix.config.cxx }}
+      CXXFLAGS: ${{ matrix.config.cxxflags }}
+      LDFLAGS: ${{ matrix.config.ldflags }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install packages
+        if: matrix.config.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.config.packages }}
+
+      - name: Configure
+        run: cmake --preset sanitize
+
+      - name: Build
+        run: cmake --build --preset sanitize --parallel
+
+      - name: Test
+        run: ctest --preset sanitize
