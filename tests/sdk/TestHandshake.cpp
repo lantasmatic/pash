@@ -83,7 +83,9 @@ TEST_CASE("the ABI tag records the toolchain")
 {
     const std::string tag = PASH_ABI_TAG;
 
-    CHECK(tag.find("/cli11-" CLI11_VERSION "/") != std::string::npos);
+    CHECK(tag.find("/std") != std::string::npos);
+    // CLI11 is private to the shell, so its version is not part of the plugin ABI.
+    CHECK(tag.find("cli11") == std::string::npos);
     CHECK(tag.ends_with("/sdk" PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR)));
     CHECK(tag.find("unknown") == std::string::npos);
 }

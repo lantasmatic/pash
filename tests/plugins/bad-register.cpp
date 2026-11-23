@@ -9,11 +9,7 @@ namespace
 
 using namespace pash;
 
-struct NoArgs
-{
-};
-
-sdk::ExitCode Run(sdk::Context&, const NoArgs&)
+sdk::ExitCode Run(sdk::Context&, const sdk::Arguments&)
 {
     return sdk::ExitCode::Ok;
 }
@@ -45,7 +41,7 @@ public:
     }
 
 private:
-    sdk::SimpleCommand<NoArgs> _command;
+    sdk::SimpleCommand _command;
 };
 
 } // namespace

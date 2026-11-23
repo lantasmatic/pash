@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <pash/sdk/ArgSpec.h>
 #include <pash/sdk/Command.h>
 
 #include <cstddef>
@@ -24,6 +25,7 @@ namespace pash::shell
 struct RegisteredCommand
 {
     const sdk::Command* command = nullptr; ///< Owned by the plugin.
+    sdk::ArgSpec spec;                     ///< Declared by Command::Define() at registration; host-owned plain data.
     std::string name;                      ///< Primary name (a host-owned copy).
     std::vector<std::string> aliases;      ///< Aliases that were accepted (host-owned copies).
     std::string plugin;                    ///< Name of the plugin that registered it.
@@ -49,7 +51,8 @@ public:
     };
 
     /**
-     * @brief Register a command. Calls Command::Info(), so plugin exceptions propagate to the caller.
+     * @brief Register a command. Calls Command::Info() and Command::Define(); exceptions other than std::exception
+     * from Define() and every exception from Info() propagate to the caller.
      */
     AddResult Add(const sdk::Command& command, std::string plugin, std::size_t owner, bool builtin);
 

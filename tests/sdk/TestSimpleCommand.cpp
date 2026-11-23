@@ -3,9 +3,9 @@
 
 #include <doctest/doctest.h>
 
-#include <memory>
 #include <ostream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -42,47 +42,59 @@ private:
     console::Console _console;
 };
 
-struct CountArgs
+void DefineCount(sdk::ArgSpec& spec)
 {
-    int count = 1;
-    std::vector<std::string> words;
-};
+    spec.Option("count", "-n,--count", "How many").Integer().Default("1");
+    spec.Positional("words", "Words").Many();
+}
 
-sdk::ExitCode PrintCounts(sdk::Context& ctx, const CountArgs& args)
+sdk::ExitCode PrintCounts(sdk::Context& ctx, const sdk::Arguments& args)
 {
-    ctx.GetConsole().Out() << args.count << ':' << args.words.size();
+    ctx.GetConsole().Out() << args.Integer("count") << ':' << args.Count("words");
     return sdk::ExitCode::Ok;
 }
 
-sdk::SimpleCommand<CountArgs> MakeCommand(sdk::SimpleCommand<CountArgs>::RequiredFn required = nullptr)
+sdk::CommandInfo MakeInfo(const char* name)
 {
-    return sdk::SimpleCommand<CountArgs>(
+    return { .name = name, .summary = "Testing", .category = "Testing", .aliases = {} };
+}
+
+sdk::SimpleCommand MakeCommand(sdk::SimpleCommand::RequiredFn required = nullptr)
+{
+    return sdk::SimpleCommand(
         {
             .name = "count",
             .summary = "Count words",
             .category = "Testing",
             .aliases = { "c" },
         },
-        [](CLI::App& app, CountArgs& args) {
-            app.add_option("-n,--count", args.count);
-            app.add_option("words", args.words);
-        },
-        &PrintCounts, required);
+        &DefineCount, &PrintCounts, required);
 }
 
 /**
- * @brief Define and parse one invocation the way the dispatcher does, then run it.
+ * @brief The arguments of a command line, filled in by hand the way the host's parser would.
  */
-std::string Dispatch(const sdk::Command& command, std::vector<std::string> args)
+sdk::Arguments MakeArguments(const sdk::Command& command, const std::vector<std::string>& words, const char* count)
 {
-    std::unique_ptr<sdk::Invocation> invocation = command.NewInvocation();
-    CLI::App app;
-    invocation->Define(app);
-    std::vector<std::string> reversed(args.rbegin(), args.rend());
-    app.parse(reversed);
+    sdk::ArgSpec spec;
+    command.Define(spec);
+    spec.Validate();
+    sdk::Arguments args(spec);
+    if (count)
+    {
+        args.AddValue("count", count);
+    }
+    for (const std::string& word : words)
+    {
+        args.AddValue("words", word);
+    }
+    return args;
+}
 
+std::string Run(const sdk::Command& command, const sdk::Arguments& args)
+{
     FakeContext context;
-    REQUIRE(invocation->Run(context) == sdk::ExitCode::Ok);
+    REQUIRE(command.Run(context, args) == sdk::ExitCode::Ok);
     return context.Output();
 }
 
@@ -96,31 +108,49 @@ TEST_CASE("SimpleCommand exposes its info unchanged")
     CHECK(command.Info().access == sdk::Access::None);
 }
 
-TEST_CASE("every invocation starts from fresh arguments")
+TEST_CASE("SimpleCommand declares its arguments through the define function")
 {
     const auto command = MakeCommand();
+    sdk::ArgSpec spec;
+    command.Define(spec);
 
-    CHECK(Dispatch(command, { "-n", "5", "a", "b" }) == "5:2");
-    // A REPL dispatching the same command again must not see the values of the previous line (ARCHITECTURE.md §9.9).
-    CHECK(Dispatch(command, {}) == "1:0");
+    REQUIRE(spec.Args().size() == 2);
+    CHECK(spec.Find("count") != nullptr);
+    CHECK(spec.Find("words") != nullptr);
+}
+
+TEST_CASE("SimpleCommand without a define function declares nothing")
+{
+    const sdk::SimpleCommand command(MakeInfo("noop"), nullptr, &PrintCounts);
+    sdk::ArgSpec spec;
+    command.Define(spec);
+    CHECK(spec.Args().empty());
+    CHECK(spec.Subcommands().empty());
+}
+
+TEST_CASE("SimpleCommand needs a run function")
+{
+    CHECK_THROWS_AS(sdk::SimpleCommand(MakeInfo("broken"), nullptr, nullptr), std::invalid_argument);
+}
+
+TEST_CASE("Run() receives the arguments, with defaults for what was not given")
+{
+    const auto command = MakeCommand();
+    CHECK(Run(command, MakeArguments(command, { "a", "b" }, "5")) == "5:2");
+    CHECK(Run(command, MakeArguments(command, {}, nullptr)) == "1:0");
 }
 
 TEST_CASE("Required() reflects the parsed arguments")
 {
-    const auto command =
-        MakeCommand([](const CountArgs& args) { return args.count > 1 ? sdk::Access::Write : sdk::Access::None; });
+    const auto command = MakeCommand(
+        [](const sdk::Arguments& args) { return args.Integer("count") > 1 ? sdk::Access::Write : sdk::Access::None; });
 
-    std::unique_ptr<sdk::Invocation> invocation = command.NewInvocation();
-    CLI::App app;
-    invocation->Define(app);
-    std::vector<std::string> reversed{ "3", "-n" };
-    app.parse(reversed);
-
-    CHECK(invocation->Required() == sdk::Access::Write);
+    CHECK(command.Required(MakeArguments(command, {}, "3")) == sdk::Access::Write);
+    CHECK(command.Required(MakeArguments(command, {}, nullptr)) == sdk::Access::None);
 }
 
 TEST_CASE("Required() defaults to the declared access")
 {
     const auto command = MakeCommand();
-    CHECK(command.NewInvocation()->Required() == sdk::Access::None);
+    CHECK(command.Required(MakeArguments(command, {}, "3")) == sdk::Access::None);
 }

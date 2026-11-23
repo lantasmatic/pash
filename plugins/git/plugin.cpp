@@ -1,45 +1,24 @@
 #include "plugin.h"
 
-#include <string>
-#include <vector>
-
 namespace pash::plugins::git
 {
-
-namespace
-{
-
-class GitInvocation final : public sdk::Invocation
-{
-public:
-    void Define(CLI::App& app) override
-    {
-        // Everything after `git` belongs to git itself.
-        app.prefix_command();
-        app.callback([this, &app] { _arguments = app.remaining(); });
-    }
-
-    sdk::ExitCode Run(sdk::Context&) override
-    {
-        // Roadmap phase 4: run `git` with _arguments in the profile directory through Services::RunProcess (argv
-        // passed as-is, never through a shell), and write .gitignore/.gitattributes on `git init`.
-        throw sdk::Error(sdk::ExitCode::Error, "not implemented yet");
-    }
-
-private:
-    std::vector<std::string> _arguments;
-};
-
-} // namespace
 
 const sdk::CommandInfo& GitCommand::Info() const
 {
     return _info;
 }
 
-std::unique_ptr<sdk::Invocation> GitCommand::NewInvocation() const
+void GitCommand::Define(sdk::ArgSpec& spec) const
 {
-    return std::make_unique<GitInvocation>();
+    // Everything after `git` belongs to git itself, unknown options included.
+    spec.Rest("args", "Arguments passed to git");
+}
+
+sdk::ExitCode GitCommand::Run(sdk::Context&, const sdk::Arguments&) const
+{
+    // Roadmap phase 4: run `git` with args.All("args") in the profile directory through Services::RunProcess (argv
+    // passed as-is, never through a shell), and write .gitignore/.gitattributes on `git init`.
+    throw sdk::Error(sdk::ExitCode::Error, "not implemented yet");
 }
 
 sdk::PluginInfo GitPlugin::Info() const

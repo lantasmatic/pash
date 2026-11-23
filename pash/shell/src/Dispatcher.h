@@ -8,7 +8,6 @@
 #include "CommandRegistry.h"
 
 #include <pash/console/Console.h>
-#include <pash/sdk/Command.h>
 #include <pash/sdk/ExitCode.h>
 
 #include <string>
@@ -31,11 +30,6 @@ public:
      * @return The exit code. Every exception from plugin code is caught and reported here (§9.6).
      */
     sdk::ExitCode Dispatch(const std::vector<std::string>& args);
-
-    /**
-     * @brief Apply the host's conventions to the fresh App of a command. Used for dispatch and for `help CMD`.
-     */
-    static void ConfigureApp(CLI::App& app, const sdk::CommandInfo& info);
 
     /**
      * @brief Print "pash: <command>: <message>" and an optional "hint: <hint>" to the error stream.

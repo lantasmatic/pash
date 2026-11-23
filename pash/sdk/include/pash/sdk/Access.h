@@ -16,7 +16,7 @@ namespace pash::sdk
 /**
  * @brief What a command may reach.
  * @details Levels are ordered; each one implies the levels below it. A command declares a minimum level, and an
- * invocation may raise it after parsing its arguments (Invocation::Required()). The host decides from the level
+ * invocation may raise it after parsing its arguments (Command::Required()). The host decides from the level
  * whether to resolve a profile and whether to unlock the vault.
  */
 enum class Access : std::uint8_t

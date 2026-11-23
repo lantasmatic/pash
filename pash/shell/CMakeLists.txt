@@ -24,6 +24,8 @@ pash_add_executable(
     DEPS
         pash::sdk
         cloader::cloader
+        # CLI11 is private to the shell: the root parser and ArgParser. Plugins never see it (ARCHITECTURE.md §9.9).
+        CLI11::CLI11
 )
 
 target_include_directories(

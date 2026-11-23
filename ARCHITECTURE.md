@@ -73,9 +73,9 @@ flowchart TB
 
     shell --> sdk
     shell --> cloader["cloader (static)"]
+    shell --> cli11["CLI11 (header-only)"]
     sdk --> core
     sdk --> console
-    sdk --> cli11["CLI11 (header-only)"]
     core --> algo
     core --> tinyxml2["tinyxml2 (static)"]
     algo --> monocypher["Monocypher (static)"]
@@ -94,6 +94,9 @@ flowchart TB
   `# uses core` comment in `pash/pash/CMakeLists.txt` should be dropped.
 - `sdk` is the only API plugins see. It re-exports `core` and `console` types and adds plugin
   interfaces and helpers shared by several plugins.
+- **CLI11 is private to the shell.** Commands declare their arguments as plain data
+  (`sdk::ArgSpec`) and receive the parsed values (`sdk::Arguments`), so neither the SDK nor any
+  plugin compiles against CLI11 (§9.9).
 - `shell` implements the SDK interfaces. It owns users and profiles, sessions, passwords,
   plugin loading and dispatch.
 - Plugins depend only on `pash::sdk`.
@@ -107,8 +110,8 @@ flowchart TB
 | `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer`, `SecureString`, `Key` |
 | `pash::core` | SHARED | `pash/core` | algo (public), tinyxml2 (private) | Vault model, `VaultPath`, transactions, plain XML codec, encrypted container, `VaultStore`, PassBashPro XML reader, atomic write, file lock, errors |
 | `pash::console` | SHARED | `pash/console` | none | Terminal abstraction, styled output, tables and trees, line editor, prompts |
-| `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, CLI11, `cloader::headers` (all public) | Plugin API, typed argument helpers, shared UI helpers, service interfaces |
-| `pash` | EXECUTABLE | `pash/shell` | sdk, cloader | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
+| `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, `cloader::headers` (all public) | Plugin API, argument specs and parsed arguments, shared UI helpers, service interfaces |
+| `pash` | EXECUTABLE | `pash/shell` | sdk, cloader, CLI11 (private) | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
 | `<cmd>` | MODULE | `plugins/<cmd>` | `pash::sdk` only | Exactly one command |
 
 **Why core, console and sdk are shared libraries.** Plugins need rich access to the vault
@@ -171,8 +174,8 @@ pash [GLOBAL OPTIONS] [COMMAND [ARGS...]]
 | `pash < script` | **batch** | Roadmap: commands read line by line from non-TTY stdin. |
 
 The root parser uses CLI11's `prefix_command()`. Everything after the first positional
-argument is handed untouched to that command's own parser. So `pash -u alice rm -r /old`
-gives `-u alice` to pash and `-r /old` to `rm`.
+argument is parsed by the shell against that command's argument spec (§9.9). So
+`pash -u alice rm -r /old` gives `-u alice` to pash and `-r /old` to `rm`.
 
 ### 4.2 Global options
 
@@ -199,8 +202,9 @@ visible in `ps` and lands in shell history. PassBashPro's `-p`, `export <pw>` an
 - `pash help` lists commands grouped by category. Each line shows aliases and the access
   needed (for example `needs unlock`). Plugins that failed to load are summarised at the
   bottom.
-- `pash help <cmd>` and `pash <cmd> --help` show the same text, rendered by CLI11 through a
-  custom `CLI::Formatter` so every command looks the same.
+- `pash help <cmd>` and `pash <cmd> --help` show the same text. The shell renders it from the
+  command's argument spec (with CLI11's formatter, inside the shell), so every command looks the
+  same and rendering help runs no plugin code. A styled formatter arrives with the console work.
 - Help never triggers a password prompt.
 
 ### 4.4 Errors and exit codes
@@ -274,7 +278,7 @@ hint: create one with 'pash profile create <name>'
 ### 5.1 Access levels
 
 Every command declares a **minimum** access level. An invocation may raise it after parsing
-its arguments (`Invocation::Required()`, §9.8): for example `gen` needs `None`, but
+its arguments (`Command::Required(args)`, §9.8): for example `gen` needs `None`, but
 `gen --set ENTRY FIELD` needs `Write`.
 
 | Level | The host guarantees | The command can reach | Examples |
@@ -313,13 +317,13 @@ sequenceDiagram
     U->>D: pash -u alice cat /work/github
     D->>D: resolve "cat" in registry (unknown → hint, exit 2)
     D->>D: check flags vs mode (ReplOnly / Interactive)
-    D->>C: NewInvocation(), Define(fresh CLI::App)
-    D->>D: parse args (usage error → exit 2, never prompts)
-    D->>S: Ensure(max(Info().access, inv.Required()))
+    D->>D: parse args against the spec kept since registration (usage error → exit 2, never prompts)
+    D->>C: Required(args)
+    D->>S: Ensure(max(Info().access, Required(args)))
     S->>S: resolve profile, take shared lock
     S->>U: master password? (/dev/tty)
     S->>V: Open(pash.db, password) → Argon2id → AEAD open
-    D->>C: Run(Context granting Read)
+    D->>C: Run(Context granting Read, args)
     C-->>D: ExitCode::Ok
     D->>S: release lock, wipe key and vault (one-shot)
     D-->>U: exit 0
@@ -328,10 +332,11 @@ sequenceDiagram
 1. **Resolve the command** by name or alias. An unknown name gets a hint and exit code 2.
 2. **Check flags against the mode.** `ReplOnly` outside the REPL is a usage error.
    `Interactive` without a TTY gives exit code 4.
-3. **Define and parse.** The command creates a fresh `Invocation`, which defines its
-   options on a fresh `CLI::App`. The host then parses. `--help` and usage errors end the
+3. **Parse.** The shell parses the arguments against the spec the command declared once, at
+   registration (`Command::Define`, §9.9), and checks types, ranges, choices and counts. No
+   plugin code runs while parsing. `--help` and usage errors end the
    dispatch here, before any password prompt.
-4. **`Session::Ensure(need)`**, where `need = max(Info().access, inv->Required())`:
+4. **`Session::Ensure(need)`**, where `need = max(Info().access, cmd.Required(args))`:
    - **Profile resolution:** `-u`, then `PASH_USER`, then the REPL's current profile, then
      `default-profile` in `pash.conf`, then the only existing profile. Otherwise exit 1 with
      the list of profiles and a hint.
@@ -946,8 +951,8 @@ captures output.
 
 ### 9.1 Binary-boundary rules
 
-Plugins and the host exchange C++ objects (`std::string`, `std::vector`, `CLI::App`, virtual
-calls, exceptions). **This is a C++ ABI.** It works because everything is built with the
+Plugins and the host exchange C++ objects (`std::string`, `std::vector`, `sdk::ArgSpec`,
+`sdk::Arguments`, virtual calls, exceptions). **This is a C++ ABI.** It works because everything is built with the
 same toolchain and configuration, normally in-tree. The rules that make it reliable:
 
 - **Same compiler, standard library and build type.**
@@ -1037,7 +1042,6 @@ hold:
 - the compiler id and major version;
 - `_GLIBCXX_USE_CXX11_ABI` or `_LIBCPP_ABI_VERSION`;
 - `_ITERATOR_DEBUG_LEVEL` (MSVC);
-- `CLI11_VERSION`;
 - the API major version.
 
 On rejection cloader throws `InstantiationException`. The host reports both sides, for
@@ -1100,9 +1104,9 @@ struct LoadedPlugin {                                             // destroyed b
 - **Plugins are loaded once at startup and never unloaded while pash runs.** Loading about 20
   small libraries is cheap.
 - **Everything created by plugin code dies before its library is unloaded.** That covers
-  commands, invocations, the `std::function`s and validators stored inside a `CLI::App`, and
-  completion candidates. Invocations and `CLI::App`s live for a single dispatch, so this
-  holds naturally.
+  commands and completion candidates. Argument specs are plain data held by the registry,
+  which is cleared before any plugin is unloaded, and parsed `Arguments` live for a single
+  dispatch, so this holds naturally.
 - **Shutdown is explicit.** `main()` calls `Shell::Shutdown()` instead of relying on static
   destructors, in this order:
   1. wipe the session;
@@ -1121,12 +1125,13 @@ struct LoadedPlugin {                                             // destroyed b
 
 ### 9.6 Error handling at the boundary
 
-The dispatcher wraps **every** call into plugin code: `Register`, `NewInvocation`, `Define`,
-parse, `Required`, `Run`, `Complete`.
+The host wraps **every** call into plugin code: `Register`, `Info`, `Define`, `Required`,
+`Run`, `Complete`. Parsing and help rendering run no plugin code.
 
 | Caught | Reported as | Exit |
 |---|---|---|
-| `CLI::ParseError` | usage message (or help text for `CallForHelp`) | 2 (0 for help) |
+| a usage error from the shell's parser | usage message (or the help text for `--help`) | 2 (0 for help) |
+| an invalid argument spec, at registration | warning; only that command is not registered | — |
 | `sdk::Error` | its message and hint | its code |
 | `core::Error` | its message | mapped (§6.1) |
 | `sdk::AccessDenied` | "internal error: plugin 'x' declared access Read but requested Write" | 1 |
@@ -1215,20 +1220,17 @@ struct CommandInfo {
 
 struct PluginInfo { std::string name, version, description; };
 
-class PASH_SDK_API Invocation {           // one per dispatch, help render or completion request
-public:
-    virtual ~Invocation();
-    virtual void Define(CLI::App& app) = 0;          // fresh, host-owned App; bind options to members
-    virtual Access Required() const;                 // called after parse; default: Access::None
-    virtual ExitCode Run(Context& ctx) = 0;
-    virtual void Complete(const CompletionRequest& request, Completions& out) noexcept;   // optional
-};
+class PASH_SDK_API ArgSpec;                   // declared arguments: plain data, §9.9
+class PASH_SDK_API Arguments;                 // parsed and checked values, looked up by name, §9.9
 
-class PASH_SDK_API Command {
+class PASH_SDK_API Command {                  // stateless: serves every dispatch, help render and completion
 public:
     virtual ~Command();
     virtual const CommandInfo& Info() const = 0;
-    virtual std::unique_ptr<Invocation> NewInvocation() const = 0;
+    virtual void Define(ArgSpec& spec) const;                        // once, at registration; default: no arguments
+    virtual Access Required(const Arguments& args) const;            // after parsing; default: Access::None
+    virtual ExitCode Run(Context& ctx, const Arguments& args) const = 0;
+    virtual void Complete(const CompletionRequest& request, Completions& out) const noexcept;   // roadmap
 };
 
 class PASH_SDK_API Registrar {
@@ -1282,9 +1284,10 @@ public:
     virtual core::Vault& EditVault() = 0;          // needs Write (inside the host's transaction)
 };
 
-// Convenience for commands whose state is a plain struct:
-//   SimpleCommand<Args>(info, define: void(CLI::App&, Args&), execute: ExitCode(Context&, const Args&))
-template <class Args> class SimpleCommand;
+// Convenience for commands made of plain functions:
+//   SimpleCommand(info, define: void(ArgSpec&), run: ExitCode(Context&, const Arguments&),
+//                 required: Access(const Arguments&) = nullptr)
+class PASH_SDK_API SimpleCommand;
 
 } // namespace pash::sdk
 ```
@@ -1293,46 +1296,74 @@ Accessors use a `Get` prefix (as cloader does with `GetMessage()`). A member cal
 `Session()` that returns a `Session&` would change the meaning of the name inside the class,
 which is ill-formed.
 
-### 9.9 CLI11 integration and completion
+### 9.9 Argument specs and completion
 
-- **A fresh `CLI::App` and `Invocation` for every parse.** CLI11 writes parsed values into
-  bound variables and never resets them, so reusing an App in the REPL would leak values from
-  the previous line. Building an App costs microseconds.
-- **The host owns the App** and configures it consistently: name, the custom formatter,
-  `-h/--help`, `allow_windows_style_options(false)`. On Windows, `ensure_utf8(argv)` runs
-  before parsing.
-- **REPL lines** are tokenized by the shell (shell-like quotes and backslash escapes, `$N`
-  expansion) and then given to CLI11. CLI11's `parse(std::vector<std::string>&)` consumes
-  arguments in **reverse** order, so the shell passes a reversed copy.
-- **CLI11 configuration macros**, if any, are INTERFACE compile definitions on the vendored
-  target, so every library sees the same class layout.
-- **Typed arguments.** SDK helpers tag argument values with a completion kind through
-  `type_name()`. The tag doubles as the placeholder shown in help:
+CLI11 is **private to the shell**. A command describes its arguments as plain data, the shell
+parses, and the command receives the checked values. No parser type crosses the binary
+boundary, and the SDK and plugins do not compile against CLI11.
 
-  ```cpp
-  sdk::arg::Group(app, "group", _group, "Group to list");                // GROUP
-  sdk::arg::Entry(app, "entry", _entry, "Entry to show");                // ENTRY
-  sdk::arg::EntryOrScope(app, "entry", _entry, "Entry (default: edit scope)");
-  sdk::arg::Path(app, "path", _path, "Group or entry");                  // PATH
-  sdk::arg::FieldName(app, "field", _field, "Field name or #index");     // FIELD
-  sdk::arg::Profile(app, "profile", _profile, "Profile name");           // PROFILE
-  sdk::arg::LocalFile(app, "file", _file, "File on disk");               // FILE
-  ```
+- **Declare once.** `Command::Define(sdk::ArgSpec&)` runs once, when the command is
+  registered. The registry keeps the spec, which is host-owned plain data, and checks it with
+  `ArgSpec::Validate()`. An invalid spec rejects that command with a warning, the same as an
+  invalid name. Parsing, `help` and completion then never call plugin code.
+- **What a spec declares:**
 
-- **How completion works:**
+  | Declaration | Meaning | Read with |
+  |---|---|---|
+  | `Flag(name, "-r,--recursive", help)` | a switch without a value, counted (`-vv`) | `Flag`, `Count` |
+  | `Option(name, "-n,--count", help)` | a switch with one value, or `Values(min, max)` per occurrence; `Repeatable()` accumulates | `Get`, `GetOr`, `Integer`, `All` |
+  | `Positional(name, help)` | optional unless `Required()`; `Many()` takes any number | `Get`, `All` |
+  | `Rest(name, help)` | everything from the first positional or unknown option on, untouched (`git ARGS...`) | `All` |
+  | `Subcommand(name, help)` | a nested spec (`field rename OLD NEW`); `RequireSubcommand()` | `Subcommand()` |
+
+  The modifiers `Integer(min, max)`, `Choice({...})` and `Default(v)` are checked by the host
+  before `Required()` and `Run()` see the values. `Excludes(other)`, `Placeholder("N")` and
+  `Hidden()` are also available. `Kind(sdk::ValueKind::Entry)` (`Group`, `Entry`, `Path`,
+  `Field`, `Profile`, `File`, `Command`) tags a value for completion, and it doubles as the
+  placeholder shown in help.
+- **The validation rules:**
+  - names (`[a-z0-9][a-z0-9-]*`) and switches are unique along every subcommand path, and
+    `-h` and `--help` are reserved;
+  - at most one positional takes any number of values, and no optional positional follows it;
+  - the rest stands alone, without positionals or subcommands;
+  - a spec with subcommands has no positionals;
+  - defaults are valid for their type and are never combined with `Required()`;
+  - exclusions name arguments of the same spec.
+- **Positionals are assigned left to right.** Each one takes as many values as it may while
+  leaving enough for the required positionals after it. So `mv a b c` gives `SOURCE...` the
+  values `a b` and `GROUP` the value `c`, and `set pw` fills the required `FIELD`, not the
+  optional `ENTRY`. Options may appear before, between or after positionals, and `--` ends
+  the options.
+- **Receiving.** `sdk::Arguments` looks values up by the declared names:
+  - `Has` counts only values given on the command line, while `Get` and `Integer` fall back to
+    the default;
+  - a name the spec does not declare, or a mismatched accessor (for example `Flag()` on an
+    option), throws `std::logic_error`, which is reported as an internal error of the plugin;
+  - names under a subcommand that was not chosen are simply absent.
+
+  Plugin unit tests build an `Arguments` by hand from the spec (`AddValue`, `AddOccurrence`).
+- **Inside the shell**, `ArgParser` translates a spec into a fresh `CLI::App` for every parse,
+  with host-owned storage, and copies the results into `sdk::Arguments`. Details:
+  - `allow_windows_style_options(false)`;
+  - on Windows, `ensure_utf8(argv)` runs before the root parse;
+  - REPL lines are tokenized by the shell (shell-like quotes and backslash escapes, `$N`
+    expansion) before parsing;
+  - CLI11's `parse(std::vector<std::string>&)` consumes arguments in **reverse** order, so the
+    shell passes a reversed copy;
+  - positionals are collected through one catch-all and assigned as described above, because
+    CLI11 either fills them greedily or, with `positionals_at_end()`, treats everything after
+    the first positional as positional.
+- **How completion works (roadmap):**
 
   | Token being completed | Candidates |
   |---|---|
   | the first token | commands allowed in the current mode (or nested scope) |
-  | a token starting with `-` | the options of a throwaway `Define()`d App (`get_options()`) |
-  | a value | chosen by its kind tag, otherwise from `Invocation::Complete()` |
+  | a token starting with `-` | the switches of the cached spec (and of the chosen subcommand) |
+  | a value | chosen by its `ValueKind`, otherwise from `Command::Complete()` |
 
   Vault paths are completed only while the vault is unlocked. **Completion never prompts.**
 - **Shell completion scripts** (`pash completion bash|zsh|fish|pwsh`, roadmap) complete
   command and option names only. They never unlock the vault.
-
-> The CLI11 details above (`prefix_command`, `type_name`, `Formatter`, `ensure_utf8`, the
-> reversed vector `parse`) must be re-checked against the CLI11 release that gets pinned.
 
 ### 9.10 Writing a plugin
 
@@ -1344,37 +1375,29 @@ namespace {
 
 using namespace pash;
 
-class LsInvocation final : public sdk::Invocation {
+class LsCommand final : public sdk::Command {
 public:
-    void Define(CLI::App& app) override
+    const sdk::CommandInfo& Info() const override { return _info; }
+
+    void Define(sdk::ArgSpec& spec) const override
     {
-        sdk::arg::Group(app, "group", _group, "Group to list (default: current group)");
-        app.add_flag("-1", _onePerLine, "One name per line, no decoration");
+        spec.Positional("group", "Group to list (default: current group)").Kind(sdk::ValueKind::Group);
+        spec.Flag("one-per-line", "-1", "One name per line, no decoration");
     }
 
-    sdk::ExitCode Run(sdk::Context& ctx) override
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
     {
         sdk::Session& session = ctx.GetSession();
-        const core::Group& group = ctx.GetVault().GetGroup(session.Resolve(_group.value_or(".")));
+        const core::Group& group = ctx.GetVault().GetGroup(session.Resolve(args.GetOr("group", ".")));
 
         std::vector<core::VaultPath> results;
         for (const auto& child : group.Children()) {
-            sdk::ui::PrintNodeName(ctx.GetConsole(), *child, results.size() + 1, _onePerLine);
+            sdk::ui::PrintNodeName(ctx.GetConsole(), *child, results.size() + 1, args.Flag("one-per-line"));
             results.push_back(child->Path());
         }
         session.SetResults(std::move(results));
         return sdk::ExitCode::Ok;
     }
-
-private:
-    std::optional<std::string> _group;
-    bool _onePerLine = false;
-};
-
-class LsCommand final : public sdk::Command {
-public:
-    const sdk::CommandInfo& Info() const override { return _info; }
-    std::unique_ptr<sdk::Invocation> NewInvocation() const override { return std::make_unique<LsInvocation>(); }
 
 private:
     sdk::CommandInfo _info{
@@ -1421,7 +1444,8 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 | `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`, one `core::VaultStore` per profile directory (§6.5): `profile create` is mkdir (0700), exclusive lock and `Create`; `info` is `Inspect`; `passwd` is `ChangePassword`; `delete` is `Destroy`, unlock, then removing the directory. Recognises PassBashPro profile directories (`config` + `data`) and points to `import-legacy` (§6.8). Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
 | `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, `$N` results, lock handles, idle timer. Implements `sdk::Session`. |
 | `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
-| `CommandRegistry` | Name and alias lookup, built-in precedence, conflict reporting, the "did you mean" index. |
+| `CommandRegistry` | Name and alias lookup, built-in precedence, conflict reporting, the "did you mean" index. Calls `Define` once per command and keeps the validated `sdk::ArgSpec`. |
+| `ArgParser` | Parses a command line against an `sdk::ArgSpec` with CLI11 and renders help from it (§9.9). Besides the root parser in `Shell`, the only user of CLI11. |
 | `Dispatcher` | The pipeline in §5.3. Also builds `ContextImpl` and handles transactions. |
 | `ContextImpl` | Implements `sdk::Context` with access checks. |
 | `Repl` | Prompt, `LineEditor`, tokenizer, `$N` expansion, completion, auto-lock, nested shells. |
@@ -1745,7 +1769,7 @@ and adds the ones selected by `PASH_PLUGINS`. An unknown name is a configure err
 |---|---|
 | tinyxml2 (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, `tinyxml2_BUILD_TESTING OFF`, static, PIC |
 | cloader (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, nothing else. As a subproject cloader defines only its two targets: `cloader::cloader` (static, linked into the executable) and `cloader::headers` (for the SDK and plugins). Its tests, examples and install rules are off by default, and it touches no global settings. |
-| CLI11 (submodule) | A local header-only INTERFACE target `CLI11::CLI11` over `CLI11/include`. Currently at a commit just past v2.7.2. |
+| CLI11 (submodule) | A local header-only INTERFACE target `CLI11::CLI11` over `CLI11/include`, linked privately by the shell only (§9.9). Currently at a commit just past v2.7.2. |
 | Monocypher (submodule) | A local static PIC C target `monocypher::monocypher` wrapping `src/monocypher.c` (upstream ships no CMake). Currently at a commit just past 4.0.3. |
 
 **Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest fetched the same way as in
@@ -1756,9 +1780,9 @@ cloader):
 | `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`) | |
 | `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key renames and rejections | |
 | `console` | `Console` stream routing | `LineEditor` and `Prompts` driven by a fake terminal; color policy |
-| `sdk` | handshake acceptance and every rejection rule; ABI tag contents; `SimpleCommand` starts every invocation from fresh arguments; `Required()`; errors caught by base type | |
-| `shell` | | tokenizer and `$N`; registry and "did you mean"; access gating; unlock chain; transaction rollback; lock contention (two processes) |
-| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors and `--help` through a plugin; access raised after parsing; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX) | one-shot runs against a temporary `PASH_HOME` |
+| `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run and `Required(args)`; errors caught by base type | |
+| `shell` | `ArgParser` (compiled into the unit tests): bundled, attached and `=` values; `--`; integer ranges and choices; repeatable and multi-value options; positional assignment (`mv`, `set`); options after positionals; exclusions; subcommands; the pass-through rest; help text | tokenizer and `$N`; registry and "did you mean"; access gating; unlock chain; transaction rollback; lock contention (two processes) |
+| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX) | one-shot runs against a temporary `PASH_HOME` |
 
 The suites also pass, with no reports on any loading, rejection or unload path, under
 `PASH_SANITIZERS`:
@@ -1802,7 +1826,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 
 | Phase | Scope | Done when |
 |---|---|---|
-| **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command and handshake types; plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1, 2 and 4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
+| **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command, argument-spec and handshake types (CLI11 private to the shell); plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1, 2 and 4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
 | **1: algo + core** (done on Linux) | algo: secure memory, Argon2id, XChaCha20-Poly1305. core: model, `VaultPath`, transactions, codec, container v1, `VaultStore`, atomic save, lock, PassBashPro XML reader | `algo` and `core` tests green. Met on Linux (GCC, Clang with ASan and UBSan); the Windows and macOS file and lock code is covered only by CI. |
 | **2: console** | Terminal (POSIX and Windows), printer, line editor, prompts | The fake-terminal tests are green, and the REPL demo works on all three operating systems |
 | **3: sdk + shell** | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass |

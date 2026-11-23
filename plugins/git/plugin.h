@@ -2,8 +2,6 @@
 
 #include <pash/sdk/sdk.h>
 
-#include <memory>
-
 namespace pash::plugins::git
 {
 
@@ -16,7 +14,9 @@ class GitCommand final : public sdk::Command
 public:
     const sdk::CommandInfo& Info() const override;
 
-    std::unique_ptr<sdk::Invocation> NewInvocation() const override;
+    void Define(sdk::ArgSpec& spec) const override;
+
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 
 private:
     sdk::CommandInfo _info{

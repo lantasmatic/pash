@@ -6,8 +6,6 @@
 
 #pragma once
 
-#include <CLI/Version.hpp>
-
 // Pull in the standard library configuration macros used by PASH_ABI_TAG.
 #include <cstddef>
 #include <string>
@@ -64,10 +62,10 @@
 /**
  * @brief Identifies the C++ ABI a binary was compiled with.
  * @details Built by the preprocessor, so it records how each binary was actually compiled: compiler and major version,
- * standard library ABI (including debug modes), language standard, CLI11 version and SDK API major version. The host
+ * standard library ABI (including debug modes), language standard and SDK API major version. The host
  * and every plugin compare their tags during the handshake (ARCHITECTURE.md §9.3), e.g.
- * "gcc15/libstdc++cxx11abi1/std202002L/cli11-2.7.2/sdk0".
+ * "gcc15/libstdc++cxx11abi1/std202002L/sdk0".
  */
 #define PASH_ABI_TAG                                                                                                   \
-    PASH_DETAIL_ABI_COMPILER "/" PASH_DETAIL_ABI_STDLIB "/std" PASH_DETAIL_ABI_STANDARD "/cli11-" CLI11_VERSION         \
+    PASH_DETAIL_ABI_COMPILER "/" PASH_DETAIL_ABI_STDLIB "/std" PASH_DETAIL_ABI_STANDARD                                \
                              "/sdk" PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR)

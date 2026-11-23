@@ -1,89 +1,52 @@
 /**
  * @file SimpleCommand.h
- * @brief A Command whose per-invocation state is a plain struct.
+ * @brief A Command made of plain functions.
  */
 
 #pragma once
 
 #include "pash/sdk/Command.h"
-
-#include <memory>
-#include <utility>
+#include "pash/sdk/Export.h"
 
 namespace pash::sdk
 {
 
 /**
- * @brief Implements Command and Invocation from three plain functions.
- * @details Each invocation gets a value-initialised Args. Define binds options into it, Execute receives it after
- * parsing, and the optional Required raises the access level depending on the parsed arguments.
+ * @brief Implements Command from three plain functions.
+ * @details `define` declares the arguments (may be null for none), `run` receives them after parsing, and the optional
+ * `required` raises the access level depending on the parsed arguments.
  * @code{.cpp}
- * struct EchoArgs { std::vector<std::string> words; };
- *
- * sdk::SimpleCommand<EchoArgs> echo(
+ * sdk::SimpleCommand echo(
  *     { .name = "echo", .summary = "Print the arguments", .category = "Tools" },
- *     [](CLI::App& app, EchoArgs& args) { app.add_option("words", args.words); },
- *     [](sdk::Context& ctx, const EchoArgs& args) { ...; return sdk::ExitCode::Ok; });
+ *     [](sdk::ArgSpec& spec) { spec.Positional("words", "Words to print").Many(); },
+ *     [](sdk::Context& ctx, const sdk::Arguments& args) { ...; return sdk::ExitCode::Ok; });
  * @endcode
- * @tparam Args The per-invocation state. Must be default-constructible.
  */
-template <class Args>
-class SimpleCommand : public Command
+class PASH_SDK_API SimpleCommand final : public Command
 {
 public:
-    using DefineFn = void (*)(CLI::App& app, Args& args);
-    using ExecuteFn = ExitCode (*)(Context& ctx, const Args& args);
-    using RequiredFn = Access (*)(const Args& args);
+    using DefineFn = void (*)(ArgSpec& spec);
+    using RunFn = ExitCode (*)(Context& ctx, const Arguments& args);
+    using RequiredFn = Access (*)(const Arguments& args);
 
-    SimpleCommand(CommandInfo info, DefineFn define, ExecuteFn execute, RequiredFn required = nullptr)
-        : _info(std::move(info)), _define(define), _execute(execute), _required(required)
-    {
-    }
+    /**
+     * @throws std::invalid_argument If `run` is null.
+     */
+    SimpleCommand(CommandInfo info, DefineFn define, RunFn run, RequiredFn required = nullptr);
+    ~SimpleCommand() override;
 
-    const CommandInfo& Info() const override
-    {
-        return _info;
-    }
+    const CommandInfo& Info() const override;
 
-    std::unique_ptr<Invocation> NewInvocation() const override
-    {
-        return std::make_unique<SimpleInvocation>(*this);
-    }
+    void Define(ArgSpec& spec) const override;
+
+    Access Required(const Arguments& args) const override;
+
+    ExitCode Run(Context& ctx, const Arguments& args) const override;
 
 private:
-    class SimpleInvocation final : public Invocation
-    {
-    public:
-        explicit SimpleInvocation(const SimpleCommand& command) : _command(command)
-        {
-        }
-
-        void Define(CLI::App& app) override
-        {
-            if (_command._define)
-            {
-                _command._define(app, _args);
-            }
-        }
-
-        Access Required() const override
-        {
-            return _command._required ? _command._required(_args) : Access::None;
-        }
-
-        ExitCode Run(Context& ctx) override
-        {
-            return _command._execute(ctx, _args);
-        }
-
-    private:
-        const SimpleCommand& _command;
-        Args _args{};
-    };
-
     CommandInfo _info;
     DefineFn _define;
-    ExecuteFn _execute;
+    RunFn _run;
     RequiredFn _required;
 };
 
