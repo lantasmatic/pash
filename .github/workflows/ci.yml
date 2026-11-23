@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, release]
+        preset: [debug, release, sanitize]
         # One dimension listing every platform, so each is combined with each preset: 8 jobs. (As
         # `include` entries they would all be merged into the same two jobs, the last one winning.)
         config:
@@ -54,9 +54,11 @@ jobs:
         run: ctest --preset ${{ matrix.preset }}
 
       - name: Install
+        if: matrix.preset != 'sanitize'
         run: cmake --install build/${{ matrix.preset }} --prefix "${{ runner.temp }}/pash-install" --config ${{ matrix.preset == 'debug' && 'Debug' || 'Release' }}
 
       - name: Run the installed pash
+        if: matrix.preset != 'sanitize'
         shell: bash
         run: |
           prefix="${{ runner.temp }}/pash-install"
@@ -64,34 +66,3 @@ jobs:
           "$pash" --version
           "$pash" plugins | tee plugins.txt
           grep -q "loaded *git" plugins.txt
-
-  # The `sanitize` preset: every target, vendors included, with AddressSanitizer (and LeakSanitizer)
-  # and UndefinedBehaviorSanitizer. Any report fails the test that triggered it.
-  sanitize:
-    name: Sanitizers (${{ matrix.compiler }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        compiler: [gcc, clang]
-    env:
-      CC: ${{ matrix.compiler }}
-      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      # Recent runner kernels randomise mmap addresses with more bits than some sanitizer runtimes
-      # expect, which makes instrumented programs crash at startup.
-      - name: Limit address randomisation for the sanitizers
-        run: sudo sysctl -w vm.mmap_rnd_bits=28
-
-      - name: Configure
-        run: cmake --preset sanitize
-
-      - name: Build
-        run: cmake --build --preset sanitize --parallel
-
-      - name: Test
-        run: ctest --preset sanitize
