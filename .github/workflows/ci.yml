@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [debug, release, sanitize]
+        # Sanitizer builds run in sanitize.yml.
+        preset: [debug, release]
         # One dimension listing every platform, so each is combined with each preset: 8 jobs. (As
         # `include` entries they would all be merged into the same two jobs, the last one winning.)
         config:
@@ -54,11 +55,9 @@ jobs:
         run: ctest --preset ${{ matrix.preset }}
 
       - name: Install
-        if: matrix.preset != 'sanitize'
         run: cmake --install build/${{ matrix.preset }} --prefix "${{ runner.temp }}/pash-install" --config ${{ matrix.preset == 'debug' && 'Debug' || 'Release' }}
 
       - name: Run the installed pash
-        if: matrix.preset != 'sanitize'
         shell: bash
         run: |
           prefix="${{ runner.temp }}/pash-install"
