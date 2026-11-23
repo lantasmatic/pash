@@ -58,7 +58,7 @@ public:
      * @brief Load the shell's own commands through the same path as external plugins.
      * @param factory A factory with the PASH_EXPORT_PLUGIN contract.
      */
-    void LoadBuiltin(cloader::ClassLoaderBase::NewInstanceFn factory, CommandRegistry& registry);
+    void LoadBuiltin(cloader::NewInstanceFn factory, CommandRegistry& registry);
 
     /**
      * @brief Load every plugin file in a directory, in sorted order.
