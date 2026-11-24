@@ -19,6 +19,22 @@ function(pash_configure_target target)
 
     target_compile_features("${target}" PUBLIC cxx_std_20)
 
+    target_precompile_headers(
+        "${target}"
+        PRIVATE
+            <algorithm>
+            <chrono>
+            <filesystem>
+            <format>
+            <functional>
+            <optional>
+            <ostream>
+            <string>
+            <string_view>
+            <system_error>
+            <vector>
+    )
+
     set_target_properties(
         "${target}"
         PROPERTIES
