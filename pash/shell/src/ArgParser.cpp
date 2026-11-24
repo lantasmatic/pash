@@ -136,7 +136,9 @@ std::string CheckValue(const ArgDef& def, const std::string& input)
                 return {};
             }
         }
-        return "'" + input + "' is not one of " + ChoiceList(def);
+        // Hidden choices are too many for one line; the command's help says where to see them.
+        return def.choicesHidden ? "'" + input + "' is not a valid " + def.placeholder
+                                 : "'" + input + "' is not one of " + ChoiceList(def);
     }
     return {};
 }
@@ -148,7 +150,7 @@ std::string ValueDescription(const ArgDef& def)
 {
     if (def.type == sdk::ValueType::Choice)
     {
-        return "{" + ChoiceList(def) + "}";
+        return def.choicesHidden ? std::string() : "{" + ChoiceList(def) + "}";
     }
     if (def.type == sdk::ValueType::Integer)
     {

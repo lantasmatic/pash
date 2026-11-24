@@ -260,6 +260,7 @@ ArgRef& ArgRef::Integer(std::optional<std::int64_t> min, std::optional<std::int6
     def.min = min;
     def.max = max;
     def.choices.clear();
+    def.choicesHidden = false;
     return *this;
 }
 
@@ -283,6 +284,17 @@ ArgRef& ArgRef::Choice(std::vector<std::string> choices)
     def.choices = std::move(choices);
     def.min.reset();
     def.max.reset();
+    return *this;
+}
+
+ArgRef& ArgRef::HideChoices()
+{
+    ArgDef& def = Mutable();
+    if (def.type != ValueType::Choice)
+    {
+        Fail(Subject(def), "HideChoices() needs Choice() first");
+    }
+    def.choicesHidden = true;
     return *this;
 }
 

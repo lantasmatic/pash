@@ -118,6 +118,9 @@ step("passwd" CODE 0 STDIN "${bob}\n${bob_new}\n" ARGS -u bob --password-stdin p
 step("the new password works" CODE 0 STDIN "${bob_new}\n" ARGS -u bob --password-stdin test-read)
 step("the old one does not" CODE 3 STDIN "${bob}\n" ARGS -u bob --password-stdin test-read)
 step("passwd --rehash" CODE 0 STDIN "${bob_new}\n${bob_new}\n" ARGS -u bob --password-stdin profile passwd --rehash)
+step("passwd at the top level" CODE 0 STDIN "${bob_new}\n${bob}\n" ARGS -u bob --password-stdin passwd)
+step("passwd at the top level took" CODE 0 STDIN "${bob}\n" ARGS -u bob --password-stdin test-read)
+step("and back" CODE 0 STDIN "${bob}\n${bob_new}\n" ARGS -u bob --password-stdin passwd)
 
 # ---------- rename and delete
 step("rename" CODE 0 ARGS profile rename bob carol)

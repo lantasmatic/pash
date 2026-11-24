@@ -89,6 +89,17 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+/**
+ * @brief `passwd [--rehash]`: the same as `profile passwd`, under the name everyone knows.
+ */
+class PasswdCommand final : public BuiltinCommand
+{
+public:
+    PasswdCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 // ---------- Repl.cpp
 
 class ExitCommand final : public BuiltinCommand
@@ -159,6 +170,19 @@ class UnsetCommand final : public BuiltinCommand
 {
 public:
     UnsetCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+// ---------- Config.cpp
+
+/**
+ * @brief `config [KEY [VALUE]]`, `config --unset KEY`, `config --path`.
+ */
+class ConfigCommand final : public BuiltinCommand
+{
+public:
+    ConfigCommand();
     void Define(sdk::ArgSpec& spec) const override;
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };

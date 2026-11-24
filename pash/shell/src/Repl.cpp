@@ -193,12 +193,15 @@ int Repl::Loop(const Frame& frame)
     console::Console& console = _shell.GetConsole();
     SessionImpl& session = _shell.GetSession();
     Dispatcher& dispatcher = _shell.GetDispatcher();
-    const std::chrono::minutes autoLock = _shell.Settings().autoLock;
 
     int last = 0;
     std::string pending; // the line typed so far when auto-lock struck
     for (;;)
     {
+        // Read for every line: `config` may have changed them.
+        const std::chrono::minutes autoLock = _shell.Settings().autoLock;
+        _editor.SetColor(console.TerminalColor());
+
         console::ReadOptions options;
         options.initial = pending;
         if (autoLock.count() > 0 && session.IsUnlocked())

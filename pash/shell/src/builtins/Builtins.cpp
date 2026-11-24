@@ -53,9 +53,9 @@ public:
 
     void Register(sdk::Registrar& registrar) override
     {
-        for (const sdk::Command* command :
-             std::initializer_list<const sdk::Command*>{ &_help, &_version, &_plugins, &_profile, &_cd, &_pwd, &_clip,
-                                                         &_set, &_unset, &_exit, &_clear, &_history, &_lock, &_unlock })
+        for (const sdk::Command* command : std::initializer_list<const sdk::Command*>{
+                 &_help, &_version, &_plugins, &_config, &_profile, &_passwd, &_cd, &_pwd, &_clip, &_set, &_unset,
+                 &_exit, &_clear, &_history, &_lock, &_unlock })
         {
             registrar.Add(*command);
         }
@@ -65,7 +65,9 @@ private:
     HelpCommand _help;
     VersionCommand _version;
     PluginsCommand _plugins;
+    ConfigCommand _config;
     ProfileCommand _profile;
+    PasswdCommand _passwd;
     CdCommand _cd;
     PwdCommand _pwd;
     ClipCommand _clip;

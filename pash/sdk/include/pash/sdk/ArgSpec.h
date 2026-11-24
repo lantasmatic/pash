@@ -71,6 +71,7 @@ struct ArgDef
     ValueType type = ValueType::String;      ///< Checked by the host.
     ValueKind kind = ValueKind::Text;        ///< Used for completion.
     std::vector<std::string> choices;        ///< For ValueType::Choice.
+    bool choicesHidden = false;              ///< Help shows the placeholder only: too many choices to list.
     std::optional<std::int64_t> min;         ///< For ValueType::Integer.
     std::optional<std::int64_t> max;         ///< For ValueType::Integer.
     std::size_t minValues = 1;               ///< Values per occurrence (options) or in total (positionals).
@@ -124,6 +125,13 @@ public:
      * @brief The values are one of these words.
      */
     ArgRef& Choice(std::vector<std::string> choices);
+
+    /**
+     * @brief Leave the choices out of the help text, where a long list would crowd everything else. They are still
+     * checked, and offered by tab completion. The argument's help should say where to see them, e.g. "see --keys".
+     * Only after Choice().
+     */
+    ArgRef& HideChoices();
 
     /**
      * @brief What the values name. Also sets the placeholder, unless Placeholder() set one.

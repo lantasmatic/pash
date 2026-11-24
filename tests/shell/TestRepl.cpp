@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -293,6 +294,22 @@ TEST_CASE("auto-lock locks an idle REPL and keeps the line typed so far")
     CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
     CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
     CHECK(Count(f.fake.out.str(), "$1 /work/github user=tony") == 2);
+}
+
+TEST_CASE("config changes auto-lock in the running shell")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("test-read\r").Type("password1\r");
+    f.Keys().Type("config auto-lock 1\r");
+    f.Keys().Type("test-").Timeout(); // idle: the new auto-lock applies
+    f.Keys().Type("read\r").Type("password1\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
+    CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
+    std::ifstream file(f.home.dir / "pash.conf");
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CHECK(text == "auto-lock = 1\n");
 }
 
 TEST_CASE("lock and unlock in the REPL")

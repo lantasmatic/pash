@@ -1,5 +1,7 @@
 #include "Paths.h"
 
+#include "platform/Platform.h"
+
 #include <pash/sdk/Error.h>
 
 #include <system_error>
@@ -82,6 +84,19 @@ std::filesystem::path UserPluginDir(const std::filesystem::path& home)
 std::filesystem::path ConfigFile(const std::filesystem::path& home)
 {
     return home / "pash.conf";
+}
+
+void CreatePrivateDirectories(const std::filesystem::path& directory)
+{
+    std::filesystem::path partial;
+    for (const std::filesystem::path& part : directory)
+    {
+        partial /= part;
+        if (partial.has_relative_path())
+        {
+            platform::CreatePrivateDirectory(partial);
+        }
+    }
 }
 
 } // namespace pash::shell
