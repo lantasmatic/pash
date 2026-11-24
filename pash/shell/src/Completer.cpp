@@ -167,15 +167,23 @@ const sdk::ArgDef* PositionalFor(const sdk::ArgSpec& spec, std::size_t index, bo
 
 } // namespace
 
-std::string Completer::ExpandResult(const std::string& word) const
+std::string Completer::ExpandWord(std::string_view raw, const std::string& text) const
 {
-    // Only a whole `$N`: the words before the cursor are context, such as the entry whose fields are completed.
-    if (word.size() < 2 || word.front() != '$' ||
-        !std::all_of(word.begin() + 1, word.end(), [](char c) { return c >= '0' && c <= '9'; }) || word.size() > 10)
+    // The words before the cursor are context, such as the entry whose fields are completed: read them the way the
+    // dispatcher will, with `$N` and `$NAME`. Anything that would not tokenize is taken as typed.
+    try
     {
-        return word;
+        std::vector<std::string> words = Tokenize(raw, _session.LineExpansions());
+        if (words.size() == 1)
+        {
+            return std::move(words.front());
+        }
     }
-    return _session.Result(std::stoul(word.substr(1))).value_or(word);
+    catch (const std::exception&)
+    {
+        // an unknown `$N` or `$NAME`
+    }
+    return text;
 }
 
 Completer::Completer(const CommandRegistry& registry, const SessionImpl& session, const ProfileStore& profiles) noexcept
@@ -201,6 +209,25 @@ console::Completion Completer::Complete(std::string_view line, std::size_t curso
             words.pop_back();
         }
         completion.end = cursor;
+
+        // ---------- `$NAME`: a variable, in any word but the command name. Offered as typed, never quoted.
+        if (!words.empty() && !partial.atWordStart)
+        {
+            const std::string_view raw = line.substr(completion.start, cursor - completion.start);
+            const std::string_view prefix = raw.substr(std::min<std::size_t>(1, raw.size()));
+            if (raw.starts_with('$') && (prefix.empty() || IsVariableName(prefix)))
+            {
+                for (const auto& [name, value] : _session.Variables())
+                {
+                    if (StartsWith(name, prefix))
+                    {
+                        completion.candidates.push_back({ "$" + name, {} });
+                    }
+                }
+                return completion;
+            }
+        }
+
         Candidates candidates(current);
 
         const auto offerCommands = [&] {
@@ -281,7 +308,7 @@ console::Completion Completer::Complete(std::string_view line, std::size_t curso
             {
                 return completion;
             }
-            positionals.push_back(ExpandResult(word));
+            positionals.push_back(ExpandWord(line.substr(words[i].begin, words[i].end - words[i].begin), word));
         }
 
         const bool scoped = _session.Scope().has_value();

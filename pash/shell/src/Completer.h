@@ -39,9 +39,11 @@ public:
 
 private:
     /**
-     * @brief A whole `$N` word as the result it stands for; anything else as it is.
+     * @brief A word before the cursor with `$N` and `$NAME` expanded.
+     * @param raw The word as typed, quotes included.
+     * @param text The word as TokenizePartial() read it: the answer if `raw` does not expand.
      */
-    std::string ExpandResult(const std::string& word) const;
+    std::string ExpandWord(std::string_view raw, const std::string& text) const;
 
     const CommandRegistry& _registry;
     const SessionImpl& _session;

@@ -463,6 +463,7 @@ void Shell::Shutdown() noexcept
     if (_session)
     {
         _session->Lock();
+        _session->ClearVariables();
     }
     // 2. Forget every pointer into plugin code.
     _registry.Clear();

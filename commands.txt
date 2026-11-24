@@ -1,0 +1,32 @@
+Built-in commands
+
+- cd [-] [group]: change the current working directory
+- config [-h] [<key> [<value>]]: view or edit pash.conf
+- clip [-h] [<text>]: copy text to clipboard
+- help [<command>]: show help for a command
+- pwd: print the current working directory
+- plugins (already exists)
+- profile (already exists)
+- exit: exit the shell
+- clear/cls (already exists)
+- history (already exists)
+- lock/unlock (already exists)
+- version/ver (already exists)
+- set [key value]: set an environment variable
+- unset [key]: unset an environment variable
+
+Extended commands
+
+- cat [-h] [--show]: display the contents of an entry
+- find [-h] [group] [pattern]: search for entries matching a pattern
+- edit: leave for next
+- echo [-h] [<text>]: print text to the console
+- generate [-h] [options]: generate a random password following the specified options
+- git: leave for next
+- ls [-h] [-l] [group]: list the contents of a group
+- mkdir [-h] [-p]: create a new group
+- move/rename/mv [-h] [<source>] [<destination>]: move or rename an entry or group
+- remove/rm [-h] [-rf] [path to entry/group]: remove an entry or group
+- passwd: change the master password
+- touch [-h] [path to entry]: create a new entry
+- tree [-h] [path to group]: display the directory tree of a group

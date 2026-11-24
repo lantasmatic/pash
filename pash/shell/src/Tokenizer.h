@@ -1,6 +1,7 @@
 /**
  * @file Tokenizer.h
- * @brief Splits a REPL line into words, the way a POSIX shell does, and expands `$N` (ARCHITECTURE.md §4.7).
+ * @brief Splits a REPL line into words, the way a POSIX shell does, and expands `$N` and `$NAME` (ARCHITECTURE.md
+ * §4.7).
  */
 
 #pragma once
@@ -21,27 +22,53 @@ namespace pash::shell
 using ResultLookup = std::function<std::optional<std::string>(std::size_t n)>;
 
 /**
+ * @brief Looks up the shell variable NAME for `$NAME`. Returns nothing if it is not set.
+ */
+using VariableLookup = std::function<std::optional<std::string>(std::string_view name)>;
+
+/**
+ * @brief What `$` expands to. Each form is expanded only if its lookup is given; otherwise it stays literal.
+ */
+struct Expansions
+{
+    ResultLookup results;     ///< `$N` and `${N}`
+    VariableLookup variables; ///< `$NAME` and `${NAME}`
+};
+
+/**
+ * @brief Whether the text is a variable name: `[A-Za-z_][A-Za-z0-9_]*`, at most 64 characters.
+ */
+bool IsVariableName(std::string_view text) noexcept;
+
+/**
  * @brief Split a line into words.
  * @details
  * - Blanks (space, tab, line breaks) separate words.
- * - `'...'` is literal. `"..."` is literal except that a backslash escapes `"`, `\` and `$`.
+ * - `'...'` is literal. `"..."` is literal except that a backslash escapes `"`, `\` and `$`, and `$` expands.
  * - Outside quotes, a backslash makes the next character literal.
- * - `$N` (N = 1, 2, ...) outside single quotes is replaced by result N. The replacement always stays inside its word,
- *   whatever it contains, so a path with spaces is never split. `\$` is a literal dollar, and so is a `$` that is not
- *   followed by a digit.
+ * - Outside single quotes, `$N` (N = 1, 2, ...) is replaced by result N, and `$NAME` by the shell variable NAME.
+ *   `${N}` and `${NAME}` do the same where letters follow (`${user}s`). The replacement always stays inside its word,
+ *   whatever it contains, so a path with spaces is never split.
+ * - `\$` is a literal dollar, and so is a `$` followed by anything else (`$`, `$-`, `$/`).
  * - `''` and `""` make an empty word.
  * - `#` has no special meaning: field selectors look like `#2`.
- * @param results Looks up `$N`; without it, `$N` is literal (used to split `password-command`).
- * @throws sdk::Error With ExitCode::Usage for an unterminated quote, a trailing backslash or an unknown `$N`.
+ * @param expansions How to expand `$`. Without lookups everything is literal (used to split `password-command`).
+ * @throws sdk::Error With ExitCode::Usage for an unterminated quote, a trailing backslash, an unknown `$N` or
+ * `$NAME`, or a malformed `${...}`. Errors a lookup throws pass through.
  */
-std::vector<std::string> Tokenize(std::string_view line, const ResultLookup& results = {});
+std::vector<std::string> Tokenize(std::string_view line, const Expansions& expansions = {});
+
+/**
+ * @brief Tokenize() with `$N` only.
+ */
+std::vector<std::string> Tokenize(std::string_view line, const ResultLookup& results);
 
 /**
  * @brief A word of a line that may be incomplete, as the completer sees it.
  */
 struct PartialWord
 {
-    std::string text;      ///< The word with quotes and escapes removed. `$N` is kept as typed.
+    std::string text;      ///< The word with quotes and escapes removed. `$N` and `$NAME` are kept as typed.
     std::size_t begin = 0; ///< Byte offset of the word in the line, its opening quote included.
     std::size_t end = 0;   ///< Byte offset just after the word.
 };

@@ -251,6 +251,29 @@ TEST_CASE("fields complete from the entry named before them, or the scope")
     CHECK(f.Texts("cat $1 u") == Texts{ "user" });
 }
 
+TEST_CASE("$ completes variable names, and earlier words expand them")
+{
+    Fixture f;
+    f.Unlock();
+    f.session.SetVariable("gh", "/work/github");
+    f.session.SetVariable("gl", "/work/gitlab");
+    f.session.SetVariable("home", "/home");
+    CHECK(f.Texts("cat $g") == Texts{ "$gh", "$gl" });
+    CHECK(f.Texts("cat $") == Texts{ "$gh", "$gl", "$home" });
+    CHECK(f.Texts("cat $h") == Texts{ "$home" });
+    CHECK(f.Texts("$g").empty());      // never the command name
+    CHECK(f.Texts("cat '$g").empty()); // quoted: a literal $, so a vault path, and there is none
+
+    const console::Completion completion = f.completer.Complete("cat $h", 6, DispatchMode::Repl());
+    REQUIRE(completion.candidates.size() == 1);
+    CHECK(completion.start == 4);
+    CHECK(completion.candidates[0].text == "$home"); // never quoted to \$home
+
+    // The entry named by a variable gives the fields to complete.
+    CHECK(f.Texts("cat $gh ") == Texts{ "password", "user" });
+    CHECK(f.Texts("cat \"$gh\" u") == Texts{ "user" });
+}
+
 TEST_CASE("subcommands complete, then their own arguments")
 {
     Fixture f;

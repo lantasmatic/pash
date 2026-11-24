@@ -6,6 +6,7 @@
 #pragma once
 
 #include "ProfileStore.h"
+#include "Tokenizer.h"
 #include "UnlockChain.h"
 
 #include <pash/core/FileLock.h>
@@ -17,6 +18,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -80,11 +83,24 @@ public:
     void SetScope(std::optional<core::VaultPath> scope);
 
     /**
-     * @brief `$n` (1-based) as text, or nothing.
+     * @brief `$n` (1-based) as text, or nothing if there is no such result or it is gone (ResultGone()).
      */
     std::optional<std::string> Result(std::size_t n) const;
 
-    const std::vector<core::VaultPath>& Results() const noexcept;
+    /**
+     * @brief Whether `$n` was a result, but its node was removed or moved since. The numbers of the others stay.
+     */
+    bool ResultGone(std::size_t n) const noexcept;
+
+    /**
+     * @brief `$N` and `$NAME` for the tokenizer. Using a gone result is a usage error that says so.
+     */
+    Expansions LineExpansions() const;
+
+    /**
+     * @brief The results; a gone one is empty.
+     */
+    const std::vector<std::optional<core::VaultPath>>& Results() const noexcept;
 
     /**
      * @brief The profile the interactive shell is on, once chosen.
@@ -126,9 +142,41 @@ public:
     const core::Vault* VaultView() const noexcept;
 
     /**
-     * @brief Wipe the key, the decrypted vault and `$N` (`lock`, auto-lock, exit). The current group is kept.
+     * @brief Wipe the key, the decrypted vault and `$N` (`lock`, auto-lock, exit). The current group and the
+     * variables are kept.
      */
     void Lock() noexcept;
+
+    /**
+     * @brief After the vault changed: move the current and previous groups up to groups that exist, and mark results
+     * whose nodes are gone. The dispatcher calls it after every save; Ensure() after every reload.
+     * @return Whether the current group moved.
+     */
+    bool RevalidatePaths();
+
+    // ---------- shell variables (`set`, `unset`, `$NAME`): the interactive shell's own, never given to programs
+
+    /**
+     * @brief Set a variable. The caller checks the name (IsVariableName()). An old value is wiped.
+     */
+    void SetVariable(std::string_view name, std::string value);
+
+    /**
+     * @return False if it was not set.
+     */
+    bool UnsetVariable(std::string_view name) noexcept;
+
+    std::optional<std::string> Variable(std::string_view name) const;
+
+    /**
+     * @brief Every variable, sorted by name.
+     */
+    const std::map<std::string, std::string, std::less<>>& Variables() const noexcept;
+
+    /**
+     * @brief Wipe and forget every variable: when the interactive shell ends.
+     */
+    void ClearVariables() noexcept;
 
     /**
      * @brief A profile was deleted: forget everything about it.
@@ -149,12 +197,6 @@ public:
 private:
     void Revalidate(Grant& grant);
 
-    /**
-     * @brief Move the current and previous groups up to groups that exist, and drop results that are gone.
-     * @return Whether the current group moved.
-     */
-    bool RevalidatePaths();
-
     void Reset() noexcept;
 
     const ProfileStore& _profiles;
@@ -167,7 +209,8 @@ private:
     core::VaultPath _cwd;
     core::VaultPath _previous;
     std::optional<core::VaultPath> _scope;
-    std::vector<core::VaultPath> _results;
+    std::vector<std::optional<core::VaultPath>> _results;
+    std::map<std::string, std::string, std::less<>> _variables;
 };
 
 } // namespace pash::shell

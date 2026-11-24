@@ -1,5 +1,6 @@
 #include "ShellTest.h"
 
+#include "SessionImpl.h"
 #include "Shell.h"
 
 #include "console/FakeTerminal.h"
@@ -458,4 +459,87 @@ TEST_CASE("clip without a clipboard fails cleanly")
     ShellFixture f; // tests have no clipboard unless they bring one
     CHECK(f.Run({ "clip", "--text", "x" }) == sdk::ExitCode::Error);
     CHECK(Contains(f.Err(), "pash: clip: no clipboard is available"));
+}
+
+TEST_CASE("help groups commands under their headings, in a fixed order")
+{
+    ShellFixture f;
+    CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
+    const std::string out = f.Out();
+    const std::size_t navigation = out.find("\nNavigation:\n");
+    const std::size_t secrets = out.find("\nSecrets:\n");
+    const std::size_t profiles = out.find("\nProfiles:\n");
+    const std::size_t shell = out.find("\nShell:\n");
+    REQUIRE(navigation != std::string::npos);
+    REQUIRE(secrets != std::string::npos);
+    REQUIRE(profiles != std::string::npos);
+    REQUIRE(shell != std::string::npos);
+    CHECK(navigation < secrets);
+    CHECK(secrets < profiles);
+    CHECK(profiles < shell);
+    CHECK(out.find("  cd ") > navigation);
+    CHECK(out.find("  cd ") < secrets);
+    CHECK(out.find("  clip, copy ") > secrets);
+    CHECK(out.find("  set ") > shell);
+    CHECK_FALSE(Contains(out, "Built-in:"));
+}
+
+TEST_CASE("cd changes the current group, cd - goes back, and pwd shows it")
+{
+    ShellFixture f({ "password1" });
+    f.home.CreateProfile("alice", "password1", [](core::Vault& v) {
+        v.CreateEntry(P("/work/github"));
+        v.CreateGroup(P("/home"));
+    });
+    const SessionImpl& session = f.shell.GetSession();
+
+    CHECK(f.Repl({ "cd", "work" }) == sdk::ExitCode::Ok);
+    CHECK(session.Cwd() == P("/work"));
+    CHECK(f.Repl({ "cd", "../home" }) == sdk::ExitCode::Ok);
+    CHECK(session.Cwd() == P("/home"));
+    CHECK(f.Repl({ "pwd" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "/home\n");
+
+    f.ClearOutput();
+    CHECK(f.Repl({ "cd", "-" }) == sdk::ExitCode::Ok);
+    CHECK(session.Cwd() == P("/work"));
+    CHECK(f.Out() == "/work\n"); // cd - says where it went
+    CHECK(f.Repl({ "cd" }) == sdk::ExitCode::Ok);
+    CHECK(session.Cwd() == core::VaultPath());
+
+    // Only into groups that exist; the current group stays otherwise.
+    CHECK(f.Repl({ "cd", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl({ "cd", "/nowhere" }) == sdk::ExitCode::Error);
+    CHECK(session.Cwd() == core::VaultPath());
+    CHECK(f.source->requests.size() == 1); // unlocked once, at the first cd
+
+    // Meaningless one-shot.
+    CHECK(f.Run({ "cd", "/work" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "pwd" }) == sdk::ExitCode::Usage);
+}
+
+TEST_CASE("set and unset manage shell variables")
+{
+    ShellFixture f;
+    SessionImpl& session = f.shell.GetSession();
+    CHECK(f.Repl({ "set", "e", "/work/my entry" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl({ "set", "n", "" }) == sdk::ExitCode::Ok);
+    CHECK(session.Variable("e") == "/work/my entry");
+
+    CHECK(f.Repl({ "set" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "e=/work/my\\ entry\nn=''\n"); // quoted, to be typed back as it is
+    f.ClearOutput();
+    CHECK(f.Repl({ "set", "e" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "/work/my entry\n");
+
+    CHECK(f.Repl({ "set", "1x", "v" }) == sdk::ExitCode::Usage);
+    CHECK(Contains(f.Err(), "'1x' is not a variable name"));
+    CHECK(f.Repl({ "set", "missing" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Err(), "no variable $missing"));
+
+    CHECK(f.Repl({ "unset", "e", "never-set" }) == sdk::ExitCode::Usage); // never-set is not a name
+    CHECK(session.Variable("e"));                                         // nothing was unset
+    CHECK(f.Repl({ "unset", "e", "nope" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Variable("e"));
+    CHECK(f.Run({ "set", "x", "1" }) == sdk::ExitCode::Usage); // one-shot: nothing would remember it
 }

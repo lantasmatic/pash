@@ -1,6 +1,7 @@
 #include "ShellTest.h"
 
 #include "SessionImpl.h"
+#include "Tokenizer.h"
 
 #include "console/FakeTerminal.h"
 
@@ -210,7 +211,7 @@ TEST_CASE("a save by another process is picked up without a password")
     CHECK(f.source.requests.size() == 1);
 }
 
-TEST_CASE("after a reload the current group moves up if it is gone, and stale results are dropped")
+TEST_CASE("after a reload the current group moves up if it is gone, and gone results leave gaps")
 {
     SessionFixture f({ "password1" });
     f.home.CreateProfile("alice", "password1", FillWork);
@@ -223,7 +224,66 @@ TEST_CASE("after a reload the current group moves up if it is gone, and stale re
     CHECK(grant.cwdMoved);
     CHECK(f.session.Cwd() == P("/work"));
     CHECK(f.session.PreviousCwd() == core::VaultPath());
-    CHECK(f.session.Results() == std::vector<core::VaultPath>{ P("/work/github"), P("/home/mail") });
+    // The others keep their numbers: `rm $2` must still mean /work/github.
+    CHECK(f.session.Results() ==
+          std::vector<std::optional<core::VaultPath>>{ std::nullopt, P("/work/github"), P("/home/mail") });
+    CHECK_FALSE(f.session.Result(1));
+    CHECK(f.session.ResultGone(1));
+    CHECK(f.session.Result(2) == "/work/github");
+    CHECK_FALSE(f.session.ResultGone(2));
+    CHECK_FALSE(f.session.ResultGone(4)); // never was a result
+
+    // A line that uses a gone result is a usage error saying so; the others still expand.
+    CHECK(Tokenize("cat $2", f.session.LineExpansions()) == std::vector<std::string>{ "cat", "/work/github" });
+    try
+    {
+        (void)Tokenize("cat $1", f.session.LineExpansions());
+        FAIL("expected an error");
+    }
+    catch (const sdk::Error& e)
+    {
+        CHECK(std::string(e.what()) == "result $1 is gone");
+        CHECK(e.Code() == sdk::ExitCode::Usage);
+    }
+}
+
+TEST_CASE("RevalidatePaths checks the paths against the vault in memory, for the dispatcher after a save")
+{
+    SessionFixture f({ "password1" });
+    f.home.CreateProfile("alice", "password1", FillWork);
+    CHECK_FALSE(f.session.RevalidatePaths()); // locked: nothing to check against
+    Grant grant = f.session.Ensure(sdk::Access::Write, 0);
+    f.session.SetCwd(P("/work/old"));
+    f.session.SetResults({ P("/work/old/thing"), P("/home/mail") });
+
+    grant.vault->GetVault().Remove(P("/work"), true);
+    CHECK(f.session.RevalidatePaths());
+    CHECK(f.session.Cwd() == core::VaultPath());
+    CHECK(f.session.ResultGone(1));
+    CHECK(f.session.Result(2) == "/home/mail");
+    CHECK_FALSE(f.session.RevalidatePaths()); // nothing moves twice
+}
+
+TEST_CASE("variables are set, replaced, listed and unset, and survive lock")
+{
+    SessionFixture f({ "password1" });
+    f.home.CreateProfile("alice", "password1");
+    CHECK_FALSE(f.session.Variable("x"));
+    f.session.SetVariable("x", "1");
+    f.session.SetVariable("b", "two words");
+    f.session.SetVariable("x", "replaced");
+    CHECK(f.session.Variable("x") == "replaced");
+    CHECK(f.session.Variables().size() == 2);
+    CHECK(f.session.Variables().begin()->first == "b"); // sorted by name
+
+    (void)f.session.Ensure(sdk::Access::Read, 0);
+    f.session.Lock();
+    CHECK(f.session.Variable("b") == "two words");
+
+    CHECK(f.session.UnsetVariable("b"));
+    CHECK_FALSE(f.session.UnsetVariable("b"));
+    f.session.ClearVariables();
+    CHECK(f.session.Variables().empty());
 }
 
 TEST_CASE("a password changed elsewhere is asked for again")

@@ -264,10 +264,13 @@ sdk::ExitCode Dispatcher::Run(const RegisteredCommand& entry, const std::vector<
         _console.Err() << console::Styled{ "pash:", console::styles::Hint }
                        << " the vault changed on disk and was reloaded\n";
     }
-    if (grant.cwdMoved)
-    {
+    const auto cwdMoved = [this] {
         _console.Err() << console::Styled{ "pash:", console::styles::Hint } << " the current group is gone; now in "
                        << console::EscapeControls(_session.Cwd().ToString()) << '\n';
+    };
+    if (grant.cwdMoved)
+    {
+        cwdMoved();
     }
 
     // 6. Run with exactly the granted access.
@@ -286,15 +289,23 @@ sdk::ExitCode Dispatcher::Run(const RegisteredCommand& entry, const std::vector<
     {
         return code;
     }
-    if (transaction.Changed())
+    if (!transaction.Changed())
     {
-        const core::SaveResult saved = grant.store->Save(grant.lock, unlocked);
-        if (!saved.backupError.empty())
-        {
-            Warn(info.name, "the vault was saved, but not its backup: " + saved.backupError);
-        }
+        transaction.Commit();
+        return code;
+    }
+    const core::SaveResult saved = grant.store->Save(grant.lock, unlocked);
+    if (!saved.backupError.empty())
+    {
+        Warn(info.name, "the vault was saved, but not its backup: " + saved.backupError);
     }
     transaction.Commit();
+
+    // The command may have removed or moved the current group, or nodes that `$N` names.
+    if (_session.RevalidatePaths())
+    {
+        cwdMoved();
+    }
     return code;
 }
 

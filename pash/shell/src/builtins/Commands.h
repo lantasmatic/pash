@@ -7,6 +7,7 @@
 
 #include <pash/sdk/Command.h>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -15,8 +16,22 @@
 namespace pash::shell::builtins
 {
 
-/// The help category of every built-in.
-inline constexpr std::string_view kCategory = "Built-in";
+/**
+ * @brief The headings of `help`, shared by the built-ins and the bundled plugins.
+ */
+namespace category
+{
+inline constexpr std::string_view Navigation = "Navigation";
+inline constexpr std::string_view Entries = "Entries";
+inline constexpr std::string_view Secrets = "Secrets";
+inline constexpr std::string_view Profiles = "Profiles";
+inline constexpr std::string_view Shell = "Shell";
+} // namespace category
+
+/// The order of the headings in `help`. Other categories follow, alphabetically.
+inline constexpr std::array<std::string_view, 5> kCategoryOrder = { category::Navigation, category::Entries,
+                                                                    category::Secrets, category::Profiles,
+                                                                    category::Shell };
 
 /**
  * @brief A built-in command: its info is fixed at construction.
@@ -24,7 +39,7 @@ inline constexpr std::string_view kCategory = "Built-in";
 class BuiltinCommand : public sdk::Command
 {
 public:
-    BuiltinCommand(std::string name, std::string summary, std::vector<std::string> aliases,
+    BuiltinCommand(std::string name, std::string_view category, std::string summary, std::vector<std::string> aliases,
                    sdk::Access access = sdk::Access::None, std::uint32_t flags = 0);
     ~BuiltinCommand() override;
 
@@ -110,6 +125,41 @@ class UnlockCommand final : public BuiltinCommand
 {
 public:
     UnlockCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+// ---------- Navigation.cpp
+
+class CdCommand final : public BuiltinCommand
+{
+public:
+    CdCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class PwdCommand final : public BuiltinCommand
+{
+public:
+    PwdCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+// ---------- Variables.cpp
+
+class SetCommand final : public BuiltinCommand
+{
+public:
+    SetCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class UnsetCommand final : public BuiltinCommand
+{
+public:
+    UnsetCommand();
+    void Define(sdk::ArgSpec& spec) const override;
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 

@@ -1,10 +1,12 @@
 #include "SessionImpl.h"
 
+#include <pash/algo/Wipe.h>
 #include <pash/core/Node.h>
 #include <pash/core/Vault.h>
 #include <pash/sdk/Error.h>
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace pash::shell
@@ -54,6 +56,7 @@ SessionImpl::SessionImpl(const ProfileStore& profiles, UnlockChain& unlock, Sess
 SessionImpl::~SessionImpl()
 {
     Lock();
+    ClearVariables();
 }
 
 // ---------- sdk::Session
@@ -90,7 +93,7 @@ std::optional<core::VaultPath> SessionImpl::Scope() const
 
 void SessionImpl::SetResults(std::vector<core::VaultPath> results)
 {
-    _results = std::move(results);
+    _results.assign(std::make_move_iterator(results.begin()), std::make_move_iterator(results.end()));
 }
 
 // ---------- host side
@@ -107,14 +110,32 @@ void SessionImpl::SetScope(std::optional<core::VaultPath> scope)
 
 std::optional<std::string> SessionImpl::Result(std::size_t n) const
 {
-    if (n == 0 || n > _results.size())
+    if (n == 0 || n > _results.size() || !_results[n - 1])
     {
         return std::nullopt;
     }
-    return _results[n - 1].ToString();
+    return _results[n - 1]->ToString();
 }
 
-const std::vector<core::VaultPath>& SessionImpl::Results() const noexcept
+bool SessionImpl::ResultGone(std::size_t n) const noexcept
+{
+    return n > 0 && n <= _results.size() && !_results[n - 1];
+}
+
+Expansions SessionImpl::LineExpansions() const
+{
+    return { [this](std::size_t n) -> std::optional<std::string> {
+                if (ResultGone(n))
+                {
+                    throw sdk::Error(sdk::ExitCode::Usage, "result $" + std::to_string(n) + " is gone",
+                                     "it was removed or moved since; run 'ls' or 'find' again");
+                }
+                return Result(n);
+            },
+             [this](std::string_view name) { return Variable(name); } };
+}
+
+const std::vector<std::optional<core::VaultPath>>& SessionImpl::Results() const noexcept
 {
     return _results;
 }
@@ -269,11 +290,66 @@ void SessionImpl::Revalidate(Grant& grant)
 
 bool SessionImpl::RevalidatePaths()
 {
+    if (!_vault)
+    {
+        return false;
+    }
     const core::Vault& vault = _vault->GetVault();
     const bool moved = ClampToGroup(vault, _cwd);
     ClampToGroup(vault, _previous);
-    std::erase_if(_results, [&](const core::VaultPath& path) { return vault.Find(path) == nullptr; });
+    // A gone result leaves a gap: renumbering would make `rm $3` remove what used to be `$4`.
+    for (std::optional<core::VaultPath>& result : _results)
+    {
+        if (result && vault.Find(*result) == nullptr)
+        {
+            result.reset();
+        }
+    }
     return moved;
+}
+
+void SessionImpl::SetVariable(std::string_view name, std::string value)
+{
+    const auto it = _variables.find(name);
+    if (it == _variables.end())
+    {
+        _variables.emplace(std::string(name), std::move(value));
+        return;
+    }
+    algo::SecureWipe(it->second.data(), it->second.size());
+    it->second = std::move(value);
+}
+
+bool SessionImpl::UnsetVariable(std::string_view name) noexcept
+{
+    const auto it = _variables.find(name);
+    if (it == _variables.end())
+    {
+        return false;
+    }
+    algo::SecureWipe(it->second.data(), it->second.size());
+    _variables.erase(it);
+    return true;
+}
+
+std::optional<std::string> SessionImpl::Variable(std::string_view name) const
+{
+    const auto it = _variables.find(name);
+    return it == _variables.end() ? std::nullopt : std::optional(it->second);
+}
+
+const std::map<std::string, std::string, std::less<>>& SessionImpl::Variables() const noexcept
+{
+    return _variables;
+}
+
+void SessionImpl::ClearVariables() noexcept
+{
+    for (auto& [name, value] : _variables)
+    {
+        algo::SecureWipe(value.data(), value.size());
+    }
+    _variables.clear();
 }
 
 bool SessionImpl::IsUnlocked() const noexcept

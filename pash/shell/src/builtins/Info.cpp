@@ -125,8 +125,8 @@ ExitCode ShowCommandHelp(sdk::Context& ctx, const Shell& shell, const std::strin
 
 ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
 {
-    // Group by category; the built-ins come first, the rest alphabetically.
-    std::map<std::string, std::vector<const RegisteredCommand*>> categories;
+    // Group by category: the usual headings first (kCategoryOrder), then the others alphabetically.
+    std::map<std::string, std::vector<const RegisteredCommand*>, std::less<>> categories;
     std::size_t width = 0;
     for (const RegisteredCommand* entry : shell.Registry().Commands())
     {
@@ -135,9 +135,7 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
             continue;
         }
         const sdk::CommandInfo& info = entry->command->Info();
-        std::string category =
-            entry->builtin ? std::string(kCategory) : (info.category.empty() ? std::string("Other") : info.category);
-        categories[category].push_back(entry);
+        categories[info.category.empty() ? std::string("Other") : info.category].push_back(entry);
         width = std::max(width, NamesOf(*entry).size());
     }
 
@@ -169,13 +167,16 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
         }
     };
 
-    if (auto it = categories.find(std::string(kCategory)); it != categories.end())
+    for (const std::string_view category : kCategoryOrder)
     {
-        printCategory(it->first, it->second);
+        if (const auto it = categories.find(category); it != categories.end())
+        {
+            printCategory(it->first, it->second);
+        }
     }
     for (const auto& [category, entries] : categories)
     {
-        if (category != kCategory)
+        if (std::find(kCategoryOrder.begin(), kCategoryOrder.end(), category) == kCategoryOrder.end())
         {
             printCategory(category, entries);
         }
@@ -209,8 +210,8 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
 // ---------- help
 
 HelpCommand::HelpCommand()
-    : BuiltinCommand("help", "List commands, or show the usage of one command", { "h" }, sdk::Access::None,
-                     sdk::CommandFlag::EntryScoped)
+    : BuiltinCommand("help", category::Shell, "List commands, or show the usage of one command", { "h" },
+                     sdk::Access::None, sdk::CommandFlag::EntryScoped)
 {
 }
 
@@ -230,7 +231,8 @@ ExitCode HelpCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
 
 // ---------- version
 
-VersionCommand::VersionCommand() : BuiltinCommand("version", "Show the version of pash and its SDK", { "ver" })
+VersionCommand::VersionCommand()
+    : BuiltinCommand("version", category::Shell, "Show the version of pash and its SDK", { "ver" })
 {
 }
 
@@ -243,7 +245,7 @@ ExitCode VersionCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 // ---------- plugins
 
 PluginsCommand::PluginsCommand()
-    : BuiltinCommand("plugins", "List plugins: loaded, rejected, failed, untrusted and disabled", {})
+    : BuiltinCommand("plugins", category::Shell, "List plugins: loaded, rejected, failed, untrusted and disabled", {})
 {
 }
 

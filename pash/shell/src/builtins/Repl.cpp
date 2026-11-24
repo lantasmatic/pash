@@ -20,8 +20,8 @@ using sdk::ExitCode;
 // ---------- exit
 
 ExitCommand::ExitCommand()
-    : BuiltinCommand("exit", "Leave the interactive shell, or the nested shell of 'edit'", { "quit", "q" },
-                     sdk::Access::None, sdk::CommandFlag::ReplOnly | sdk::CommandFlag::EntryScoped)
+    : BuiltinCommand("exit", category::Shell, "Leave the interactive shell, or the nested shell of 'edit'",
+                     { "quit", "q" }, sdk::Access::None, sdk::CommandFlag::ReplOnly | sdk::CommandFlag::EntryScoped)
 {
 }
 
@@ -40,7 +40,7 @@ ExitCode ExitCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
 // ---------- clear
 
 ClearCommand::ClearCommand()
-    : BuiltinCommand("clear", "Clear the screen", { "cls" }, sdk::Access::None,
+    : BuiltinCommand("clear", category::Shell, "Clear the screen", { "cls" }, sdk::Access::None,
                      sdk::CommandFlag::ReplOnly | sdk::CommandFlag::EntryScoped)
 {
 }
@@ -61,8 +61,8 @@ ExitCode ClearCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 // ---------- history
 
 HistoryCommand::HistoryCommand()
-    : BuiltinCommand("history", "Show the command history, or forget it with -c", {}, sdk::Access::None,
-                     sdk::CommandFlag::ReplOnly)
+    : BuiltinCommand("history", category::Shell, "Show the command history, or forget it with -c", {},
+                     sdk::Access::None, sdk::CommandFlag::ReplOnly)
 {
 }
 
@@ -94,8 +94,8 @@ ExitCode HistoryCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) cons
 // ---------- lock
 
 LockCommand::LockCommand()
-    : BuiltinCommand("lock", "Forget the master password and the decrypted vault now", {}, sdk::Access::None,
-                     sdk::CommandFlag::ReplOnly)
+    : BuiltinCommand("lock", category::Shell, "Forget the master password and the decrypted vault now", {},
+                     sdk::Access::None, sdk::CommandFlag::ReplOnly)
 {
 }
 
@@ -111,8 +111,8 @@ ExitCode LockCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 // ---------- unlock
 
 UnlockCommand::UnlockCommand()
-    : BuiltinCommand("unlock", "Unlock the vault now, rather than at the next vault command", {}, sdk::Access::Read,
-                     sdk::CommandFlag::ReplOnly)
+    : BuiltinCommand("unlock", category::Shell, "Unlock the vault now, rather than at the next vault command", {},
+                     sdk::Access::Read, sdk::CommandFlag::ReplOnly)
 {
 }
 

@@ -261,6 +261,26 @@ TEST_CASE("the prompt shows the profile and the current group")
     CHECK(Contains(f.Terminal(), "alice:/work$ "));
 }
 
+TEST_CASE("variables expand in later lines, complete with Tab, and are gone when the shell ends")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("set gh /work/github\r");
+    f.Keys().Type("test-write $g").Type("\t").Type("note \"for $USERNAME\"\r"); // unknown: nothing runs
+    f.Keys().Type("set USERNAME tony\r");
+    f.Keys().Type("test-write $g").Type("\t").Type("note \"for ${USERNAME}s\"\r").Type("password1\r");
+    f.Keys().Type("cd work\r").Type("cd -\r");
+    CHECK(f.Run() == 0);
+
+    CHECK(Contains(f.Terminal(), "test-write $gh note \"for ${USERNAME}s\"")); // Tab completed $gh
+    CHECK(Contains(f.fake.err.str(), "no variable $USERNAME"));
+    CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "note").value == "for tonys");
+    CHECK(Count(f.Terminal(), "Master password for 'alice':") == 1);
+    CHECK(Contains(f.fake.out.str(), "/\n")); // where cd - went
+    CHECK(Contains(f.Terminal(), "alice:/work$ cd -"));
+    CHECK(f.shell.GetSession().Variables().empty());
+}
+
 TEST_CASE("auto-lock locks an idle REPL and keeps the line typed so far")
 {
     ReplFixture f({}, "auto-lock = 1\n");
