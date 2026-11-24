@@ -22,6 +22,34 @@ bool IsDigit(char c) noexcept
     return c >= '0' && c <= '9';
 }
 
+bool IsNameStart(char c) noexcept
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+}
+
+bool IsNameChar(char c) noexcept
+{
+    return IsNameStart(c) || IsDigit(c);
+}
+
+bool IsNumber(std::string_view text) noexcept
+{
+    if (text.empty())
+    {
+        return false;
+    }
+    for (const char c : text)
+    {
+        if (!IsDigit(c))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+constexpr std::string_view kLiteralDollarHint = "write \\$ or quote with '...' for a literal $";
+
 bool NeedsBackslash(char c) noexcept
 {
     return IsBlank(c) || c == '\'' || c == '"' || c == '\\' || c == '$';
@@ -33,14 +61,14 @@ sdk::Error UsageError(const std::string& message, std::string hint = {})
 }
 
 /**
- * @brief One pass over a line. Strict mode throws on incomplete input and expands `$N`; partial mode never throws and
- * keeps `$N` as typed.
+ * @brief One pass over a line. Strict mode throws on incomplete input and expands `$`; partial mode never throws and
+ * keeps `$` as typed.
  */
 class Scanner
 {
 public:
-    Scanner(std::string_view line, const ResultLookup* results, bool partial) noexcept
-        : _line(line), _results(results), _partial(partial)
+    Scanner(std::string_view line, const Expansions* expansions, bool partial) noexcept
+        : _line(line), _expansions(expansions), _partial(partial)
     {
     }
 
@@ -160,48 +188,129 @@ private:
         return i;
     }
 
-    /**
-     * @brief `$N` at `i`: append result N, or a literal `$` (the digits then follow as ordinary characters).
-     */
-    std::size_t Dollar(std::size_t i, std::string& out)
+    bool ExpandsResults() const noexcept
     {
-        std::size_t end = i + 1;
-        while (end < _line.size() && IsDigit(_line[end]))
-        {
-            ++end;
-        }
-        if (end == i + 1 || _partial || !_results || !*_results)
-        {
-            out += '$';
-            return i + 1;
-        }
+        return !_partial && _expansions && _expansions->results;
+    }
 
-        const std::string_view digits = _line.substr(i + 1, end - i - 1);
+    bool ExpandsVariables() const noexcept
+    {
+        return !_partial && _expansions && _expansions->variables;
+    }
+
+    void AppendResult(std::string_view digits, std::string& out) const
+    {
         std::size_t n = 0;
         const auto [last, error] = std::from_chars(digits.data(), digits.data() + digits.size(), n);
         std::optional<std::string> value;
         if (error == std::errc() && last == digits.data() + digits.size())
         {
-            value = (*_results)(n);
+            value = _expansions->results(n);
         }
         if (!value)
         {
             throw UsageError("no result $" + std::string(digits), "'ls' and 'find' number their results");
         }
         out += *value;
-        return end;
+    }
+
+    void AppendVariable(std::string_view name, std::string& out) const
+    {
+        const std::optional<std::string> value = _expansions->variables(name);
+        if (!value)
+        {
+            throw UsageError("no variable $" + std::string(name), "set it with 'set " + std::string(name) +
+                                                                      " VALUE', or " + std::string(kLiteralDollarHint));
+        }
+        out += *value;
+    }
+
+    /**
+     * @brief `$` at `i`: append what it expands to, or a literal `$` (what follows is then read as usual).
+     */
+    std::size_t Dollar(std::size_t i, std::string& out)
+    {
+        const std::size_t next = i + 1;
+        const bool results = ExpandsResults();
+        const bool variables = ExpandsVariables();
+
+        if (next < _line.size() && _line[next] == '{' && (results || variables))
+        {
+            const std::size_t close = _line.find('}', next + 1);
+            if (close == std::string_view::npos)
+            {
+                throw UsageError("unterminated ${", std::string(kLiteralDollarHint));
+            }
+            const std::string_view inner = _line.substr(next + 1, close - next - 1);
+            if (results && IsNumber(inner))
+            {
+                AppendResult(inner, out);
+            }
+            else if (variables && IsVariableName(inner))
+            {
+                AppendVariable(inner, out);
+            }
+            else
+            {
+                throw UsageError("bad substitution ${" + std::string(inner) + "}", std::string(kLiteralDollarHint));
+            }
+            return close + 1;
+        }
+
+        std::size_t end = next;
+        if (next < _line.size() && IsDigit(_line[next]) && results)
+        {
+            while (end < _line.size() && IsDigit(_line[end]))
+            {
+                ++end;
+            }
+            AppendResult(_line.substr(next, end - next), out);
+            return end;
+        }
+        if (next < _line.size() && IsNameStart(_line[next]) && variables)
+        {
+            while (end < _line.size() && IsNameChar(_line[end]))
+            {
+                ++end;
+            }
+            AppendVariable(_line.substr(next, end - next), out);
+            return end;
+        }
+        out += '$';
+        return next;
     }
 
     std::string_view _line;
-    const ResultLookup* _results;
+    const Expansions* _expansions;
     bool _partial;
 };
 
 } // namespace
 
+bool IsVariableName(std::string_view text) noexcept
+{
+    if (text.empty() || text.size() > 64 || !IsNameStart(text.front()))
+    {
+        return false;
+    }
+    for (const char c : text)
+    {
+        if (!IsNameChar(c))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::vector<std::string> Tokenize(std::string_view line, const ResultLookup& results)
 {
-    PartialLine parsed = Scanner(line, &results, false).Run();
+    return Tokenize(line, Expansions{ results, {} });
+}
+
+std::vector<std::string> Tokenize(std::string_view line, const Expansions& expansions)
+{
+    PartialLine parsed = Scanner(line, &expansions, false).Run();
     std::vector<std::string> words;
     words.reserve(parsed.words.size());
     for (PartialWord& word : parsed.words)

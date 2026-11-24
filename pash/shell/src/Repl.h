@@ -28,7 +28,7 @@ class Shell;
  * - The prompt is `<profile>:<group>$ `, colored when the terminal allows it.
  * - Ctrl-C clears the line, Ctrl-D on an empty line leaves the shell (or the nested shell), and the history lives in
  *   memory only.
- * - `$N` refers to the results of the last `ls` or `find`, by path.
+ * - `$N` refers to the results of the last `ls` or `find`, by path, and `$NAME` to a variable set with `set`.
  * - After `auto-lock` minutes without a key, the vault is locked; the line typed so far is kept.
  * - A nested shell (sdk::Services::RunNested) is one more frame on the same editor: same history, its own prompt,
  *   scope and command filter. `exit` leaves the innermost frame.

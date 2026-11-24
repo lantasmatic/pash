@@ -108,6 +108,7 @@ int Repl::Run()
 
     const int code = Loop({ std::nullopt, DispatchMode::Repl() });
     session.Lock();
+    session.ClearVariables();
     return code;
 }
 
@@ -233,7 +234,7 @@ int Repl::Loop(const Frame& frame)
         std::vector<std::string> words;
         try
         {
-            words = Tokenize(read.text, [&](std::size_t n) { return session.Result(n); });
+            words = Tokenize(read.text, session.LineExpansions());
         }
         catch (const sdk::Error& e)
         {

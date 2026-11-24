@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -114,6 +115,79 @@ TEST_CASE("Tokenize reports incomplete lines and unknown results as usage errors
     {
         CHECK(std::string(e.what()) == "no result $3");
     }
+}
+
+namespace
+{
+
+Expansions WithVariables(std::map<std::string, std::string> variables, std::vector<std::string> results = {})
+{
+    return { Results(std::move(results)), [variables](std::string_view name) -> std::optional<std::string> {
+                const auto it = variables.find(std::string(name));
+                return it == variables.end() ? std::nullopt : std::optional(it->second);
+            } };
+}
+
+std::string ErrorOf(std::string_view line, const Expansions& expansions, std::string* hint = nullptr)
+{
+    try
+    {
+        (void)Tokenize(line, expansions);
+    }
+    catch (const sdk::Error& e)
+    {
+        CHECK(e.Code() == sdk::ExitCode::Usage);
+        if (hint)
+        {
+            *hint = e.Hint();
+        }
+        return e.what();
+    }
+    return "no error";
+}
+
+} // namespace
+
+TEST_CASE("$NAME and ${NAME} expand to one word, never split")
+{
+    const Expansions vars = WithVariables({ { "e", "/work/my entry" }, { "user", "tony" }, { "_x9", "1" } }, { "/a" });
+    CHECK(Tokenize("cat $e", vars) == Words{ "cat", "/work/my entry" });
+    CHECK(Tokenize("cat \"$e\"/x", vars) == Words{ "cat", "/work/my entry/x" });
+    CHECK(Tokenize("echo $user-$_x9", vars) == Words{ "echo", "tony-1" });
+    CHECK(Tokenize("echo ${user}s ${1}b", vars) == Words{ "echo", "tonys", "/ab" });
+    CHECK(Tokenize("echo $user$_x9", vars) == Words{ "echo", "tony1" });
+    // A value is not expanded again.
+    const Expansions dollar = WithVariables({ { "p", "pa$word $1" } }, { "/a" });
+    CHECK(Tokenize("echo $p", dollar) == Words{ "echo", "pa$word $1" });
+}
+
+TEST_CASE("$ stays literal where it cannot expand")
+{
+    const Expansions vars = WithVariables({ { "x", "X" } });
+    CHECK(Tokenize("echo '$x' \\$x \"\\$x\"", vars) == Words{ "echo", "$x", "$x", "$x" });
+    CHECK(Tokenize("echo $ $- $/ a$", vars) == Words{ "echo", "$", "$-", "$/", "a$" });
+    // Without lookups (password-command), nothing expands, not even ${...}.
+    CHECK(Tokenize("cmd $x ${x} ${") == Words{ "cmd", "$x", "${x}", "${" });
+    // $N alone, as the old overload does.
+    CHECK(Tokenize("cmd $x $1", Results({ "/a" })) == Words{ "cmd", "$x", "/a" });
+}
+
+TEST_CASE("an unknown variable, or a malformed ${...}, is a usage error with a hint")
+{
+    const Expansions vars = WithVariables({ { "x", "X" } }, { "/a" });
+    std::string hint;
+    CHECK(ErrorOf("cat pa$sword", vars, &hint) == "no variable $sword");
+    CHECK(hint.find("set it with 'set sword VALUE'") != std::string::npos);
+    CHECK(hint.find("\\$") != std::string::npos);
+    CHECK(ErrorOf("cat ${nope}", vars) == "no variable $nope");
+    CHECK(ErrorOf("cat ${x", vars) == "unterminated ${");
+    CHECK(ErrorOf("cat ${}", vars) == "bad substitution ${}");
+    CHECK(ErrorOf("cat ${9x}", vars) == "bad substitution ${9x}");
+    CHECK(ErrorOf("cat ${2}", vars) == "no result $2");
+    CHECK(IsVariableName("a_1"));
+    CHECK_FALSE(IsVariableName("1a"));
+    CHECK_FALSE(IsVariableName("a-b"));
+    CHECK_FALSE(IsVariableName(std::string(65, 'a')));
 }
 
 TEST_CASE("TokenizePartial reports words, offsets and an open quote")

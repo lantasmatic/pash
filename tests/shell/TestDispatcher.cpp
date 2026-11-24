@@ -544,6 +544,34 @@ TEST_CASE("a reload in the interactive shell is announced, and so is a vanished 
     CHECK(Contains(f.Errors(), "the current group is gone; now in /"));
 }
 
+TEST_CASE("after a write that removes the current group, the session moves up and says so")
+{
+    Fixture f;
+    f.Add("show", sdk::Access::Read, 0, Returns(sdk::ExitCode::Ok));
+    f.Add("rmwork", sdk::Access::Write, 0, [](sdk::Context& ctx, const sdk::Arguments&) {
+        ctx.EditVault().Remove(P("/work"), true);
+        return sdk::ExitCode::Ok;
+    });
+    f.Add("failwork", sdk::Access::Write, 0, [](sdk::Context& ctx, const sdk::Arguments&) {
+        ctx.EditVault().Remove(P("/work"), true);
+        return sdk::ExitCode::Error;
+    });
+    CHECK(f.Run({ "show" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
+    f.session.SetCwd(P("/work"));
+    f.session.SetResults({ P("/work/github"), P("/") });
+
+    // Rolled back: nothing moves.
+    CHECK(f.Run({ "failwork" }, DispatchMode::Repl()) == sdk::ExitCode::Error);
+    CHECK(f.session.Cwd() == P("/work"));
+    CHECK(f.session.Result(1) == "/work/github");
+
+    CHECK(f.Run({ "rmwork" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
+    CHECK(f.session.Cwd() == core::VaultPath());
+    CHECK(Contains(f.Errors(), "the current group is gone; now in /"));
+    CHECK(f.session.ResultGone(1));
+    CHECK(f.session.Result(2) == "/");
+}
+
 TEST_CASE("errors keep their codes and hints across the boundary")
 {
     Fixture f;

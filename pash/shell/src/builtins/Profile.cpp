@@ -369,7 +369,8 @@ ExitCode Passwd(sdk::Context& ctx, Shell& shell, bool rehash)
 } // namespace
 
 ProfileCommand::ProfileCommand()
-    : BuiltinCommand("profile", "Manage profiles: list, create, info, delete, rename, passwd, use", {})
+    : BuiltinCommand("profile", category::Profiles, "Manage profiles: list, create, info, delete, rename, passwd, use",
+                     {})
 {
 }
 

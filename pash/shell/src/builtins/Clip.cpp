@@ -14,8 +14,8 @@ namespace pash::shell::builtins
 using sdk::ExitCode;
 
 ClipCommand::ClipCommand()
-    : BuiltinCommand("clip", "Copy a field to the clipboard, which is cleared after a while", { "copy" },
-                     sdk::Access::None, sdk::CommandFlag::EntryScoped)
+    : BuiltinCommand("clip", category::Secrets, "Copy a field to the clipboard, which is cleared after a while",
+                     { "copy" }, sdk::Access::None, sdk::CommandFlag::EntryScoped)
 {
 }
 
