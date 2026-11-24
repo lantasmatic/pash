@@ -7,6 +7,8 @@
 
 #include <pash/sdk/Context.h>
 
+#include <string_view>
+
 namespace pash::shell
 {
 
@@ -21,6 +23,18 @@ public:
     sdk::Access Granted() const override;
 
     console::Console& GetConsole() override;
+
+    sdk::Session& GetSession() override;
+
+    sdk::Services& GetServices() override;
+
+    const sdk::ProfileInfo& GetProfile() override;
+
+    const core::Vault& GetVault() override;
+
+    core::Vault& EditVault() override;
+
+    bool Confirm(std::string_view question) override;
 
     /**
      * @brief The shell itself. For built-in commands only; plugins never see it.

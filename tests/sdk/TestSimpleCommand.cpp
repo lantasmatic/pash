@@ -1,8 +1,11 @@
-#include <pash/sdk/Context.h>
+#include "FakeContext.h"
+
+#include <pash/sdk/Access.h>
 #include <pash/sdk/SimpleCommand.h>
 
 #include <doctest/doctest.h>
 
+#include <cstdint>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
@@ -14,33 +17,7 @@ using namespace pash;
 namespace
 {
 
-class FakeContext final : public sdk::Context
-{
-public:
-    FakeContext() : _console(_out, _err)
-    {
-    }
-
-    sdk::Access Granted() const override
-    {
-        return sdk::Access::None;
-    }
-
-    console::Console& GetConsole() override
-    {
-        return _console;
-    }
-
-    std::string Output() const
-    {
-        return _out.str();
-    }
-
-private:
-    std::ostringstream _out;
-    std::ostringstream _err;
-    console::Console _console;
-};
+using sdk::test::FakeContext;
 
 void DefineCount(sdk::ArgSpec& spec)
 {
@@ -59,7 +36,8 @@ sdk::CommandInfo MakeInfo(const char* name)
     return { .name = name, .summary = "Testing", .category = "Testing", .aliases = {} };
 }
 
-sdk::SimpleCommand MakeCommand(sdk::SimpleCommand::RequiredFn required = nullptr)
+sdk::SimpleCommand MakeCommand(sdk::SimpleCommand::RequiredFn required = nullptr,
+                               sdk::SimpleCommand::FlagsFn flags = nullptr)
 {
     return sdk::SimpleCommand(
         {
@@ -68,7 +46,7 @@ sdk::SimpleCommand MakeCommand(sdk::SimpleCommand::RequiredFn required = nullptr
             .category = "Testing",
             .aliases = { "c" },
         },
-        &DefineCount, &PrintCounts, required);
+        &DefineCount, &PrintCounts, required, flags);
 }
 
 /**
@@ -153,4 +131,20 @@ TEST_CASE("Required() defaults to the declared access")
 {
     const auto command = MakeCommand();
     CHECK(command.Required(MakeArguments(command, {}, "3")) == sdk::Access::None);
+}
+
+TEST_CASE("Flags() reflects the parsed arguments")
+{
+    const auto command = MakeCommand(nullptr, [](const sdk::Arguments& args) -> std::uint32_t {
+        return args.Integer("count") > 1 ? sdk::CommandFlag::Destructive : sdk::CommandFlag::None;
+    });
+
+    CHECK(command.Flags(MakeArguments(command, {}, "3")) == sdk::CommandFlag::Destructive);
+    CHECK(command.Flags(MakeArguments(command, {}, nullptr)) == sdk::CommandFlag::None);
+}
+
+TEST_CASE("Flags() adds nothing by default")
+{
+    const auto command = MakeCommand();
+    CHECK(command.Flags(MakeArguments(command, {}, "3")) == sdk::CommandFlag::None);
 }
