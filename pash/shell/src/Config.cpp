@@ -180,6 +180,17 @@ Config ParseConfig(std::string_view text, std::string_view origin, std::vector<s
                 config.passwordCommand = std::string(value);
             }
         }
+        else if (key == "unlock-at-start")
+        {
+            if (const auto unlock = ParseBool(value))
+            {
+                config.unlockAtStart = *unlock;
+            }
+            else
+            {
+                warn("unlock-at-start must be true or false");
+            }
+        }
         else if (key == "allow-user-plugins")
         {
             if (const auto allow = ParseBool(value))

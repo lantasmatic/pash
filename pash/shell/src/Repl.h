@@ -25,7 +25,7 @@ class Shell;
 /**
  * @brief Reads lines with the console's line editor and runs them through the dispatcher.
  * @details
- * - The prompt is `<profile>:<group>> `, colored when the terminal allows it.
+ * - The prompt is `<profile>:<group>$ `, colored when the terminal allows it.
  * - Ctrl-C clears the line, Ctrl-D on an empty line leaves the shell (or the nested shell), and the history lives in
  *   memory only.
  * - `$N` refers to the results of the last `ls` or `find`, by path.
@@ -43,7 +43,9 @@ public:
     Repl& operator=(const Repl&) = delete;
 
     /**
-     * @brief The interactive shell: choose the profile, unlock it, and run lines until `exit` or Ctrl-D.
+     * @brief The interactive shell: choose the profile and run lines until `exit` or Ctrl-D.
+     * @details The vault is unlocked by the first command that needs it, or at once with `unlock-at-start = true` in
+     * pash.conf; then a wrong password or Ctrl-C at the prompt ends the shell.
      * @return pash's exit status.
      */
     int Run();
