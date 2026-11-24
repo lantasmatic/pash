@@ -9,6 +9,7 @@
 #include <pash/sdk/Command.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -24,12 +25,14 @@ namespace pash::shell
  */
 struct RegisteredCommand
 {
-    const sdk::Command* command = nullptr; ///< Owned by the plugin.
-    sdk::ArgSpec spec;                     ///< Declared by Command::Define() at registration; host-owned plain data.
-    std::string name;                      ///< Primary name (a host-owned copy).
-    std::vector<std::string> aliases;      ///< Aliases that were accepted (host-owned copies).
-    std::string plugin;                    ///< Name of the plugin that registered it.
-    std::size_t owner = 0;                 ///< Load id of that plugin, see PluginManager.
+    const sdk::Command* command = nullptr;  ///< Owned by the plugin.
+    sdk::ArgSpec spec;                      ///< Declared by Command::Define() at registration; host-owned plain data.
+    std::string name;                       ///< Primary name (a host-owned copy).
+    std::vector<std::string> aliases;       ///< Aliases that were accepted (host-owned copies).
+    std::string plugin;                     ///< Name of the plugin that registered it.
+    std::size_t owner = 0;                  ///< Load id of that plugin, see PluginManager.
+    sdk::Access access = sdk::Access::None; ///< CommandInfo::access, copied at registration.
+    std::uint32_t flags = 0;                ///< CommandInfo::flags, copied at registration.
     bool builtin = false;
     bool hidden = false; ///< CommandFlag::Hidden.
 };

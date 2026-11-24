@@ -1,12 +1,17 @@
 #include "ContextImpl.h"
 
+#include <pash/console/Prompts.h>
 #include <pash/sdk/Error.h>
+
+#include <stdexcept>
 
 namespace pash::shell
 {
 
-ContextImpl::ContextImpl(Shell& shell, console::Console& console, sdk::Access granted) noexcept
-    : _shell(shell), _console(console), _granted(granted)
+ContextImpl::ContextImpl(console::Console& console, SessionImpl& session, ServicesImpl& services, Grant& grant,
+                         bool assumeYes, Shell* shell) noexcept
+    : _console(console), _session(session), _services(services), _grant(grant), _assumeYes(assumeYes), _shell(shell),
+      _scopedServices(*this)
 {
 }
 
@@ -14,7 +19,7 @@ ContextImpl::~ContextImpl() = default;
 
 sdk::Access ContextImpl::Granted() const
 {
-    return _granted;
+    return _grant.access;
 }
 
 console::Console& ContextImpl::GetConsole()
@@ -22,47 +27,122 @@ console::Console& ContextImpl::GetConsole()
     return _console;
 }
 
-// Sessions, services, profiles and the vault arrive with the session model (roadmap phase 3, milestones 2 and 3).
-// Until then only Access::None is ever granted.
-
 sdk::Session& ContextImpl::GetSession()
 {
-    throw sdk::Error(sdk::ExitCode::Error, "sessions are not available yet");
+    return _session;
 }
 
 sdk::Services& ContextImpl::GetServices()
 {
-    throw sdk::Error(sdk::ExitCode::Error, "services are not available yet");
+    return _scopedServices;
+}
+
+void ContextImpl::Need(sdk::Access level) const
+{
+    if (_grant.access < level)
+    {
+        throw sdk::AccessDenied(_grant.access, level);
+    }
+}
+
+core::UnlockedVault& ContextImpl::Unlocked() const
+{
+    if (_nested)
+    {
+        throw std::logic_error("the vault cannot be used after RunNested(): it may have been reloaded");
+    }
+    if (!_grant.vault)
+    {
+        throw std::logic_error("the vault was granted but is not unlocked");
+    }
+    return *_grant.vault;
 }
 
 const sdk::ProfileInfo& ContextImpl::GetProfile()
 {
-    throw sdk::AccessDenied(_granted, sdk::Access::Profile);
+    Need(sdk::Access::Profile);
+    return *_grant.profile;
 }
 
 const core::Vault& ContextImpl::GetVault()
 {
-    throw sdk::AccessDenied(_granted, sdk::Access::Read);
+    Need(sdk::Access::Read);
+    return Unlocked().GetVault();
 }
 
 core::Vault& ContextImpl::EditVault()
 {
-    throw sdk::AccessDenied(_granted, sdk::Access::Write);
+    Need(sdk::Access::Write);
+    return Unlocked().GetVault();
 }
 
-bool ContextImpl::Confirm(std::string_view)
+bool ContextImpl::Confirm(std::string_view question)
 {
-    throw sdk::Error(sdk::ExitCode::NeedsInteraction, "confirmations are not available yet");
+    if (_assumeYes)
+    {
+        return true;
+    }
+    if (!_console.GetTerminal())
+    {
+        throw sdk::Error(sdk::ExitCode::NeedsInteraction, "needs a confirmation, and there is no terminal to ask",
+                         "pass --yes to confirm");
+    }
+    return console::Confirm(_console, question, false);
 }
 
-Shell& ContextImpl::GetShell() const noexcept
+Shell& ContextImpl::GetShell() const
 {
-    return _shell;
+    if (!_shell)
+    {
+        throw std::logic_error("this command needs the shell");
+    }
+    return *_shell;
+}
+
+SessionImpl& ContextImpl::GetSessionImpl() noexcept
+{
+    return _session;
+}
+
+Grant& ContextImpl::GetGrant() noexcept
+{
+    return _grant;
+}
+
+bool ContextImpl::AssumeYes() const noexcept
+{
+    return _assumeYes;
 }
 
 ContextImpl& ContextImpl::From(sdk::Context& context) noexcept
 {
     return static_cast<ContextImpl&>(context);
+}
+
+// ---------- ScopedServices
+
+ContextImpl::ScopedServices::ScopedServices(ContextImpl& context) noexcept : _context(context)
+{
+}
+
+ContextImpl::ScopedServices::~ScopedServices() = default;
+
+sdk::Clipboard& ContextImpl::ScopedServices::GetClipboard()
+{
+    return _context._services.GetClipboard();
+}
+
+sdk::ExitCode ContextImpl::ScopedServices::RunNested(const sdk::NestedShellSpec& spec)
+{
+    if (_context._grant.access == sdk::Access::Write)
+    {
+        // The transaction around this command would span every nested save.
+        throw std::logic_error("RunNested() cannot be called by a command with write access");
+    }
+    // Each nested line takes its own lock; holding this one would block every nested write (ARCHITECTURE.md §5.7).
+    _context._grant.ReleaseLock();
+    _context._nested = true;
+    return _context._services.RunNested(spec);
 }
 
 } // namespace pash::shell

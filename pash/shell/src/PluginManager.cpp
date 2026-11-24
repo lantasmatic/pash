@@ -78,6 +78,8 @@ std::string_view ToString(PluginStatus status) noexcept
         return "failed";
     case PluginStatus::Untrusted:
         return "untrusted";
+    case PluginStatus::Disabled:
+        return "disabled";
     }
     return "unknown";
 }
@@ -95,7 +97,8 @@ void PluginManager::LoadBuiltin(cloader::NewInstanceFn factory, CommandRegistry&
     Load(std::make_unique<Loader>(factory), std::move(record), registry);
 }
 
-bool PluginManager::LoadDirectory(const std::filesystem::path& directory, CommandRegistry& registry)
+bool PluginManager::LoadDirectory(const std::filesystem::path& directory, CommandRegistry& registry,
+                                  const std::set<std::string, std::less<>>& disabled)
 {
     std::error_code error;
     if (!std::filesystem::is_directory(directory, error))
@@ -120,17 +123,25 @@ bool PluginManager::LoadDirectory(const std::filesystem::path& directory, Comman
 
     for (const std::filesystem::path& candidate : candidates)
     {
-        LoadFile(candidate, root, registry);
+        LoadFile(candidate, root, registry, disabled);
     }
     return true;
 }
 
 void PluginManager::LoadFile(const std::filesystem::path& file, const std::filesystem::path& root,
-                             CommandRegistry& registry)
+                             CommandRegistry& registry, const std::set<std::string, std::less<>>& disabled)
 {
     PluginRecord record;
     record.name = file.stem().string();
     record.path = file;
+
+    if (disabled.contains(record.name))
+    {
+        record.status = PluginStatus::Disabled;
+        record.reason = "disabled in pash.conf";
+        _records.push_back(std::move(record));
+        return;
+    }
 
     std::error_code error;
     const std::filesystem::path canonical = std::filesystem::canonical(file, error);

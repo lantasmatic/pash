@@ -135,8 +135,8 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell)
     out << "\nRun 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n";
 
     const auto& records = shell.Plugins().Records();
-    const auto failed = std::count_if(records.begin(), records.end(),
-                                      [](const PluginRecord& record) { return record.status != PluginStatus::Loaded; });
+    const auto failed =
+        std::count_if(records.begin(), records.end(), [](const PluginRecord& record) { return record.Failed(); });
     if (failed > 0)
     {
         out << failed << " plugin(s) could not be loaded; run 'pash plugins' for details.\n";

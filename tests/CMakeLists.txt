@@ -69,7 +69,7 @@ endif()
 # Built into their own directory, so they are never mistaken for bundled plugins, and never installed.
 set(PASH_TEST_PLUGIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 
-foreach(plugin good throws bad-register bad-spec shadow api-mismatch abi-mismatch)
+foreach(plugin good vault throws bad-register bad-spec shadow api-mismatch abi-mismatch)
     pash_add_plugin(
         "test-${plugin}"
         SOURCES "plugins/${plugin}.cpp"
@@ -92,11 +92,18 @@ set_target_properties(
 # ---------- integration tests: run the real pash executable
 set(pash_case_runner "${CMAKE_CURRENT_SOURCE_DIR}/integration/RunCase.cmake")
 
+# Every case gets its own empty PASH_HOME under the build tree (see integration/RunCase.cmake).
+set(PASH_TEST_HOMES "${CMAKE_CURRENT_BINARY_DIR}/homes")
+
 # pash_add_cli_test(<name> ARGS ... EXPECT_CODE <n> [EXPECT_STDOUT <regex>] [EXPECT_STDERR <regex>]
-#                   [REJECT_STDERR <regex>] [WITH_TEST_PLUGINS])
+#                   [REJECT_STDOUT <regex>] [REJECT_STDERR <regex>] [STDIN <text>] [CONFIG <text>]
+#                   [WITH_TEST_PLUGINS])
+# In STDIN and CONFIG, "\\n" stands for a line break.
 function(pash_add_cli_test name)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "WITH_TEST_PLUGINS" "EXPECT_CODE;EXPECT_STDOUT;EXPECT_STDERR;REJECT_STDERR"
-                          "ARGS")
+    cmake_parse_arguments(
+        PARSE_ARGV 1 arg "WITH_TEST_PLUGINS"
+        "EXPECT_CODE;EXPECT_STDOUT;EXPECT_STDERR;REJECT_STDOUT;REJECT_STDERR;STDIN;CONFIG" "ARGS"
+    )
     set(args ${arg_ARGS})
     if(arg_WITH_TEST_PLUGINS)
         list(PREPEND args --plugin-dir "${PASH_TEST_PLUGIN_DIR}")
@@ -108,10 +115,14 @@ function(pash_add_cli_test name)
             "${CMAKE_COMMAND}"
             "-DPASH=$<TARGET_FILE:pash>"
             "-DARGS=${packed_args}"
+            "-DHOME_DIR=${PASH_TEST_HOMES}/${name}"
             "-DEXPECT_CODE=${arg_EXPECT_CODE}"
             "-DEXPECT_STDOUT=${arg_EXPECT_STDOUT}"
             "-DEXPECT_STDERR=${arg_EXPECT_STDERR}"
+            "-DREJECT_STDOUT=${arg_REJECT_STDOUT}"
             "-DREJECT_STDERR=${arg_REJECT_STDERR}"
+            "-DSTDIN=${arg_STDIN}"
+            "-DCONFIG=${arg_CONFIG}"
             -P "${pash_case_runner}"
     )
 endfunction()
@@ -136,9 +147,10 @@ pash_add_cli_test(color-bogus ARGS --color bogus help EXPECT_CODE 2 EXPECT_STDER
 # Bundled plugins: found through PASH_REL_PLUGIN_DIR and the RPATHs of the staged tree
 if(TARGET pash-plugin-git)
     pash_add_cli_test(bundled-plugin-listed ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "loaded +git")
-    pash_add_cli_test(access-gate-profile ARGS git status EXPECT_CODE 1 EXPECT_STDERR "needs 'profile' access")
+    # git needs a profile: without one, it fails before any git code runs.
+    pash_add_cli_test(access-gate-profile ARGS git status EXPECT_CODE 1 EXPECT_STDERR "no profile found")
     # Unknown options belong to git, so they are passed through rather than rejected as usage errors.
-    pash_add_cli_test(git-passthrough ARGS git -C x status EXPECT_CODE 1 EXPECT_STDERR "needs 'profile' access")
+    pash_add_cli_test(git-passthrough ARGS git -C x status EXPECT_CODE 1 EXPECT_STDERR "no profile found")
 endif()
 pash_add_cli_test(safe-mode ARGS --no-plugins git EXPECT_CODE 2 EXPECT_STDERR "unknown command")
 
@@ -149,8 +161,8 @@ pash_add_cli_test(echo-alias ARGS te hi EXPECT_CODE 0 EXPECT_STDOUT "^hi$" WITH_
 pash_add_cli_test(echo-usage-error ARGS test-echo --bogus EXPECT_CODE 2 EXPECT_STDERR "pash: test-echo: " WITH_TEST_PLUGINS)
 pash_add_cli_test(echo-help ARGS test-echo --help EXPECT_CODE 0 EXPECT_STDOUT "pash test-echo" WITH_TEST_PLUGINS)
 pash_add_cli_test(echo-help-command ARGS help test-echo EXPECT_CODE 0 EXPECT_STDOUT "Aliases: te" WITH_TEST_PLUGINS)
-pash_add_cli_test(access-raised-after-parse ARGS test-echo --write hi EXPECT_CODE 1 EXPECT_STDERR "needs 'write' access"
-                  WITH_TEST_PLUGINS)
+pash_add_cli_test(access-raised-after-parse ARGS test-echo --write hi EXPECT_CODE 1 EXPECT_STDERR "no profile found"
+                  REJECT_STDOUT "hi" WITH_TEST_PLUGINS)
 pash_add_cli_test(echo-repeat ARGS test-echo -n 2 hi EXPECT_CODE 0 EXPECT_STDOUT "^hi hi$" WITH_TEST_PLUGINS)
 pash_add_cli_test(echo-repeat-range ARGS test-echo -n 0 hi EXPECT_CODE 2 EXPECT_STDERR "not between 1 and 9"
                   WITH_TEST_PLUGINS)
@@ -197,6 +209,47 @@ pash_add_cli_test(bad-register-rolled-back ARGS test-half-registered EXPECT_CODE
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(builtins-not-shadowed ARGS help EXPECT_CODE 0 EXPECT_STDOUT "List commands"
                   EXPECT_STDERR "command 'help' is already registered by 'builtins'" WITH_TEST_PLUGINS)
+
+# The session pipeline: profiles, access levels and modes (ARCHITECTURE.md §5)
+pash_add_cli_test(profile-needed ARGS test-profile EXPECT_CODE 1 EXPECT_STDERR "no profile found"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(profile-unknown ARGS -u nobody test-profile EXPECT_CODE 1 EXPECT_STDERR "no profile named 'nobody'"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(profile-invalid ARGS -u "bad name" test-profile EXPECT_CODE 1 EXPECT_STDERR "invalid profile name"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(repl-only-in-one-shot ARGS test-repl EXPECT_CODE 2
+                  EXPECT_STDERR "only available in the interactive shell" WITH_TEST_PLUGINS)
+pash_add_cli_test(repl-only-help-works ARGS test-repl --help EXPECT_CODE 0 EXPECT_STDOUT "pash test-repl"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(interactive-needs-terminal ARGS test-nested /x EXPECT_CODE 4 EXPECT_STDERR "needs a terminal"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(destructive-with-yes ARGS -y test-confirm EXPECT_CODE 0 EXPECT_STDOUT "^confirmed$"
+                  WITH_TEST_PLUGINS)
+pash_add_cli_test(confirm-with-yes ARGS --yes test-ask EXPECT_CODE 0 EXPECT_STDOUT "^yes$" WITH_TEST_PLUGINS)
+pash_add_cli_test(clipboard-unavailable ARGS test-copy x EXPECT_CODE 1 EXPECT_STDERR "no clipboard" WITH_TEST_PLUGINS)
+
+# Global options for passwords and the data home
+pash_add_cli_test(password-sources-exclusive ARGS --password-stdin --password-fd 3 help EXPECT_CODE 2
+                  EXPECT_STDERR "excludes")
+pash_add_cli_test(password-fd-negative ARGS --password-fd -1 help EXPECT_CODE 2 EXPECT_STDERR "password-fd")
+pash_add_cli_test(home-from-environment ARGS -v help EXPECT_CODE 0 EXPECT_STDERR "data home: .*\\(PASH_HOME\\)")
+pash_add_cli_test(home-from-option ARGS -v --home "${PASH_TEST_HOMES}/elsewhere" help EXPECT_CODE 0
+                  EXPECT_STDERR "data home: .*elsewhere \\(--home\\)")
+
+# pash.conf
+pash_add_cli_test(config-warning ARGS help EXPECT_CODE 0 CONFIG "colour = never"
+                  EXPECT_STDERR "pash.conf:1: unknown key 'colour'")
+pash_add_cli_test(config-warning-quiet ARGS -q help EXPECT_CODE 0 CONFIG "colour = never" REJECT_STDERR "colour")
+pash_add_cli_test(config-color ARGS helo EXPECT_CODE 2 CONFIG "color = always" EXPECT_STDERR "\\[[0-9]+m")
+pash_add_cli_test(config-color-overridden ARGS --color never helo EXPECT_CODE 2 CONFIG "color = always"
+                  EXPECT_STDERR "unknown command" REJECT_STDERR "\\[[0-9]+m")
+pash_add_cli_test(config-disabled-plugin ARGS plugins EXPECT_CODE 0 CONFIG "disabled-plugins = test-good, nope"
+                  EXPECT_STDOUT "disabled +test-good.*disabled in pash.conf" REJECT_STDERR "'test-good'" WITH_TEST_PLUGINS)
+pash_add_cli_test(config-disabled-plugin-gone ARGS test-echo hi EXPECT_CODE 2 CONFIG "disabled-plugins = test-good"
+                  EXPECT_STDERR "unknown command" WITH_TEST_PLUGINS)
+# Plugins are never loaded from inside the vault directory, which may be synced from a git remote.
+pash_add_cli_test(plugin-dir-inside-vault ARGS --plugin-dir "${PASH_TEST_HOMES}/plugin-dir-inside-vault/vault/x" help
+                  EXPECT_CODE 0 EXPECT_STDERR "not loading plugins from .*inside the vault directory")
 
 # Trust check: a world-writable copy of a good plugin is never opened (POSIX only)
 if(PASH_PLATFORM_POSIX)
