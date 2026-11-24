@@ -24,7 +24,7 @@ namespace pash::shell
 namespace
 {
 
-/// `<profile>:<group>> `, the profile in green and the group in blue (ARCHITECTURE.md §4.7, §8.4).
+/// `<profile>:<group>$ `, the profile in green and the group in blue (ARCHITECTURE.md §4.7, §8.4).
 constexpr std::string_view kPs1 = "\\[\\e[1;32m\\]\\u\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]$ ";
 
 /**
@@ -94,12 +94,16 @@ int Repl::Run()
         return *stop;
     }
 
-    // The interactive shell unlocks once, at start (ARCHITECTURE.md §5.6), through the same pipeline as any command.
-    const sdk::ExitCode unlocked = _shell.GetDispatcher().Dispatch({ "unlock" }, DispatchMode::Repl());
-    if (unlocked != sdk::ExitCode::Ok)
+    // The vault stays locked until the first command that needs it, unless pash.conf asks to unlock at once.
+    // Either way it goes through the same pipeline as any command.
+    if (_shell.Settings().unlockAtStart)
     {
-        session.Lock();
-        return static_cast<int>(unlocked);
+        const sdk::ExitCode unlocked = _shell.GetDispatcher().Dispatch({ "unlock" }, DispatchMode::Repl());
+        if (unlocked != sdk::ExitCode::Ok)
+        {
+            session.Lock();
+            return static_cast<int>(unlocked);
+        }
     }
 
     const int code = Loop({ std::nullopt, DispatchMode::Repl() });

@@ -38,6 +38,7 @@ TEST_CASE("an empty pash.conf gives the defaults")
     CHECK(config.autoLock == std::chrono::minutes(10));
     CHECK(config.clipboardClear == std::chrono::seconds(30));
     CHECK_FALSE(config.passwordCommand);
+    CHECK_FALSE(config.unlockAtStart);
     CHECK_FALSE(config.allowUserPlugins);
     CHECK(config.disabledPlugins.empty());
 }
@@ -52,6 +53,7 @@ TEST_CASE("pash.conf sets every known key")
                                       "auto-lock = 0\r\n"
                                       "clipboard-clear = 45\n"
                                       "password-command = secret-tool lookup pash #main\n"
+                                      "unlock-at-start = on\n"
                                       "allow-user-plugins = yes\n"
                                       "disabled-plugins = git, archive,,\n",
                                       "pash.conf", warnings);
@@ -62,6 +64,7 @@ TEST_CASE("pash.conf sets every known key")
     CHECK(config.clipboardClear == std::chrono::seconds(45));
     // '#' is a comment only at the start of a line.
     CHECK(config.passwordCommand == "secret-tool lookup pash #main");
+    CHECK(config.unlockAtStart);
     CHECK(config.allowUserPlugins);
     CHECK(config.disabledPlugins == std::vector<std::string>{ "git", "archive" });
 }
@@ -75,18 +78,20 @@ TEST_CASE("mistakes in pash.conf are warnings with line numbers, never errors")
                                       "auto-lock = ten\n"
                                       "clipboard-clear = 99999999\n"
                                       "allow-user-plugins = maybe\n"
+                                      "unlock-at-start = sometimes\n"
                                       "default-profile = bad name\n"
                                       "just words\n",
                                       "pash.conf", warnings);
-    CHECK(warnings.size() == 9);
+    CHECK(warnings.size() == 10);
     CHECK(AnyContains(warnings, "pash.conf:1: unknown key 'colour'"));
     CHECK(AnyContains(warnings, "pash.conf:2: color must be"));
     CHECK(AnyContains(warnings, "pash.conf:3: auto-lock must be"));
     CHECK(AnyContains(warnings, "pash.conf:4: 'auto-lock' is set again"));
     CHECK(AnyContains(warnings, "pash.conf:5: clipboard-clear must be"));
     CHECK(AnyContains(warnings, "pash.conf:6: allow-user-plugins must be"));
-    CHECK(AnyContains(warnings, "pash.conf:7: 'bad name' is not a valid profile name"));
-    CHECK(AnyContains(warnings, "pash.conf:8: expected 'key = value'"));
+    CHECK(AnyContains(warnings, "pash.conf:7: unlock-at-start must be true or false"));
+    CHECK(AnyContains(warnings, "pash.conf:8: 'bad name' is not a valid profile name"));
+    CHECK(AnyContains(warnings, "pash.conf:9: expected 'key = value'"));
     // Bad values leave the defaults in place.
     CHECK_FALSE(config.color);
     CHECK(config.autoLock == std::chrono::minutes(10));
