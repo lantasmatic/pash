@@ -6,18 +6,53 @@
 #pragma once
 
 #include "pash/console/Export.h"
+#include "pash/console/Style.h"
+#include "pash/console/Terminal.h"
 
+#include <functional>
 #include <iosfwd>
+#include <memory>
+#include <optional>
 
 namespace pash::console
 {
 
+namespace detail
+{
+struct ConsoleAccess;
+} // namespace detail
+
 /**
- * @brief Bundles the output streams a command may use.
- * @details Data goes to Out(); prompts, notices, warnings and errors go to Err() (ARCHITECTURE.md §4.5). The shell
- * creates one Console and passes it down through sdk::Context; there are no global console objects, so tests can
- * build a Console over string streams.
- * @note Styled output, prompts and the line editor arrive in roadmap phase 2 (ARCHITECTURE.md §8).
+ * @brief How a Console's streams are connected.
+ */
+struct ConsoleOptions
+{
+    bool interactive = false;   ///< A user is at a terminal: stdin and stdout are both terminals.
+    bool outIsTerminal = false; ///< stdout is a terminal.
+    bool errIsTerminal = false; ///< stderr is a terminal: spinners and progress bars are drawn.
+    bool unicode = true;        ///< Non-ASCII glyphs (box drawing, spinners) can be shown.
+
+    /// Resolve colors from this policy and the environment (TERM, COLORTERM, NO_COLOR). Without one, nothing is
+    /// colored until SetColorPolicy() or SetColors() is called.
+    std::optional<ColorPolicy> colorPolicy;
+};
+
+/**
+ * @brief Opens the controlling terminal when it is first needed. May return nullptr.
+ */
+using TerminalOpener = std::function<std::unique_ptr<Terminal>()>;
+
+/**
+ * @brief Everything a command uses to talk to the user.
+ * @details
+ * - Data goes to Out(); prompts, notices, warnings and errors go to Err() (ARCHITECTURE.md §4.5).
+ * - Prompts, the line editor and status widgets use the controlling terminal, GetTerminal(), opened on first use
+ *   so that commands which never prompt never touch it.
+ * - Each stream has its own color depth, stored in the stream (see Style.h), so `Out() << Styled{…}` is plain text
+ *   when stdout is a pipe.
+ *
+ * The shell creates one Console and passes it down through sdk::Context; there are no global console objects, so
+ * tests can build a Console over string streams and a fake terminal.
  */
 class PASH_CONSOLE_API Console
 {
@@ -26,26 +61,77 @@ public:
      * @brief Create a console over the given streams.
      * @param out Stream for data.
      * @param err Stream for diagnostics.
-     * @param interactive Whether a user is at a terminal (stdin and stdout are both terminals).
+     * @param options How the streams are connected.
+     * @param openTerminal Opens the controlling terminal; without one, there is no terminal.
      * @warning The streams must outlive the console.
      */
-    Console(std::ostream& out, std::ostream& err, bool interactive) noexcept;
+    Console(std::ostream& out, std::ostream& err, ConsoleOptions options = {}, TerminalOpener openTerminal = {});
 
     /**
-     * @brief Create a console over the process's standard output and error streams.
+     * @brief Create a console over the process's standard streams and controlling terminal, with colors chosen
+     * automatically.
      */
-    static Console Standard() noexcept;
+    static Console Standard();
+
+    ~Console();
+
+    Console(const Console&) = delete;
+    Console& operator=(const Console&) = delete;
+    Console(Console&&) = delete;
+    Console& operator=(Console&&) = delete;
+
+    /**
+     * @brief Choose colors for both streams and the terminal from a policy and the environment.
+     */
+    void SetColorPolicy(ColorPolicy policy);
+
+    /**
+     * @brief Choose colors explicitly, for example in tests.
+     */
+    void SetColors(ColorDepth out, ColorDepth err, ColorDepth terminal);
 
     std::ostream& Out() const noexcept;
 
     std::ostream& Err() const noexcept;
 
+    /**
+     * @brief Whether a user is at a terminal (stdin and stdout are both terminals).
+     */
     bool IsInteractive() const noexcept;
 
+    bool OutIsTerminal() const noexcept;
+
+    /**
+     * @brief Whether stderr is a terminal. Spinners and progress bars are drawn only then.
+     */
+    bool ErrIsTerminal() const noexcept;
+
+    /**
+     * @brief The controlling terminal, opened on the first call.
+     * @return nullptr if the process has none.
+     */
+    Terminal* GetTerminal();
+
+    /**
+     * @brief How many colors prompts and the line editor may use on the terminal.
+     */
+    ColorDepth TerminalColor() const noexcept;
+
+    /**
+     * @brief Whether non-ASCII glyphs can be shown.
+     */
+    bool Unicode() const noexcept;
+
+    /**
+     * @brief Flush Out() and Err(), so that their buffered text appears before anything written to the terminal.
+     */
+    void Flush();
+
 private:
-    std::ostream* _out;
-    std::ostream* _err;
-    bool _interactive;
+    friend struct detail::ConsoleAccess;
+
+    struct Impl;
+    std::unique_ptr<Impl> _impl;
 };
 
 } // namespace pash::console

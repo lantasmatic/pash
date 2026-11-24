@@ -9,8 +9,13 @@ file(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
+# The spinner draws on a thread of its own.
+find_package(Threads REQUIRED)
+
 pash_add_library(
     console SHARED
     SOURCES
         ${console_sources}
+    PRIVATE_DEPS
+        Threads::Threads
 )

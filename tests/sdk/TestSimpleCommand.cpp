@@ -17,7 +17,7 @@ namespace
 class FakeContext final : public sdk::Context
 {
 public:
-    FakeContext() : _console(_out, _err, false)
+    FakeContext() : _console(_out, _err)
     {
     }
 

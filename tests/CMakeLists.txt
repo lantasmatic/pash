@@ -27,9 +27,21 @@ file(GLOB unit_test_sources CONFIGURE_DEPENDS ${unit_test_patterns})
 # sources that depend on nothing else in the shell belong here.
 set(shell_tested_sources "${PROJECT_SOURCE_DIR}/pash/shell/src/ArgParser.cpp")
 
-add_executable(pash-unit-tests ${unit_test_sources} ${shell_tested_sources})
+# The console's internals are hidden in its shared library. The console suite compiles the internal
+# sources it tests directly; they define nothing exported, so they do not clash with the library.
+set(console_tested_sources
+    "${PROJECT_SOURCE_DIR}/pash/console/src/EditBuffer.cpp"
+    "${PROJECT_SOURCE_DIR}/pash/console/src/Renderer.cpp"
+)
+
+add_executable(pash-unit-tests ${unit_test_sources} ${shell_tested_sources} ${console_tested_sources})
 pash_configure_target(pash-unit-tests)
-target_include_directories(pash-unit-tests PRIVATE "${PROJECT_SOURCE_DIR}/pash/shell/src")
+target_include_directories(
+    pash-unit-tests
+    PRIVATE
+        "${PROJECT_SOURCE_DIR}/pash/shell/src"
+        "${PROJECT_SOURCE_DIR}/pash/console/src"
+)
 target_link_libraries(
     pash-unit-tests
     PRIVATE
@@ -45,6 +57,15 @@ if(PASH_PLATFORM_WINDOWS)
     target_compile_options(pash-unit-tests PRIVATE /FIostream)
 endif()
 add_test(NAME unit COMMAND pash-unit-tests)
+
+# ---------- console demo
+# An interactive program to try the console by hand on each platform. Built, never installed.
+add_executable(pash-console-demo demo/ConsoleDemo.cpp)
+pash_configure_target(pash-console-demo)
+target_link_libraries(pash-console-demo PRIVATE pash::console pash::algo)
+if(PASH_PLATFORM_WINDOWS)
+    set_target_properties(pash-console-demo PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PASH_OUTPUT_BINDIR}$<0:>")
+endif()
 
 # ---------- test plugins
 # Built into their own directory, so they are never mistaken for bundled plugins, and never installed.
@@ -106,6 +127,13 @@ pash_add_cli_test(unknown-option ARGS --bogus EXPECT_CODE 2 EXPECT_STDERR "unkno
 pash_add_cli_test(unknown-command ARGS helo EXPECT_CODE 2 EXPECT_STDERR "did you mean 'help'")
 pash_add_cli_test(help-lists-builtins ARGS help EXPECT_CODE 0 EXPECT_STDOUT "plugins +List plugins")
 pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "unknown command 'nope'")
+
+# Colors: forced on into a pipe, forced off, and a bad value
+pash_add_cli_test(color-always ARGS --color always helo EXPECT_CODE 2 EXPECT_STDERR "\\[[0-9]+m")
+pash_add_cli_test(color-never ARGS --color never helo EXPECT_CODE 2 EXPECT_STDERR "unknown command"
+                  REJECT_STDERR "\\[[0-9]+m")
+pash_add_cli_test(color-auto-pipe ARGS helo EXPECT_CODE 2 EXPECT_STDERR "unknown command" REJECT_STDERR "\\[[0-9]+m")
+pash_add_cli_test(color-bogus ARGS --color bogus help EXPECT_CODE 2 EXPECT_STDERR "--color")
 
 # Bundled plugins: found through PASH_REL_PLUGIN_DIR and the RPATHs of the staged tree
 if(TARGET pash-plugin-git)

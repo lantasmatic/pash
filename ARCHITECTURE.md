@@ -1,10 +1,11 @@
 # PassBash Architecture
 
-> Status: **Phases 0 and 1 implemented** (§15). The build system, the vendors, the core of
-> the plugin SDK, plugin loading, one-shot dispatch, the `algo` cryptography (§7) and the
-> `core` vault model and storage (§6) exist and are tested. Everything else is
-> the blueprint for rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as
-> pash. Code sketches show intent and use the real cloader API. They are not final signatures.
+> Status: **Phases 0, 1 and 2 implemented** (§15). The build system, the vendors, the core of
+> the plugin SDK, plugin loading, one-shot dispatch, the `algo` cryptography (§7), the
+> `core` vault model and storage (§6) and the `console` terminal library (§8) exist and are
+> tested. Everything else is the blueprint for rewriting
+> [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as pash. Code sketches show intent
+> and use the real cloader API. They are not final signatures.
 
 ## Contents
 
@@ -90,8 +91,8 @@ flowchart TB
 - `algo` knows nothing about vaults, files or terminals.
 - `core` works only on the data model and its files. It knows nothing about users, profiles,
   the shell or terminals, as stated in `pash/core/README.md`.
-- `console` is generic terminal I/O and depends on no other pash component. The
-  `# uses core` comment in `pash/pash/CMakeLists.txt` should be dropped.
+- `console` is generic terminal I/O and depends on no other pash component. Hidden input goes
+  into a buffer the caller supplies (§8.6), so console needs no secure memory of its own.
 - `sdk` is the only API plugins see. It re-exports `core` and `console` types and adds plugin
   interfaces and helpers shared by several plugins.
 - **CLI11 is private to the shell.** Commands declare their arguments as plain data
@@ -109,7 +110,7 @@ flowchart TB
 |---|---|---|---|---|
 | `pash::algo` | STATIC, PIC | `pash/algo` | monocypher (private) | Argon2id, XChaCha20-Poly1305, OS CSPRNG, secure wipe, `SecureBuffer`, `SecureString`, `Key` |
 | `pash::core` | SHARED | `pash/core` | algo (public), tinyxml2 (private) | Vault model, `VaultPath`, transactions, plain XML codec, encrypted container, `VaultStore`, PassBashPro XML reader, atomic write, file lock, errors |
-| `pash::console` | SHARED | `pash/console` | none | Terminal abstraction, styled output, tables and trees, line editor, prompts |
+| `pash::console` | SHARED | `pash/console` | the thread library (private) | Controlling terminal and key decoding, colors and styled output, tables and trees, PS1 prompts, line editor and multi-line text area, prompts and hidden input, spinner and progress bar |
 | `pash::sdk` | SHARED | `pash/sdk` (new) | core, console, `cloader::headers` (all public) | Plugin API, argument specs and parsed arguments, shared UI helpers, service interfaces |
 | `pash` | EXECUTABLE | `pash/shell` | sdk, cloader, CLI11 (private) | Bootstrap, global options, paths, config, profiles, session, unlock, registry, dispatcher, REPL, plugin manager, built-ins, platform hardening |
 | `<cmd>` | MODULE | `plugins/<cmd>` | `pash::sdk` only | Exactly one command |
@@ -146,12 +147,12 @@ pash/
 ├── pash/
 │   ├── algo/     include/pash/algo/*.h     src/
 │   ├── core/     include/pash/core/*.h     src/
-│   ├── console/  include/pash/console/*.h  src/  src/posix/  src/windows/
+│   ├── console/  include/pash/console/*.h  src/  src/posix/  src/windows/  tools/
 │   ├── sdk/      include/pash/sdk/*.h      src/
 │   └── shell/    src/  src/builtins/  src/platform/
 ├── plugins/
 │   └── <cmd>/    CMakeLists.txt  plugin.h  plugin.cpp  README.md
-└── tests/        algo/  core/  console/  sdk/  shell/  integration/  plugins/
+└── tests/        algo/  core/  console/  sdk/  shell/  integration/  plugins/  demo/
 ```
 
 The header layout `include/pash/<component>/` mirrors cloader, so includes read
@@ -258,7 +259,7 @@ hint: create one with 'pash profile create <name>'
 
 - **Prompt:** `<profile>:<cwd>> `, colored when allowed.
 - **Line editing:** Emacs-style keys, history on ↑/↓, Ctrl-C clears the line, Ctrl-D on an
-  empty line exits, Ctrl-L clears the screen.
+  empty line exits, Ctrl-L clears the screen (the console's line editor, §8.5).
 - **Tab completion** works like bash: the common prefix first, then a list on the second
   Tab. It completes command names, option names, and argument values by kind: vault paths,
   fields, profiles, files (§9.9).
@@ -931,19 +932,219 @@ bool Open(std::span<std::byte> plain, const Key& key, std::span<const std::byte,
 
 ## 8. Console: terminal I/O
 
-`pash::console` replaces PassBashPro's Windows-only `cnsl` library (`conio.h`,
-`SetConsoleCursorPosition`, `system("cls")`, …).
+Implemented in Phase 2 (§15). `pash::console` replaces PassBashPro's Windows-only `cnsl`
+library (`conio.h`, `SetConsoleCursorPosition`, `system("cls")`, …). It depends on no other pash
+component and links only the thread library, for the spinner.
 
-| Class | Responsibility |
+| Header | Contents |
 |---|---|
-| `Terminal` | Platform layer. `IsTty(stream)`; RAII `RawMode` (termios / `SetConsoleMode`); `ReadKey(timeout) → std::optional<KeyEvent>` (ANSI escape decoding with an ESC timeout on POSIX, where `0x7F` is Backspace; `ReadConsoleInputW` with UTF-16→UTF-8 on Windows); `Size()` with `SIGWINCH`; Windows startup sets the UTF-8 code page and enables VT processing. The terminal is restored on exit and on fatal signals. |
-| `Printer` | Separate `Out()` and `Err()` streams with SGR styles under a `ColorPolicy` (`auto`/`always`/`never`, `NO_COLOR`, `TERM=dumb`). Helpers: `Table` (used by `cat`) and `Tree` (used by `tree`). |
-| `LineEditor` | Single-line editor with Emacs keys and a `History` object (dedupe, size cap, ignore-space). Completion: `std::function<Completion(std::string_view line, std::size_t cursor)>` returning a replace range and candidates. UTF-8-aware cursor movement. Optional read timeout, used for auto-lock. Returns `Line`, `Eof`, `Interrupted` or `Timeout`. Without a TTY it falls back to `std::getline`. |
-| `Prompts` | `ReadSecret(prompt)`, `ReadSecretConfirmed(prompt)`, `Confirm(question, default)`, `ReadLine(prompt, default)`, `Choose(question, options)`. They read from the controlling terminal (§4.5). |
-| `Console` | Bundles the above. One instance is created by the shell and passed down through `sdk::Context`. **No globals.** |
+| `Console.h` | `Console`: `Out()` for data, `Err()` for everything else, the controlling terminal (`GetTerminal()`, opened on first use, so commands that never prompt never touch it), the color depth of each stream and of the terminal, and whether non-ASCII glyphs can be shown. The shell makes one with `Console::Standard()` and passes it down through `sdk::Context`. **No globals.** |
+| `Terminal.h` | `Terminal`: `ReadKey(timeout)`, `Write`, `Size()`, nesting raw mode (RAII `RawMode`), `ReadCookedLine` for terminals without escape sequences, `Suspend()`, `SetCursorVisible`. `OpenControllingTerminal()`, async-signal-safe `RestoreTerminal()`, `IsTty`, `InitializeTerminal`. |
+| `Key.h`, `KeyDecoder.h` | `KeyEvent` (key, Shift/Alt/Ctrl, code point, pasted text) and the decoder of xterm input (§8.2) |
+| `Text.h` | UTF-8, terminal cell widths, clusters, escape sequences, `EscapeControls` |
+| `Style.h` | `Color` (16 colors, 256-color palette, RGB), `Style`, `ColorPolicy`, `ColorDepth`, `ResolveColor`, `Styled` for streams, `Paint` for strings, the shared `styles::*` |
+| `Prompt.h` | PS1 expansion (§8.4) |
+| `LineEditor.h`, `History.h` | The line editor and the multi-line text area (§8.5); in-memory history |
+| `Prompts.h`, `Secret.h` | `ReadLine`, `ReadSecret`, `ReadSecretConfirmed`, `Confirm`, `Choose`, `EditText`; `SecretSink`, `SecretSinkFor`, `Mask`, `Reveal` (§8.6) |
+| `Progress.h` | `Spinner` and `ProgressBar` (§8.7) |
+| `Table.h` | `Table` (for `cat`) and `PrintTree` (for `tree`): aligned by display width, cells escaped |
+| `Error.h` | `Error`; `InterruptedError` (Ctrl-C at a prompt, exit code 130); `NoTerminalError` (exit code 4) |
 
-Tests drive `LineEditor` and `Prompts` through a fake `Terminal` that replays key events and
-captures output.
+`Console`, `LineEditor`, `Spinner` and `ProgressBar` keep their state behind a pointer to an
+implementation, so they can grow without changing the layout plugins see (§9.3).
+
+### 8.1 The terminal
+
+- **Which terminal:** the controlling terminal, `/dev/tty` on POSIX and `CONIN$`/`CONOUT$` on
+  Windows, never stdin and stdout (§4.5). Prompts therefore work while stdin is a pipe. Without a
+  controlling terminal they throw `NoTerminalError`, which the dispatcher reports with exit code 4.
+  The REPL edits on the terminal only when stdin is one too; otherwise it reads lines with
+  `std::getline`, which is how scripts feed pash.
+- **Raw mode on POSIX** clears `ECHO ICANON ISIG IEXTEN` and `BRKINT ICRNL INPCK ISTRIP IXON INLCR
+  IGNCR`, sets `CS8` and leaves output processing alone. Editors switch with `TCSADRAIN`, which
+  keeps typeahead. Secret prompts switch with `TCSAFLUSH`, which discards it, as `getpass` does.
+  The settings are read back to check that every change took. Bracketed paste is on while raw.
+  One terminal object at a time may own raw mode.
+- **Raw mode on Windows** turns line, echo and processed input off and virtual terminal input on
+  (Windows 10 1809 and later), so the console sends the same xterm sequences as other platforms
+  and one decoder serves them all. Output is converted to UTF-16 and written with
+  `WriteConsoleW`; the width is that of the screen buffer, where conhost wraps.
+- **Ctrl-C** arrives as a key, because `ISIG` is off. Readers turn it into `Interrupted` or
+  `InterruptedError`.
+- **Waiting:** `ReadKey` waits with `poll` or `WaitForSingleObject`, until a deadline that serves
+  both the caller's timeout (auto-lock) and the escape timeout. A lone ESC counts as a key only
+  after 100 ms without a following byte. On POSIX a self-pipe written by the SIGWINCH and SIGCONT
+  handlers wakes the wait and becomes `Key::Resize` or `Key::Resume`; Windows reports resizes as
+  input events.
+- **Restoring:** while the terminal is raw or its cursor is hidden, handlers for SIGTERM, SIGHUP,
+  SIGQUIT, SIGINT, SIGSEGV, SIGABRT, SIGBUS and SIGFPE restore it and re-raise the signal. They are
+  installed only where the disposition is the default, so a handler of the shell's own wins, and
+  calls `RestoreTerminal()` itself. An `atexit` handler covers normal exits, and on Windows a
+  console control handler does the same.
+- **Ctrl-Z** stops pash through `Suspend()`, with the terminal restored while it is stopped, when
+  there is job control: SIGTSTP not ignored, pash not the session leader, its process group in the
+  foreground. On `fg` the editor redraws. Elsewhere, Windows included, Ctrl-Z is undo.
+- **Terminals without escape sequences** (`TERM=dumb`, Windows without virtual terminal input):
+  `SupportsVt()` is false. The line editor reads plain lines from stdin. Prompts read plain lines
+  from the terminal, with echo off for secrets.
+- **MSYS2 and Cygwin terminals without ConPTY** connect programs to pipes and hide the Windows
+  console behind them. pash reports that it has no terminal, with a hint to use winpty.
+
+### 8.2 Keys
+
+`KeyDecoder` turns the bytes of an xterm-compatible terminal into `KeyEvent`s:
+
+| Input | Key |
+|---|---|
+| UTF-8, also split between reads | `Char` with the code point. Invalid bytes become U+FFFD and decoding resumes at the next byte. |
+| C0 controls | Ctrl+letter (`^A` is `Char 'a'` with Ctrl), Tab, Enter (CR or LF), Ctrl+Space (NUL), Ctrl+`\ ] ^ _` |
+| the terminal's erase character (`stty erase`), and DEL or `^H` | Backspace; the other of the two is Ctrl+Backspace |
+| `ESC` before a key or a sequence | that key with Alt (macOS terminals send `ESC ESC [ D` for Option+Left) |
+| CSI and SS3 | arrows, Home, End, Insert, Delete, PageUp, PageDown, F1–F12, Shift+Tab, with xterm modifiers (`1;5` is Ctrl, `1;3` and iTerm2's `1;9` are Alt), in the xterm, VT220, rxvt and Linux console forms |
+| CSI u, modifyOtherKeys | the key by code point, with modifiers |
+| bracketed paste | one `Paste` with the text, line breaks normalised to `\n`, capped at 1 MiB |
+| anything else | dropped, never typed |
+
+The decoder wipes the bytes it consumed, because they may be a password.
+
+### 8.3 Output and color
+
+- **Policy:** `--color auto|always|never` (`color` in pash.conf arrives with the config in
+  Phase 3). `auto` colors a stream only if it is a terminal, `NO_COLOR` is unset or empty, and
+  `TERM` is not `dumb`. Each stream is decided on its own: `pash ls | grep x` gets plain data and
+  colored errors.
+- **Depth:** `COLORTERM=truecolor` or `24bit`, or a `TERM` ending in `-direct`, means RGB; a `TERM`
+  containing `256color` means the 256-color palette; otherwise the 16 standard colors. Colors the
+  stream cannot show are approximated.
+- **Styled output:** a stream stores its color depth itself (`std::ios_base::iword`), so
+  `out << Styled{ text, styles::Error }` writes plain text into a pipe, whoever holds the stream.
+- **Untrusted text** (entry names, field values, completion candidates, PS1 values) is shown
+  through `EscapeControls`: C0 controls as `^X`, C1 controls as `\u009b`, invalid UTF-8 as `\xff`.
+  Vault data, which may come from an imported file or a git remote, therefore cannot move the
+  cursor, set the window title or write the clipboard (OSC 52). `Table`, `PrintTree`, PS1
+  expansion, the completion list and the editor's own display do this themselves.
+- **Widths** are counted one code point at a time, as wcwidth-based terminals (xterm, VTE, tmux)
+  count them: 0 for marks, format characters and Hangul medial jamo, 2 for East Asian wide and
+  fullwidth characters and emoji. The table is generated from the Unicode 15.1 character database
+  by `pash/console/tools/gen_width_table.py`. The cursor moves over whole clusters: a base
+  character with its marks, joined emoji, flags.
+
+### 8.4 Prompts in the style of PS1
+
+`ExpandPrompt(ps1, values, color)` expands bash's escapes. §4.7's `<profile>:<cwd>> ` is
+`\u:\w> `.
+
+| Escape | Expands to |
+|---|---|
+| `\u` `\h` `\H` | the profile, the host up to its first dot, the whole host |
+| `\w` `\W` | the current group, and its last component (`~` abbreviates a home, if one is set) |
+| `\s` | `pash` |
+| `\d` `\t` `\T` `\@` `\A` | date and time, always in English |
+| `\$` `\n` `\e` `\a` `\\` `\NNN` | `$`, line feed, escape, bell, backslash, an octal byte |
+| `\[` `\]` | a part that takes no space on screen, such as a color |
+
+Unknown escapes are kept as they are, as in bash, and an application can define its own.
+Substituted values are escaped. Without color the SGR sequences are removed, and nothing else.
+
+### 8.5 The line editor and the text area
+
+| Keys | Action |
+|---|---|
+| ←/→, Ctrl-B/F; Home/End, Ctrl-A/E | move by character; to the start or end of the line |
+| Ctrl+←/→, Alt+←/→, Alt-B/F | move by word (letters and digits) |
+| Backspace, Delete, Ctrl-D | delete a character; Ctrl-D on an empty line ends input (Eof) |
+| Ctrl-W; Alt-Backspace, Ctrl+Backspace; Alt-D, Ctrl+Delete | delete back to whitespace; a word back; a word forward |
+| Ctrl-K, Ctrl-U; Ctrl-Y | kill to the end or the start of the line; yank. Consecutive kills collect, as in Emacs. |
+| Ctrl-T, Ctrl-_ | transpose characters; undo (a run of typing undoes at once) |
+| ↑/↓, Ctrl-P/N | history |
+| Ctrl-R | reverse incremental search: Ctrl-R again for older matches, Enter runs the match, Esc keeps it for editing, Ctrl-G restores the line |
+| Tab | complete the common prefix; a second Tab lists the candidates in columns, asking first above 100 |
+| Ctrl-C, Ctrl-L, Ctrl-Z | interrupt (`^C`); clear the screen; suspend (§8.1) |
+| paste | inserted as text; line breaks become spaces |
+
+`ReadText()` is the multi-line text area, for notes and other values of several lines. In it:
+- Enter breaks the line, Tab inserts spaces, and a paste keeps its lines.
+- ↑/↓ and PageUp/PageDown move by screen rows and keep the column they started in. Ctrl+Home and
+  Ctrl+End go to the ends of the text.
+- Ctrl-K at the end of a line joins the next one.
+- Ctrl-D, Esc then Enter, or Alt+Enter finish; Ctrl-C cancels.
+- Lines after the first are aligned with the prompt, and a hint line shows the finish keys while
+  editing.
+
+The editor never keeps a sensitive value it edits: the sink overloads of `ReadLine` and `ReadText`
+put the result into a `SecretSink`, record no history, and mask the value on screen when the read
+ends.
+
+**Drawing.** What the editor draws is a frame: the prompt's last line followed by the text. The
+lines of the prompt before its last are written once, above the frame.
+- **Wrapping:** rows wrap by themselves. No line break is inserted, so copying from the scrollback
+  gives whole lines, and terminals that re-wrap on resize keep them intact.
+- **Wide characters:** one that does not fit at the end of a row moves to the next, and the row is
+  padded so every terminal wraps it the same way.
+- **Exactly full rows:** after a row that is exactly full, the cursor gets a row of its own.
+- **Redrawing:** each redraw moves up to the frame's first row, clears to the end of the screen
+  and writes the frame in one go. It places the cursor with CR, CUU and CHA, never relative to the
+  last column, whose pending-wrap state differs between terminals.
+- **Tall frames:** a frame taller than the window shows the rows around the cursor. When the read
+  ends, the whole text is drawn, so the scrollback holds all of it.
+- **Earlier output:** before the first frame, zsh's PROMPT_SP trick keeps a partial line of earlier
+  output from being overwritten.
+- **Resizing:** after a resize, the editor assumes the terminal re-wrapped the frame, as VTE,
+  iTerm2, Windows Terminal, kitty and tmux do. xterm truncates instead, which can leave stray rows
+  above the prompt.
+
+### 8.6 Secrets
+
+- **The caller owns secrets.** Hidden input goes into a `SecretSink`, a buffer the caller owns
+  that wipes what it drops. The console never holds a secret itself. The shell passes an
+  `algo::SecureString` through the header-only `SecretSinkFor`, so the password lands in locked,
+  wiped memory without the console depending on algo:
+  ```cpp
+  algo::SecureString password;
+  console::SecretSinkFor sink(password);
+  console::ReadSecret(ctx.GetConsole(), "Master password: ", sink);
+  ```
+- **Hidden prompts** show nothing by default, so even the length stays hidden; a mask character
+  can be chosen. In them:
+  - Backspace, and Ctrl+Backspace too, removes one character, and Ctrl-U removes everything.
+  - There is no history, undo or completion.
+  - A paste must be one line.
+  - Ctrl-C clears the sink and throws `InterruptedError`.
+- **`ReadSecretConfirmed`** asks twice and compares in constant time. It holds the second entry in
+  a scratch sink, which it clears. It gives up after three mismatches.
+- **`Mask`** shows a sensitive value as `******`, whatever its length.
+- **`Reveal`** shows a secret in the terminal's alternate screen, the one full-screen programs use,
+  until a key or a timeout. Leaving it restores the screen, so the secret never reaches the
+  scrollback.
+- **Wiping:** the console wipes its own transient buffers when it releases them: decoded input,
+  paste text, the edit buffer and its undo snapshots (a wiping allocator), and frames that showed a
+  secret. Copies made by the C++ library can escape this, as with core's values (§5.8).
+
+### 8.7 Progress
+
+- **`Spinner`** is for work of unknown length, such as deriving a key. It animates on a thread of
+  its own and writes through `Println()` above itself. It ends with `Succeed`, `Fail` or `Stop`.
+- **`ProgressBar`** draws `label [██████▌         ]  42%`. It fits the window, drops the label on
+  narrow terminals, and redraws only when what it shows changes.
+- **Both** are drawn only when stderr is a terminal. Otherwise their results are plain lines on
+  `Err()`, so logs still show them.
+- **Cursor:** they hide the cursor while they run, and the restore path of §8.1 shows it again if
+  the process is killed.
+- **Prompts and widgets:** prompts hide an active widget while they ask, and one widget runs at a
+  time.
+
+### 8.8 Tests and the demo
+
+- **Fake terminal:** the tests drive the editor, the prompts and the widgets through
+  `tests/console/FakeTerminal.h`. It replays scripted bytes through the real `KeyDecoder`, as well
+  as key events, timeouts and resizes.
+- **Screen emulator:** what is written goes into `tests/console/Screen.h`, a small xterm emulator.
+  Tests check the visible rows and the cursor cell rather than the bytes.
+- **Internals:** the edit buffer and the renderer are compiled into the unit tests directly, like
+  the shell's `ArgParser`.
+- **Demo:** `pash-console-demo` (`tests/demo/`) is an interactive REPL with every feature and a key
+  tester (`keys`) for checking what a terminal sends. It is built with the tests and never
+  installed.
 
 ---
 
@@ -1051,6 +1252,12 @@ ever called on a mismatched object.**
 `PASH_SDK_API_MAJOR` and `PASH_SDK_API_MINOR` live in the generated `pash/sdk/Version.h`
 (§13). Bump the minor version for additive changes. Bump the major version for any change
 to the layout or vtable of an SDK type.
+- **Before 1.0:** the API version is the project version, 0.1, and every plugin is built in-tree
+  with the host. Layout changes made before the first release, such as `console::Console`
+  becoming a pointer to an implementation, do not bump it.
+- **Layout stability:** the stateful console classes plugins use (`Console`, `LineEditor`,
+  `Spinner`, `ProgressBar`) keep their state behind such a pointer, so they can grow later
+  without a layout change.
 
 ### 9.4 No cross-library `dynamic_cast`
 
@@ -1779,10 +1986,10 @@ cloader):
 |---|---|---|
 | `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`) | |
 | `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key renames and rejections | |
-| `console` | `Console` stream routing | `LineEditor` and `Prompts` driven by a fake terminal; color policy |
+| `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, terminals without escape sequences and no terminal at all; `Reveal` in the alternate screen; the spinner and the progress bar | |
 | `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run and `Required(args)`; errors caught by base type | |
 | `shell` | `ArgParser` (compiled into the unit tests): bundled, attached and `=` values; `--`; integer ranges and choices; repeatable and multi-value options; positional assignment (`mv`, `set`); options after positionals; exclusions; subcommands; the pass-through rest; help text | tokenizer and `$N`; registry and "did you mean"; access gating; unlock chain; transaction rollback; lock contention (two processes) |
-| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX) | one-shot runs against a temporary `PASH_HOME` |
+| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX) | one-shot runs against a temporary `PASH_HOME` |
 
 The suites also pass, with no reports on any loading, rejection or unload path, under
 `PASH_SANITIZERS`:
@@ -1828,7 +2035,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 |---|---|---|
 | **0: plumbing** (done on Linux) | CMake helpers, vendors (add CLI11 and Monocypher), presets, CI matrix; the SDK's plugin, command, argument-spec and handshake types (CLI11 private to the shell); plugin manager; one-shot dispatch; `help`, `version`, `plugins`; a `git` plugin skeleton. Open: upstream cloader fixes for §14 risks 1, 2 and 4 | An empty `pash` plus an empty plugin build, load and run on all three operating systems. Met on Linux (GCC, Clang); macOS and Windows are covered only by CI, which has not run yet. |
 | **1: algo + core** (done on Linux) | algo: secure memory, Argon2id, XChaCha20-Poly1305. core: model, `VaultPath`, transactions, codec, container v1, `VaultStore`, atomic save, lock, PassBashPro XML reader | `algo` and `core` tests green. Met on Linux (GCC, Clang with ASan and UBSan); the Windows and macOS file and lock code is covered only by CI. |
-| **2: console** | Terminal (POSIX and Windows), printer, line editor, prompts | The fake-terminal tests are green, and the REPL demo works on all three operating systems |
+| **2: console** (done on Linux) | Terminal (POSIX and Windows), key decoding, colors and styled output, PS1, line editor and multi-line text area, prompts and hidden input, spinner and progress bar, tables and trees; `--color` in the shell | The fake-terminal tests are green, and the REPL demo works on all three operating systems. Met on Linux (GCC; Clang with ASan, UBSan and TSan), where the demo was also driven through a pseudo-terminal, under bash job control included; macOS and Windows are covered only by CI. |
 | **3: sdk + shell** | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass |
 | **4: plugins** | 1. navigation and nodes (`ls`, `cd`, `pwd`, `tree`, `find`, `cat`, `touch`, `mkdir`, `rm`, `mv`, `rename`)<br>2. fields (`set`, `unset`, `field`, `edit`)<br>3. `gen`, `copy`<br>4. `git`<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
 | **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
