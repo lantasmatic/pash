@@ -125,7 +125,7 @@ bool IsExecutableExtension(const std::filesystem::path& file)
  * @brief Find a program in PATH. Unlike CreateProcess's own search, never looks in the current directory, and never
  * picks a .bat or .cmd file, which would run through cmd.exe.
  */
-std::wstring FindProgram(const std::string& name)
+std::wstring FindProgramOrThrow(const std::string& name)
 {
     const std::filesystem::path program(detail::Widen(name));
     if (program.has_parent_path() || program.has_root_name())
@@ -351,6 +351,29 @@ private:
 
 } // namespace
 
+std::optional<std::filesystem::path> FindProgram(std::string_view name)
+{
+    try
+    {
+        std::filesystem::path program(FindProgramOrThrow(std::string(name)));
+        std::error_code ignored;
+        if (std::filesystem::is_regular_file(program, ignored))
+        {
+            return program;
+        }
+    }
+    catch (const std::exception&)
+    {
+        // not found, or not valid UTF-8
+    }
+    return std::nullopt;
+}
+
+bool Daemonize() noexcept
+{
+    return true; // Spawn() with SpawnSpec::detached already let the child go
+}
+
 SpawnResult Spawn(const SpawnSpec& spec)
 {
     if (spec.argv.empty())
@@ -362,7 +385,7 @@ SpawnResult Spawn(const SpawnSpec& spec)
         throw std::invalid_argument("Spawn: input and output cannot both be connected");
     }
 
-    const std::wstring application = FindProgram(spec.argv.front());
+    const std::wstring application = FindProgramOrThrow(spec.argv.front());
     std::wstring commandLine;
     for (const std::string& argument : spec.argv)
     {
@@ -416,9 +439,13 @@ SpawnResult Spawn(const SpawnSpec& spec)
 
     std::vector<wchar_t> environment = BuildEnvironment(spec.environment);
     PROCESS_INFORMATION info = {};
-    const BOOL started = CreateProcessW(application.c_str(), commandLine.data(), nullptr, nullptr, TRUE,
-                                        CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, environment.data(),
-                                        nullptr, &startup.StartupInfo, &info);
+    DWORD creation = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
+    if (spec.detached)
+    {
+        creation |= DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    }
+    const BOOL started = CreateProcessW(application.c_str(), commandLine.data(), nullptr, nullptr, TRUE, creation,
+                                        environment.data(), nullptr, &startup.StartupInfo, &info);
     const DWORD error = GetLastError();
     inRead.Close();
     outWrite.Close();
@@ -442,6 +469,12 @@ SpawnResult Spawn(const SpawnSpec& spec)
     {
         result.outputTruncated = ReadAll(outRead.Get(), *spec.output, spec.maxOutput);
         outRead.Close();
+    }
+
+    if (spec.detached)
+    {
+        result.exitCode = 0; // it runs on its own
+        return result;
     }
 
     WaitForSingleObject(process.Get(), INFINITE);

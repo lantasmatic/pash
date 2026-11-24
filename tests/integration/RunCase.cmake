@@ -33,6 +33,8 @@ file(MAKE_DIRECTORY "${HOME_DIR}")
 set(ENV{PASH_HOME} "${HOME_DIR}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
+# Never touch the real clipboard of the machine running the tests.
+set(ENV{PASH_CLIPBOARD} "none")
 
 if(NOT "${CONFIG}" STREQUAL "")
     string(REPLACE "\\n" "\n" config "${CONFIG}")

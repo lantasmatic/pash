@@ -1,5 +1,6 @@
 #include "Completer.h"
 
+#include "ArgParser.h"
 #include "Dispatcher.h"
 #include "Tokenizer.h"
 
@@ -150,19 +151,7 @@ const sdk::ArgDef* FindSwitch(const std::vector<const sdk::ArgSpec*>& path, std:
  */
 const sdk::ArgDef* PositionalFor(const sdk::ArgSpec& spec, std::size_t index, bool scoped)
 {
-    std::vector<const sdk::ArgDef*> positionals;
-    for (const sdk::ArgDef& def : spec.Args())
-    {
-        if (def.form == sdk::ArgDef::Form::Positional)
-        {
-            positionals.push_back(&def);
-        }
-    }
-    if (scoped && !positionals.empty() && positionals.front()->kind == sdk::ValueKind::Entry &&
-        !positionals.front()->required)
-    {
-        positionals.erase(positionals.begin());
-    }
+    const std::vector<const sdk::ArgDef*> positionals = AssignedPositionals(spec, scoped);
 
     std::size_t used = 0;
     for (const sdk::ArgDef* def : positionals)

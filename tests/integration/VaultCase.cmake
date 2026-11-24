@@ -13,6 +13,8 @@ file(MAKE_DIRECTORY "${home}")
 set(ENV{PASH_HOME} "${home}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
+# Never touch the real clipboard of the machine running the tests.
+set(ENV{PASH_CLIPBOARD} "none")
 
 # step(<description> CODE <n> [STDIN <text>] [STDOUT <regex>] [STDERR <regex>] [NOT_STDOUT <regex>]
 #      [NOT_STDERR <regex>] ARGS ...)

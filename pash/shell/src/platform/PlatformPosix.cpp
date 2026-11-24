@@ -15,6 +15,7 @@
 #include <string>
 #include <system_error>
 
+#include <fcntl.h>
 #include <limits.h>
 #include <pwd.h>
 #include <sys/resource.h>
@@ -237,6 +238,75 @@ bool ReadLineFromFd(int fd, console::SecretSink& out)
         out.Truncate(out.Size() - 1);
     }
     return any || lineFeed;
+}
+
+std::optional<std::filesystem::path> FindProgram(std::string_view name)
+{
+    if (name.empty())
+    {
+        return std::nullopt;
+    }
+    const auto runnable = [](const std::filesystem::path& file) {
+        struct stat info = {};
+        return stat(file.c_str(), &info) == 0 && S_ISREG(info.st_mode) && access(file.c_str(), X_OK) == 0;
+    };
+    if (name.find('/') != std::string_view::npos)
+    {
+        const std::filesystem::path file(name);
+        return runnable(file) ? std::optional(file) : std::nullopt;
+    }
+
+    // Like execvp: an unset PATH means the system's default directories. Empty entries (the current directory) are
+    // skipped.
+    const char* variable = std::getenv("PATH");
+    std::string_view path = variable ? std::string_view(variable) : std::string_view("/usr/bin:/bin");
+    while (!path.empty())
+    {
+        const std::size_t colon = path.find(':');
+        const std::string_view directory = path.substr(0, colon);
+        if (!directory.empty() && directory.front() == '/')
+        {
+            const std::filesystem::path file = std::filesystem::path(directory) / name;
+            if (runnable(file))
+            {
+                return file;
+            }
+        }
+        if (colon == std::string_view::npos)
+        {
+            break;
+        }
+        path.remove_prefix(colon + 1);
+    }
+    return std::nullopt;
+}
+
+bool Daemonize() noexcept
+{
+    const pid_t pid = fork();
+    if (pid < 0)
+    {
+        return false;
+    }
+    if (pid > 0)
+    {
+        _exit(0); // the parent: whoever started us stops waiting now
+    }
+    setsid();
+    if (chdir("/") != 0)
+    {
+        // Not fatal: only a directory that would stay busy.
+    }
+    // Nothing may keep the caller's pipes open: whoever reads them would wait for us.
+    const int null = open("/dev/null", O_RDWR | O_CLOEXEC);
+    if (null >= 0)
+    {
+        dup2(null, STDIN_FILENO);
+        dup2(null, STDOUT_FILENO);
+        dup2(null, STDERR_FILENO);
+        close(null);
+    }
+    return true;
 }
 
 std::string HostName()

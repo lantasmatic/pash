@@ -35,6 +35,23 @@ struct ParseResult
 };
 
 /**
+ * @brief Where a command line is parsed.
+ */
+struct ParseOptions
+{
+    /// Inside a nested scope (ARCHITECTURE.md §5.7): the scope gives the entry, see AssignedPositionals().
+    bool scoped = false;
+};
+
+/**
+ * @brief The positionals of a spec (not its subcommands) that values are assigned to, in order.
+ * @details Inside a nested scope an optional leading Entry positional is left out: the scope gives the entry
+ * (sdk::arg::EntryOrScope()), so `cat password` in `edit /work/github` names a field, not an entry. The completer
+ * uses the same rule.
+ */
+std::vector<const sdk::ArgDef*> AssignedPositionals(const sdk::ArgSpec& spec, bool scoped);
+
+/**
  * @brief Parse a command line.
  * @param spec A validated spec (sdk::ArgSpec::Validate()).
  * @param program The name shown in help and errors, e.g. "pash ls".
@@ -42,7 +59,7 @@ struct ParseResult
  * @param args The arguments, without the command name.
  */
 ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
-                  const std::vector<std::string>& args);
+                  const std::vector<std::string>& args, ParseOptions options = {});
 
 /**
  * @brief The help text of a command, as `--help` shows it.

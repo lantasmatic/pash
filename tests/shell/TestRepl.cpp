@@ -13,6 +13,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace pash;
@@ -36,9 +37,9 @@ void FillWork(core::Vault& vault)
  */
 struct ReplFixture
 {
-    explicit ReplFixture(std::vector<std::string> options = {}, std::string config = {})
+    explicit ReplFixture(std::vector<std::string> options = {}, std::string config = {}, ShellHooks hooks = {})
         // Tall enough that nothing scrolls off the screen during a test.
-        : fake({ 100, 200 }, false, true), shell(fake.console)
+        : fake({ 100, 200 }, false, true), shell(fake.console, std::move(hooks))
     {
         if (!config.empty())
         {
@@ -339,6 +340,27 @@ TEST_CASE("a nested shell is scoped to an entry, offers its own commands and ret
     CHECK(Contains(f.fake.out.str(), "profile alice has a vault"));
     CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "note").value == "hi");
     CHECK_FALSE(f.shell.GetSession().Scope());
+}
+
+TEST_CASE("clip in a nested shell takes its entry from the scope")
+{
+    ClipboardFixture clipboard;
+    ReplFixture f({}, {}, clipboard.Hooks());
+    f.home.CreateProfile("alice", "password1", [](core::Vault& v) {
+        FillWork(v);
+        v.SetField(P("/work/github"), "password", "hunter2");
+    });
+    f.Keys().Type("test-nested /work/github\r").Type("password1\r");
+    f.Keys().Type("clip\r");      // the scope's first sensitive field
+    f.Keys().Type("clip user\r"); // a field of the scope, not an entry called "user"
+    f.Keys().Type("exit\r");
+    CHECK(f.Run() == 0);
+
+    CHECK(clipboard.state->text == "tony");
+    CHECK(clipboard.state->writes == 2);
+    CHECK(Contains(f.fake.err.str(), "copied 'password' of /work/github"));
+    CHECK(Contains(f.fake.err.str(), "copied 'user' of /work/github"));
+    CHECK(clipboard.requests->size() == 2);
 }
 
 TEST_CASE("Ctrl-D leaves only the nested shell")

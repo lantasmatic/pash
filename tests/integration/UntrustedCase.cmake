@@ -8,6 +8,8 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 # Never touch a real data home.
 set(ENV{PASH_HOME} "${WORK_DIR}/home")
 unset(ENV{PASH_USER})
+# Never touch the real clipboard of the machine running the tests.
+set(ENV{PASH_CLIPBOARD} "none")
 get_filename_component(plugin_name "${PLUGIN}" NAME)
 set(copy "${WORK_DIR}/${plugin_name}")
 file(COPY_FILE "${PLUGIN}" "${copy}")
