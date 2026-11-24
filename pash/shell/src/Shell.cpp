@@ -239,7 +239,9 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
         ->check(CLI::IsMember({ "auto", "always", "never" }));
 
 #ifdef PASH_PLATFORM_WINDOWS
-    argv = root.ensure_utf8(argv);
+    // This ensure_utf8 on Windows will call CommandLineToArgvW to get commandline
+    // arguments, which may not be our argv.
+    // argv = root.ensure_utf8(argv);
 #endif
 
     try
