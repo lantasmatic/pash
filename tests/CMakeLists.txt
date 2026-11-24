@@ -251,6 +251,17 @@ pash_add_cli_test(config-disabled-plugin-gone ARGS test-echo hi EXPECT_CODE 2 CO
 pash_add_cli_test(plugin-dir-inside-vault ARGS --plugin-dir "${PASH_TEST_HOMES}/plugin-dir-inside-vault/vault/x" help
                   EXPECT_CODE 0 EXPECT_STDERR "not loading plugins from .*inside the vault directory")
 
+# The life of a vault: profiles and every access level, end to end (one-shot; the REPL is tested in-process)
+add_test(
+    NAME cli-vault-lifecycle
+    COMMAND
+        "${CMAKE_COMMAND}"
+        "-DPASH=$<TARGET_FILE:pash>"
+        "-DPLUGINS=${PASH_TEST_PLUGIN_DIR}"
+        "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/vault-lifecycle"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/VaultCase.cmake"
+)
+
 # Trust check: a world-writable copy of a good plugin is never opened (POSIX only)
 if(PASH_PLATFORM_POSIX)
     add_test(

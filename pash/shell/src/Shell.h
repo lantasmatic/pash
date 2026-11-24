@@ -17,6 +17,7 @@
 #include "UnlockChain.h"
 
 #include <pash/console/Console.h>
+#include <pash/console/History.h>
 
 #include <chrono>
 #include <filesystem>
@@ -34,16 +35,36 @@ public:
     /// How long a command waits for another pash process to release a vault (ARCHITECTURE.md §5.3).
     static constexpr std::chrono::milliseconds kLockTimeout{ 3000 };
 
+    /**
+     * @brief The real pash: the process's standard streams and controlling terminal, and process hardening.
+     */
     Shell();
+
+    /**
+     * @brief A shell over a console the caller owns, without process hardening. For tests.
+     */
+    explicit Shell(console::Console& console);
+
     Shell(const Shell&) = delete;
     Shell& operator=(const Shell&) = delete;
     ~Shell();
 
     /**
-     * @brief Run pash with the process's command line.
+     * @brief Run pash with the process's command line: Initialize(), then Execute().
      * @return The process exit code.
      */
     int Run(int argc, char** argv);
+
+    /**
+     * @brief Parse the global options, resolve the data home, read pash.conf, build the session and load the plugins.
+     * @return An exit code if pash should stop already (help, version, a usage error).
+     */
+    std::optional<int> Initialize(int argc, char** argv);
+
+    /**
+     * @brief Run the command the command line named, or the interactive shell.
+     */
+    int Execute();
 
     /**
      * @brief Release everything in the order of ARCHITECTURE.md §9.5. Called explicitly by main(), and safe to call
@@ -78,6 +99,25 @@ public:
 
     Dispatcher& GetDispatcher();
 
+    // ---------- the interactive shell's hooks for `exit` and `history`
+
+    /**
+     * @brief `exit [CODE]`: leave the innermost interactive shell after this command.
+     */
+    void RequestExit(int code) noexcept;
+
+    /**
+     * @brief The exit request, if any, which is cleared.
+     */
+    std::optional<int> TakeExitRequest() noexcept;
+
+    /**
+     * @brief The history of the running interactive shell, or null. Not owned.
+     */
+    void SetHistory(console::History* history) noexcept;
+
+    console::History* GetHistory() const noexcept;
+
 private:
     /**
      * @brief Parse the global options into _options.
@@ -103,7 +143,13 @@ private:
 
     void Warn(const std::string& message) const;
 
-    console::Console _console;
+    std::unique_ptr<console::Console> _ownedConsole; // the standard console, when the shell owns it
+    console::Console& _console;
+    bool _harden = true;
+    std::vector<std::string> _command; // the command line after the global options
+    std::filesystem::path _executable;
+    std::optional<int> _exitRequest;
+    console::History* _history = nullptr;
     CommandRegistry _registry;
     PluginManager _plugins;
     ServicesImpl _services;

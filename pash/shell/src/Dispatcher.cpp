@@ -270,7 +270,7 @@ sdk::ExitCode Dispatcher::Run(const RegisteredCommand& entry, const std::vector<
     }
 
     // 6. Run with exactly the granted access.
-    ContextImpl context(_console, _session, _services, grant, _assumeYes, _shell);
+    ContextImpl context(_console, _session, _services, grant, _assumeYes, mode, _shell);
     if (need != sdk::Access::Write)
     {
         return entry.command->Run(context, arguments);

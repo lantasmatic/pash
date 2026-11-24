@@ -264,10 +264,16 @@ Grant SessionImpl::Ensure(sdk::Access need, std::uint32_t flags)
 
 void SessionImpl::Revalidate(Grant& grant)
 {
+    grant.cwdMoved = RevalidatePaths() || grant.cwdMoved;
+}
+
+bool SessionImpl::RevalidatePaths()
+{
     const core::Vault& vault = _vault->GetVault();
-    grant.cwdMoved = ClampToGroup(vault, _cwd) || grant.cwdMoved;
+    const bool moved = ClampToGroup(vault, _cwd);
     ClampToGroup(vault, _previous);
     std::erase_if(_results, [&](const core::VaultPath& path) { return vault.Find(path) == nullptr; });
+    return moved;
 }
 
 bool SessionImpl::IsUnlocked() const noexcept
@@ -317,6 +323,22 @@ void SessionImpl::RenameProfile(std::string_view from, std::string_view to)
     {
         _current = std::string(to);
     }
+}
+
+void SessionImpl::AdoptVault(std::string_view profile, core::UnlockedVault vault)
+{
+    if (_vaultProfile && *_vaultProfile != profile)
+    {
+        return;
+    }
+    if (_current && *_current != profile)
+    {
+        return;
+    }
+    _vault.reset();
+    _vault.emplace(std::move(vault));
+    _vaultProfile = std::string(profile);
+    RevalidatePaths();
 }
 
 } // namespace pash::shell

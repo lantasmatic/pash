@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace pash::shell
 {
@@ -67,7 +68,13 @@ bool IsInside(const std::filesystem::path& path, const std::filesystem::path& ro
 
 } // namespace
 
-Shell::Shell() : _console(console::Console::Standard())
+Shell::Shell()
+    // Console is neither copyable nor movable; `new` initialises it straight from Standard()'s result.
+    : _ownedConsole(new console::Console(console::Console::Standard())), _console(*_ownedConsole)
+{
+}
+
+Shell::Shell(console::Console& console) : _console(console), _harden(false)
 {
 }
 
@@ -90,29 +97,38 @@ void Shell::Warn(const std::string& message) const
 
 int Shell::Run(int argc, char** argv)
 {
-    console::InitializeTerminal();
-    std::ostream& err = _console.Err();
+    if (const auto stop = Initialize(argc, argv))
+    {
+        return *stop;
+    }
+    return Execute();
+}
 
-    std::filesystem::path executable;
+std::optional<int> Shell::Initialize(int argc, char** argv)
+{
+    console::InitializeTerminal();
+
     try
     {
-        executable = platform::ExecutablePath();
+        _executable = platform::ExecutablePath();
     }
     catch (const std::exception& e)
     {
-        err << "pash: cannot locate the executable: " << e.what() << '\n';
+        _console.Err() << "pash: cannot locate the executable: " << e.what() << '\n';
         return static_cast<int>(sdk::ExitCode::Error);
     }
-    platform::HardenProcess();
-
-    std::vector<std::string> command;
-    if (const auto stop = ParseOptions(argc, argv, command))
+    if (_harden)
     {
-        return *stop;
+        platform::HardenProcess();
     }
-    if (const auto stop = SetUp(executable))
+
+    if (const auto stop = ParseOptions(argc, argv, _command))
     {
-        return *stop;
+        return stop;
+    }
+    if (const auto stop = SetUp(_executable))
+    {
+        return stop;
     }
 
     if (_options.verbosity >= 2)
@@ -120,22 +136,45 @@ int Shell::Run(int argc, char** argv)
         // cloader reads its log level once, on first use, which is the first load below.
         platform::SetEnvironment("CLOADER_LOG", "debug");
     }
-    LoadPlugins(executable);
+    LoadPlugins(_executable);
+    return std::nullopt;
+}
 
-    if (command.empty())
+int Shell::Execute()
+{
+    if (_command.empty())
     {
         if (_console.IsInteractive())
         {
-            err << "pash: the interactive shell is not implemented yet\n"
-                   "hint: run 'pash help' to list commands\n";
+            _console.Err() << "pash: the interactive shell is not implemented yet\n"
+                              "hint: run 'pash help' to list commands\n";
             return static_cast<int>(sdk::ExitCode::Usage);
         }
         _dispatcher->Report({}, "no command given",
                             "run 'pash help' to list commands; the interactive shell needs a terminal");
         return static_cast<int>(sdk::ExitCode::Usage);
     }
+    return static_cast<int>(_dispatcher->Dispatch(_command, DispatchMode::OneShot()));
+}
 
-    return static_cast<int>(_dispatcher->Dispatch(command, DispatchMode::OneShot()));
+void Shell::RequestExit(int code) noexcept
+{
+    _exitRequest = code;
+}
+
+std::optional<int> Shell::TakeExitRequest() noexcept
+{
+    return std::exchange(_exitRequest, std::nullopt);
+}
+
+void Shell::SetHistory(console::History* history) noexcept
+{
+    _history = history;
+}
+
+console::History* Shell::GetHistory() const noexcept
+{
+    return _history;
 }
 
 std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::string>& command)

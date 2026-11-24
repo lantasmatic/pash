@@ -9,9 +9,9 @@ namespace pash::shell
 {
 
 ContextImpl::ContextImpl(console::Console& console, SessionImpl& session, ServicesImpl& services, Grant& grant,
-                         bool assumeYes, Shell* shell) noexcept
-    : _console(console), _session(session), _services(services), _grant(grant), _assumeYes(assumeYes), _shell(shell),
-      _scopedServices(*this)
+                         bool assumeYes, DispatchMode mode, Shell* shell) noexcept
+    : _console(console), _session(session), _services(services), _grant(grant), _assumeYes(assumeYes), _mode(mode),
+      _shell(shell), _scopedServices(*this)
 {
 }
 
@@ -112,6 +112,11 @@ Grant& ContextImpl::GetGrant() noexcept
 bool ContextImpl::AssumeYes() const noexcept
 {
     return _assumeYes;
+}
+
+DispatchMode ContextImpl::Mode() const noexcept
+{
+    return _mode;
 }
 
 ContextImpl& ContextImpl::From(sdk::Context& context) noexcept

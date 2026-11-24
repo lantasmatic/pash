@@ -1,0 +1,121 @@
+/**
+ * @file Commands.h
+ * @brief The built-in commands (ARCHITECTURE.md §12.1). Internal to the built-ins plugin.
+ */
+
+#pragma once
+
+#include <pash/sdk/Command.h>
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace pash::shell::builtins
+{
+
+/// The help category of every built-in.
+inline constexpr std::string_view kCategory = "Built-in";
+
+/**
+ * @brief A built-in command: its info is fixed at construction.
+ */
+class BuiltinCommand : public sdk::Command
+{
+public:
+    BuiltinCommand(std::string name, std::string summary, std::vector<std::string> aliases,
+                   sdk::Access access = sdk::Access::None, std::uint32_t flags = 0);
+    ~BuiltinCommand() override;
+
+    const sdk::CommandInfo& Info() const override;
+
+private:
+    sdk::CommandInfo _info;
+};
+
+// ---------- Info.cpp
+
+class HelpCommand final : public BuiltinCommand
+{
+public:
+    HelpCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class VersionCommand final : public BuiltinCommand
+{
+public:
+    VersionCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class PluginsCommand final : public BuiltinCommand
+{
+public:
+    PluginsCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+// ---------- Profile.cpp
+
+/**
+ * @brief `profile list|create|info|delete|rename|passwd|use`.
+ * @details The dispatcher sees Access::None: most subcommands name a profile other than the current one, so they
+ * drive the profile store and the unlock chain themselves, never holding a lock while asking the user anything.
+ */
+class ProfileCommand final : public BuiltinCommand
+{
+public:
+    ProfileCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    std::uint32_t Flags(const sdk::Arguments& args) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+// ---------- Repl.cpp
+
+class ExitCommand final : public BuiltinCommand
+{
+public:
+    ExitCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class ClearCommand final : public BuiltinCommand
+{
+public:
+    ClearCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class HistoryCommand final : public BuiltinCommand
+{
+public:
+    HistoryCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class LockCommand final : public BuiltinCommand
+{
+public:
+    LockCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+class UnlockCommand final : public BuiltinCommand
+{
+public:
+    UnlockCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
+/**
+ * @brief Print a notice ("pash: ...") on stderr, unless -q was given.
+ */
+void Notice(sdk::Context& ctx, std::string_view message);
+
+} // namespace pash::shell::builtins
