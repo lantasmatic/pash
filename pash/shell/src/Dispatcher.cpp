@@ -3,6 +3,8 @@
 #include "ArgParser.h"
 #include "ContextImpl.h"
 
+#include <pash/console/Error.h>
+#include <pash/console/Style.h>
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
 
@@ -23,15 +25,17 @@ Dispatcher::Dispatcher(Shell& shell, const CommandRegistry& registry, console::C
 void Dispatcher::Report(std::string_view command, std::string_view message, std::string_view hint) const
 {
     std::ostream& err = _console.Err();
-    err << "pash: ";
+    std::string prefix = "pash:";
     if (!command.empty())
     {
-        err << command << ": ";
+        prefix += " ";
+        prefix += command;
+        prefix += ":";
     }
-    err << message << '\n';
+    err << console::Styled{ prefix, console::styles::Error } << ' ' << message << '\n';
     if (!hint.empty())
     {
-        err << "hint: " << hint << '\n';
+        err << console::Styled{ "hint:", console::styles::Hint } << ' ' << hint << '\n';
     }
 }
 
@@ -74,6 +78,21 @@ sdk::ExitCode Dispatcher::Dispatch(const std::vector<std::string>& args)
         return sdk::ExitCode::Busy;
     }
     catch (const core::Error& e)
+    {
+        Report(entry->name, e.what());
+        return sdk::ExitCode::Error;
+    }
+    catch (const console::InterruptedError&)
+    {
+        // The prompt already echoed ^C and ended its line: say nothing more.
+        return sdk::ExitCode::Interrupted;
+    }
+    catch (const console::NoTerminalError& e)
+    {
+        Report(entry->name, e.what(), "run it from a terminal");
+        return sdk::ExitCode::NeedsInteraction;
+    }
+    catch (const console::Error& e)
     {
         Report(entry->name, e.what());
         return sdk::ExitCode::Error;

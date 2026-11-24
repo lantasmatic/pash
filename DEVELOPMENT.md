@@ -72,6 +72,42 @@ cmake --install build/release --prefix ~/.local
 `compile_commands.json` is written to the build directory for editors and clang tools.
 Format code with `clang-format` and the repository's `.clang-format`.
 
+## Console
+
+The console library (`pash/console`, [ARCHITECTURE.md §8](ARCHITECTURE.md#8-console-terminal-io))
+comes with an interactive demo, built with the tests and never installed. Run it in a real
+terminal to try the line editor, prompts, colors and progress widgets, and use its `keys`
+command to see which key events a terminal sends:
+
+```sh
+build/debug/tests/pash-console-demo     # Windows: next to pash.exe
+```
+
+The unit tests drive the console through `tests/console/FakeTerminal.h`, which replays
+scripted input, and check what was drawn on `tests/console/Screen.h`, a small xterm emulator:
+
+```cpp
+test::FakeTerminal terminal({ 40, 10 });          // 40 columns, 10 rows
+terminal.Type("helo").Type("\x1b[D").Type("l").Type("\r");
+std::istringstream unused;
+console::LineEditor editor(&terminal, unused);
+CHECK(editor.ReadLine("> ").text == "hello");
+CHECK(terminal.screen.Row(0) == "> hello");
+```
+
+Each `Type()` is one read: the decoder flushes at its end, so `Type("\x1b")` is the Escape
+key while `Type("\x1b" "b")` is Alt-B. Hidden internals (`EditBuffer`, `Renderer`) are
+compiled into the unit tests directly.
+
+The cell-width table `pash/console/src/WidthTable.h` is generated. To move to a newer Unicode
+version, download `EastAsianWidth.txt`, `extracted/DerivedGeneralCategory.txt` and
+`emoji/emoji-data.txt` from `https://www.unicode.org/Public/<version>/ucd/` and run:
+
+```sh
+python3 -I pash/console/tools/gen_width_table.py <version> EastAsianWidth.txt \
+    DerivedGeneralCategory.txt emoji-data.txt > pash/console/src/WidthTable.h
+```
+
 ## Writing a Plugin
 
 A plugin is one directory under `plugins/` with one command:

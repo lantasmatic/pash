@@ -94,6 +94,9 @@ int Shell::Run(int argc, char** argv)
         ->allow_extra_args(false)
         ->take_all();
     root.add_flag("--no-plugins", options.noPlugins, "Safe mode: load the built-in commands only");
+    root.add_option("--color", options.color, "When to color output; auto: only on a terminal, unless NO_COLOR is set")
+        ->type_name("WHEN")
+        ->check(CLI::IsMember({ "auto", "always", "never" }));
 
 #ifdef PASH_PLATFORM_WINDOWS
     argv = root.ensure_utf8(argv);
@@ -112,6 +115,10 @@ int Shell::Run(int argc, char** argv)
         err << "pash: " << e.what() << "\nhint: run 'pash --help' for usage\n";
         return static_cast<int>(sdk::ExitCode::Usage);
     }
+
+    _console.SetColorPolicy(options.color == "always"  ? console::ColorPolicy::Always
+                            : options.color == "never" ? console::ColorPolicy::Never
+                                                       : console::ColorPolicy::Auto);
 
     const std::vector<std::string> command = root.remaining();
     if (!command.empty() && command.front().starts_with('-'))

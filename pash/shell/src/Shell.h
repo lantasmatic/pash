@@ -53,6 +53,7 @@ private:
         int verbosity = 0;
         bool quiet = false;
         bool noPlugins = false;
+        std::string color = "auto";
         std::vector<std::string> pluginDirs;
     };
 
