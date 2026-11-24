@@ -3,6 +3,11 @@
 
 #include "platform/Platform.h"
 
+#include <pash/algo/Wipe.h>
+#include <pash/console/Secret.h>
+#include <pash/core/Error.h>
+
+#include <array>
 #include <cerrno>
 #include <cstdlib>
 #include <cstring>
@@ -10,8 +15,11 @@
 #include <string>
 #include <system_error>
 
+#include <limits.h>
+#include <pwd.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 #ifdef PASH_PLATFORM_LINUX
@@ -141,6 +149,104 @@ void SetEnvironment(const char* name, const char* value)
     {
         throw std::system_error(errno, std::generic_category(), "setenv failed");
     }
+}
+
+std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env)
+{
+    std::optional<std::string> home = env("HOME");
+    if (!home || home->empty())
+    {
+        // HOME is unset, for example in a service: fall back to the password database.
+        std::array<char, 4096> buffer{};
+        struct passwd entry = {};
+        struct passwd* result = nullptr;
+        if (getpwuid_r(geteuid(), &entry, buffer.data(), buffer.size(), &result) == 0 && result && result->pw_dir &&
+            result->pw_dir[0] == '/')
+        {
+            home = result->pw_dir;
+        }
+    }
+
+#ifdef PASH_PLATFORM_MACOS
+    if (!home || home->empty())
+    {
+        return std::nullopt;
+    }
+    return std::filesystem::path(*home) / "Library" / "Application Support" / "pash";
+#else
+    // XDG Base Directory: a relative value is invalid and ignored.
+    if (const auto xdg = env("XDG_DATA_HOME"); xdg && !xdg->empty() && xdg->front() == '/')
+    {
+        return std::filesystem::path(*xdg) / "pash";
+    }
+    if (!home || home->empty())
+    {
+        return std::nullopt;
+    }
+    return std::filesystem::path(*home) / ".local" / "share" / "pash";
+#endif
+}
+
+bool CreatePrivateDirectory(const std::filesystem::path& directory)
+{
+    if (mkdir(directory.c_str(), 0700) == 0)
+    {
+        return true;
+    }
+    const int error = errno;
+    struct stat info = {};
+    if (error == EEXIST && stat(directory.c_str(), &info) == 0 && S_ISDIR(info.st_mode))
+    {
+        return false;
+    }
+    throw core::IoError("cannot create the directory '" + directory.string() + "'",
+                        std::error_code(error, std::generic_category()));
+}
+
+bool ReadLineFromFd(int fd, console::SecretSink& out)
+{
+    out.Clear();
+    bool any = false;
+    char c = 0;
+    for (;;)
+    {
+        const ssize_t n = read(fd, &c, 1);
+        if (n < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            const int error = errno;
+            algo::SecureWipe(&c, sizeof c);
+            out.Clear();
+            throw core::IoError("cannot read file descriptor " + std::to_string(fd),
+                                std::error_code(error, std::generic_category()));
+        }
+        if (n == 0 || c == '\n')
+        {
+            break;
+        }
+        any = true;
+        out.Append(std::string_view(&c, 1));
+    }
+    const bool lineFeed = c == '\n';
+    algo::SecureWipe(&c, sizeof c);
+    if (!out.Empty() && out.View().back() == '\r')
+    {
+        out.Truncate(out.Size() - 1);
+    }
+    return any || lineFeed;
+}
+
+std::string HostName()
+{
+    std::array<char, 256> buffer{};
+    if (gethostname(buffer.data(), buffer.size() - 1) != 0)
+    {
+        return {};
+    }
+    return std::string(buffer.data());
 }
 
 } // namespace pash::shell::platform

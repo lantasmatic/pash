@@ -34,6 +34,10 @@ target_link_libraries(
         cloader::cloader
         # CLI11 is private to the shell: the root parser and ArgParser. Plugins never see it (ARCHITECTURE.md §9.9).
         CLI11::CLI11
+    PRIVATE
+        # SHGetKnownFolderPath and CoTaskMemFree, for the default data home.
+        $<$<BOOL:${PASH_PLATFORM_WINDOWS}>:shell32>
+        $<$<BOOL:${PASH_PLATFORM_WINDOWS}>:ole32>
 )
 
 pash_add_executable(
