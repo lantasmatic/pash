@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "DispatchMode.h"
 #include "ServicesImpl.h"
 #include "SessionImpl.h"
 
@@ -23,10 +24,11 @@ public:
     /**
      * @param grant What the session resolved for this dispatch. Must outlive the context.
      * @param assumeYes `--yes` was given.
+     * @param mode How the command line arrived, for commands that behave differently in the REPL (`help`).
      * @param shell The shell, for the built-in commands; null in tests that run only plugin-style commands.
      */
     ContextImpl(console::Console& console, SessionImpl& session, ServicesImpl& services, Grant& grant, bool assumeYes,
-                Shell* shell) noexcept;
+                DispatchMode mode, Shell* shell) noexcept;
     ~ContextImpl() override;
 
     ContextImpl(const ContextImpl&) = delete;
@@ -61,6 +63,8 @@ public:
 
     bool AssumeYes() const noexcept;
 
+    DispatchMode Mode() const noexcept;
+
     /**
      * @brief Recover the implementation from the interface. Safe because the shell is the only implementer of
      * sdk::Context, and only host code (the built-ins) calls this.
@@ -93,6 +97,7 @@ private:
     ServicesImpl& _services;
     Grant& _grant;
     bool _assumeYes;
+    DispatchMode _mode;
     Shell* _shell;
     bool _nested = false; ///< RunNested() was called: the vault may have been replaced since.
     ScopedServices _scopedServices;

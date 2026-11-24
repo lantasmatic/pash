@@ -140,8 +140,20 @@ public:
      */
     void RenameProfile(std::string_view from, std::string_view to);
 
+    /**
+     * @brief Keep a vault a built-in opened itself (`profile passwd`, which re-encrypts it under a new key), so the
+     * next command does not ask again. Ignored unless the session is on that profile or holds no vault.
+     */
+    void AdoptVault(std::string_view profile, core::UnlockedVault vault);
+
 private:
     void Revalidate(Grant& grant);
+
+    /**
+     * @brief Move the current and previous groups up to groups that exist, and drop results that are gone.
+     * @return Whether the current group moved.
+     */
+    bool RevalidatePaths();
 
     void Reset() noexcept;
 
