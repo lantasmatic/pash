@@ -81,6 +81,8 @@ CommandRegistry::AddResult CommandRegistry::Add(const sdk::Command& command, std
     entry->name = info.name;
     entry->plugin = std::move(plugin);
     entry->owner = owner;
+    entry->access = info.access;
+    entry->flags = info.flags;
     entry->builtin = builtin;
     entry->hidden = (info.flags & sdk::CommandFlag::Hidden) != 0;
 

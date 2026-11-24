@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +28,7 @@ enum class PluginStatus
     Rejected,  ///< Refused by the handshake (version or ABI mismatch).
     Failed,    ///< Could not be loaded, instantiated or registered.
     Untrusted, ///< Failed the trust check and was never opened.
+    Disabled,  ///< Listed in `disabled-plugins` in pash.conf, and never opened.
 };
 
 std::string_view ToString(PluginStatus status) noexcept;
@@ -44,6 +46,14 @@ struct PluginRecord
     std::string reason;                ///< Why it is not loaded.
     std::vector<std::string> warnings; ///< Problems that did not stop it, such as skipped aliases.
     bool builtin = false;
+
+    /**
+     * @brief Whether this record is a problem worth a warning: anything not loaded, except plugins the user disabled.
+     */
+    bool Failed() const noexcept
+    {
+        return status != PluginStatus::Loaded && status != PluginStatus::Disabled;
+    }
 };
 
 class PluginManager
@@ -62,9 +72,11 @@ public:
 
     /**
      * @brief Load every plugin file in a directory, in sorted order.
+     * @param disabled File stems (plugin names) to skip without opening them.
      * @return False if the directory does not exist.
      */
-    bool LoadDirectory(const std::filesystem::path& directory, CommandRegistry& registry);
+    bool LoadDirectory(const std::filesystem::path& directory, CommandRegistry& registry,
+                       const std::set<std::string, std::less<>>& disabled = {});
 
     const std::vector<PluginRecord>& Records() const noexcept;
 
@@ -85,7 +97,8 @@ private:
         sdk::Plugin* plugin = nullptr; ///< Same object as instance, typed through the handshake (§9.4).
     };
 
-    void LoadFile(const std::filesystem::path& file, const std::filesystem::path& root, CommandRegistry& registry);
+    void LoadFile(const std::filesystem::path& file, const std::filesystem::path& root, CommandRegistry& registry,
+                  const std::set<std::string, std::less<>>& disabled);
     void Load(std::unique_ptr<Loader> loader, PluginRecord record, CommandRegistry& registry);
 
     std::vector<LoadedPlugin> _plugins;

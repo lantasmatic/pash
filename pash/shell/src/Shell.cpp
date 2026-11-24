@@ -4,7 +4,9 @@
 #include "builtins/Builtins.h"
 #include "platform/Platform.h"
 
+#include <pash/console/Style.h>
 #include <pash/console/Terminal.h>
+#include <pash/sdk/Error.h>
 #include <pash/sdk/Version.h>
 
 #include <cloader/version.h>
@@ -13,7 +15,10 @@
 
 #include <exception>
 #include <ostream>
+#include <set>
+#include <stdexcept>
 #include <string_view>
+#include <system_error>
 
 namespace pash::shell
 {
@@ -41,9 +46,28 @@ std::vector<std::string> SplitPathList(std::string_view list)
     return paths;
 }
 
+console::ColorPolicy ParseColorPolicy(std::string_view color)
+{
+    return color == "always"  ? console::ColorPolicy::Always
+           : color == "never" ? console::ColorPolicy::Never
+                              : console::ColorPolicy::Auto;
+}
+
+/**
+ * @brief Whether `path` is `root` or inside it, after resolving what exists of both.
+ */
+bool IsInside(const std::filesystem::path& path, const std::filesystem::path& root)
+{
+    std::error_code error;
+    const std::filesystem::path canonicalPath = std::filesystem::weakly_canonical(path, error);
+    const std::filesystem::path canonicalRoot = std::filesystem::weakly_canonical(root, error);
+    const std::filesystem::path relative = canonicalPath.lexically_relative(canonicalRoot);
+    return !relative.empty() && *relative.begin() != "..";
+}
+
 } // namespace
 
-Shell::Shell() : _console(console::Console::Standard()), _dispatcher(*this, _registry, _console)
+Shell::Shell() : _console(console::Console::Standard())
 {
 }
 
@@ -59,10 +83,14 @@ std::string Shell::VersionText()
            ", CLI11 " + CLI11_VERSION;
 }
 
+void Shell::Warn(const std::string& message) const
+{
+    _console.Err() << console::Styled{ "pash: warning:", console::styles::Warning } << ' ' << message << '\n';
+}
+
 int Shell::Run(int argc, char** argv)
 {
     console::InitializeTerminal();
-    std::ostream& out = _console.Out();
     std::ostream& err = _console.Err();
 
     std::filesystem::path executable;
@@ -77,24 +105,79 @@ int Shell::Run(int argc, char** argv)
     }
     platform::HardenProcess();
 
-    Options options;
+    std::vector<std::string> command;
+    if (const auto stop = ParseOptions(argc, argv, command))
+    {
+        return *stop;
+    }
+    if (const auto stop = SetUp(executable))
+    {
+        return *stop;
+    }
+
+    if (_options.verbosity >= 2)
+    {
+        // cloader reads its log level once, on first use, which is the first load below.
+        platform::SetEnvironment("CLOADER_LOG", "debug");
+    }
+    LoadPlugins(executable);
+
+    if (command.empty())
+    {
+        if (_console.IsInteractive())
+        {
+            err << "pash: the interactive shell is not implemented yet\n"
+                   "hint: run 'pash help' to list commands\n";
+            return static_cast<int>(sdk::ExitCode::Usage);
+        }
+        _dispatcher->Report({}, "no command given",
+                            "run 'pash help' to list commands; the interactive shell needs a terminal");
+        return static_cast<int>(sdk::ExitCode::Usage);
+    }
+
+    return static_cast<int>(_dispatcher->Dispatch(command, DispatchMode::OneShot()));
+}
+
+std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::string>& command)
+{
+    std::ostream& out = _console.Out();
+    std::ostream& err = _console.Err();
+
+    std::string user;
+    std::string home;
+    int passwordFd = -1;
+
     CLI::App root("PassBash: a light-weight cross-platform command-line password manager.", "pash");
     root.usage("pash [OPTIONS] COMMAND [ARGS...]");
-    root.footer("Run 'pash help' to list commands.");
+    root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.");
     root.allow_windows_style_options(false);
     // Stop at the first positional: everything from the command name on is handed to that command untouched.
     root.prefix_command();
     root.set_version_flag("-V,--version", VersionText(), "Show the version and exit");
-    root.add_flag("-v,--verbose", options.verbosity, "More diagnostics; -vv also shows the plugin loader's log");
-    root.add_flag("-q,--quiet", options.quiet, "Do not warn about plugins that failed to load");
+    root.add_option("-u,--user", user, "Profile to use (else PASH_USER, default-profile, or the only profile)")
+        ->type_name("PROFILE");
+    root.add_option("--home", home, "Data directory (else PASH_HOME, a portable vault/ next to pash, or the default)")
+        ->type_name("DIR");
+    CLI::Option* passwordStdin = root.add_flag("--password-stdin", _options.passwordStdin,
+                                               "Read the master password from the first line of stdin");
+    CLI::Option* passwordFdOption =
+        root.add_option("--password-fd", passwordFd, "Read the master password from file descriptor N")
+            ->type_name("N")
+            ->check(CLI::NonNegativeNumber);
+    passwordStdin->excludes(passwordFdOption);
+    root.add_flag("-y,--yes", _options.yes,
+                  "Answer yes to confirmations; needed for destructive commands without a "
+                  "terminal");
+    root.add_flag("-v,--verbose", _options.verbosity, "More diagnostics; -vv also shows the plugin loader's log");
+    root.add_flag("-q,--quiet", _options.quiet, "Do not show warnings about plugins and pash.conf, or notices");
     // One directory per occurrence, repeatable. Without this a vector option is greedy and would swallow the command.
-    root.add_option("--plugin-dir", options.pluginDirs, "Also load plugins from this directory (for development)")
+    root.add_option("--plugin-dir", _options.pluginDirs, "Also load plugins from this directory (for development)")
         ->type_name("DIR")
         ->expected(1)
         ->allow_extra_args(false)
         ->take_all();
-    root.add_flag("--no-plugins", options.noPlugins, "Safe mode: load the built-in commands only");
-    root.add_option("--color", options.color, "When to color output; auto: only on a terminal, unless NO_COLOR is set")
+    root.add_flag("--no-plugins", _options.noPlugins, "Safe mode: load the built-in commands only");
+    root.add_option("--color", _options.color, "When to color output; auto: only on a terminal, unless NO_COLOR is set")
         ->type_name("WHEN")
         ->check(CLI::IsMember({ "auto", "always", "never" }));
 
@@ -116,45 +199,111 @@ int Shell::Run(int argc, char** argv)
         return static_cast<int>(sdk::ExitCode::Usage);
     }
 
-    _console.SetColorPolicy(options.color == "always"  ? console::ColorPolicy::Always
-                            : options.color == "never" ? console::ColorPolicy::Never
-                                                       : console::ColorPolicy::Auto);
+    _options.colorGiven = root.count("--color") > 0;
+    if (root.count("--user") > 0)
+    {
+        _options.user = user;
+    }
+    if (root.count("--home") > 0)
+    {
+        _options.home = std::filesystem::path(home);
+    }
+    if (root.count("--password-fd") > 0)
+    {
+        _options.passwordFd = passwordFd;
+    }
 
-    const std::vector<std::string> command = root.remaining();
+    // Until pash.conf is read, the command line decides alone.
+    _console.SetColorPolicy(ParseColorPolicy(_options.color));
+
+    command = root.remaining();
     if (!command.empty() && command.front().starts_with('-'))
     {
         err << "pash: unknown option '" << command.front() << "'\nhint: run 'pash --help' for usage\n";
         return static_cast<int>(sdk::ExitCode::Usage);
     }
 
-    if (options.verbosity >= 2)
+    if (_options.passwordStdin && console::IsTty(console::Stream::In))
     {
-        // cloader reads its log level once, on first use, which is the first load below.
-        platform::SetEnvironment("CLOADER_LOG", "debug");
-    }
-    LoadPlugins(executable, options);
-
-    if (command.empty())
-    {
-        err << "pash: no command given\n"
-               "hint: run 'pash help' to list commands (the interactive shell is not implemented yet)\n";
+        err << "pash: --password-stdin: standard input is a terminal, so the password would be shown as it is typed\n"
+               "hint: leave it out to be asked with hidden input\n";
         return static_cast<int>(sdk::ExitCode::Usage);
     }
-
-    return static_cast<int>(_dispatcher.Dispatch(command));
+    return std::nullopt;
 }
 
-void Shell::LoadPlugins(const std::filesystem::path& executable, const Options& options)
+std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
+{
+    try
+    {
+        _home = ResolveHome(_options.home, &platform::GetEnvironment, executable.parent_path());
+    }
+    catch (const sdk::Error& e)
+    {
+        _console.Err() << "pash: " << e.what() << "\nhint: " << e.Hint() << '\n';
+        return static_cast<int>(e.Code());
+    }
+
+    std::vector<std::string> warnings;
+    _config = LoadConfig(ConfigFile(_home.directory), warnings);
+    if (!_options.colorGiven && _config.color)
+    {
+        _console.SetColorPolicy(ParseColorPolicy(*_config.color));
+    }
+    if (!_options.quiet)
+    {
+        for (const std::string& warning : warnings)
+        {
+            Warn(warning);
+        }
+    }
+    if (_options.verbosity >= 1)
+    {
+        _console.Err() << "pash: data home: " << _home.directory.string() << " (" << ToString(_home.source) << ")\n";
+    }
+
+    _profiles = std::make_unique<ProfileStore>(VaultRoot(_home.directory));
+
+    _unlock = std::make_unique<UnlockChain>(_console, kLockTimeout);
+    if (_options.passwordStdin)
+    {
+        _unlock->Add(std::make_unique<FdPasswordSource>(0));
+    }
+    else if (_options.passwordFd)
+    {
+        _unlock->Add(std::make_unique<FdPasswordSource>(*_options.passwordFd));
+    }
+    if (_config.passwordCommand)
+    {
+        _unlock->Add(std::make_unique<CommandPasswordSource>(*_config.passwordCommand, _console, &platform::Spawn));
+    }
+    _unlock->Add(std::make_unique<TerminalPasswordSource>(_console));
+
+    SessionSettings settings;
+    settings.user = _options.user;
+    settings.userVariable = platform::GetEnvironment("PASH_USER");
+    settings.defaultProfile = _config.defaultProfile;
+    _session = std::make_unique<SessionImpl>(*_profiles, *_unlock, std::move(settings));
+
+    _dispatcher = std::make_unique<Dispatcher>(_registry, _console, *_session, _services, this);
+    _dispatcher->SetAssumeYes(_options.yes);
+    return std::nullopt;
+}
+
+void Shell::LoadPlugins(const std::filesystem::path& executable)
 {
     _plugins.LoadBuiltin(&builtins::NewInstance, _registry);
 
-    if (!options.noPlugins)
+    if (!_options.noPlugins)
     {
+        const std::set<std::string, std::less<>> disabled(_config.disabledPlugins.begin(),
+                                                          _config.disabledPlugins.end());
+
         // A missing bundled directory is fine: pash may have been built with no plugins at all.
         const std::filesystem::path bundled = (executable.parent_path() / PASH_REL_PLUGIN_DIR).lexically_normal();
-        _plugins.LoadDirectory(bundled, _registry);
+        _plugins.LoadDirectory(bundled, _registry, disabled);
 
-        std::vector<std::string> extra = options.pluginDirs;
+        std::vector<std::string> extra = _options.pluginDirs;
         if (const auto variable = platform::GetEnvironment("PASH_PLUGIN_PATH"))
         {
             for (std::string& path : SplitPathList(*variable))
@@ -164,36 +313,51 @@ void Shell::LoadPlugins(const std::filesystem::path& executable, const Options& 
         }
         for (const std::string& directory : extra)
         {
-            if (!options.quiet)
-            {
-                _console.Err() << "pash: notice: loading plugins from development directory '" << directory << "'\n";
-            }
-            if (!_plugins.LoadDirectory(directory, _registry))
-            {
-                _console.Err() << "pash: warning: plugin directory '" << directory << "' does not exist\n";
-            }
+            LoadExtraDirectory(directory, true);
+        }
+
+        if (_config.allowUserPlugins)
+        {
+            LoadExtraDirectory(UserPluginDir(_home.directory), false);
         }
     }
 
-    if (!options.quiet)
+    if (!_options.quiet)
     {
         ReportPluginProblems();
     }
 }
 
+void Shell::LoadExtraDirectory(const std::filesystem::path& directory, bool announce)
+{
+    if (IsInside(directory, VaultRoot(_home.directory)))
+    {
+        Warn("not loading plugins from '" + directory.string() +
+             "': it is inside the vault directory, which may be synced from elsewhere");
+        return;
+    }
+    if (announce && !_options.quiet)
+    {
+        _console.Err() << "pash: notice: loading plugins from development directory '" << directory.string() << "'\n";
+    }
+    const std::set<std::string, std::less<>> disabled(_config.disabledPlugins.begin(), _config.disabledPlugins.end());
+    if (!_plugins.LoadDirectory(directory, _registry, disabled) && announce)
+    {
+        Warn("plugin directory '" + directory.string() + "' does not exist");
+    }
+}
+
 void Shell::ReportPluginProblems() const
 {
-    std::ostream& err = _console.Err();
     for (const PluginRecord& record : _plugins.Records())
     {
-        if (record.status != PluginStatus::Loaded)
+        if (record.Failed())
         {
-            err << "pash: warning: plugin '" << record.name << "' " << ToString(record.status) << ": " << record.reason
-                << '\n';
+            Warn("plugin '" + record.name + "' " + std::string(ToString(record.status)) + ": " + record.reason);
         }
         for (const std::string& warning : record.warnings)
         {
-            err << "pash: warning: plugin '" << record.name << "': " << warning << '\n';
+            Warn("plugin '" + record.name + "': " + warning);
         }
     }
 }
@@ -206,7 +370,11 @@ void Shell::Shutdown() noexcept
     }
     _shutDown = true;
 
-    // 1. Wipe the session: nothing to wipe until the session model lands (roadmap phase 3).
+    // 1. Wipe the session: the key, the decrypted vault and `$N`.
+    if (_session)
+    {
+        _session->Lock();
+    }
     // 2. Forget every pointer into plugin code.
     _registry.Clear();
     // 3-5. Plugin::Shutdown(), destroy the instances, unload the libraries in reverse order.
@@ -221,6 +389,62 @@ const CommandRegistry& Shell::Registry() const noexcept
 const PluginManager& Shell::Plugins() const noexcept
 {
     return _plugins;
+}
+
+console::Console& Shell::GetConsole() noexcept
+{
+    return _console;
+}
+
+const GlobalOptions& Shell::Options() const noexcept
+{
+    return _options;
+}
+
+const DataHome& Shell::Home() const noexcept
+{
+    return _home;
+}
+
+const Config& Shell::Settings() const noexcept
+{
+    return _config;
+}
+
+const ProfileStore& Shell::Profiles() const
+{
+    if (!_profiles)
+    {
+        throw std::logic_error("the shell is not set up");
+    }
+    return *_profiles;
+}
+
+UnlockChain& Shell::Unlock()
+{
+    if (!_unlock)
+    {
+        throw std::logic_error("the shell is not set up");
+    }
+    return *_unlock;
+}
+
+SessionImpl& Shell::GetSession()
+{
+    if (!_session)
+    {
+        throw std::logic_error("the shell is not set up");
+    }
+    return *_session;
+}
+
+Dispatcher& Shell::GetDispatcher()
+{
+    if (!_dispatcher)
+    {
+        throw std::logic_error("the shell is not set up");
+    }
+    return *_dispatcher;
 }
 
 } // namespace pash::shell

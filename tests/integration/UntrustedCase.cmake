@@ -5,6 +5,9 @@ cmake_minimum_required(VERSION 3.21)
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
+# Never touch a real data home.
+set(ENV{PASH_HOME} "${WORK_DIR}/home")
+unset(ENV{PASH_USER})
 get_filename_component(plugin_name "${PLUGIN}" NAME)
 set(copy "${WORK_DIR}/${plugin_name}")
 file(COPY_FILE "${PLUGIN}" "${copy}")

@@ -1,9 +1,12 @@
 /**
  * @file ContextImpl.h
- * @brief The shell's implementation of sdk::Context.
+ * @brief The shell's implementation of sdk::Context: exactly the access one dispatch was granted.
  */
 
 #pragma once
+
+#include "ServicesImpl.h"
+#include "SessionImpl.h"
 
 #include <pash/sdk/Context.h>
 
@@ -17,8 +20,17 @@ class Shell;
 class ContextImpl final : public sdk::Context
 {
 public:
-    ContextImpl(Shell& shell, console::Console& console, sdk::Access granted) noexcept;
+    /**
+     * @param grant What the session resolved for this dispatch. Must outlive the context.
+     * @param assumeYes `--yes` was given.
+     * @param shell The shell, for the built-in commands; null in tests that run only plugin-style commands.
+     */
+    ContextImpl(console::Console& console, SessionImpl& session, ServicesImpl& services, Grant& grant, bool assumeYes,
+                Shell* shell) noexcept;
     ~ContextImpl() override;
+
+    ContextImpl(const ContextImpl&) = delete;
+    ContextImpl& operator=(const ContextImpl&) = delete;
 
     sdk::Access Granted() const override;
 
@@ -36,10 +48,18 @@ public:
 
     bool Confirm(std::string_view question) override;
 
+    // ---------- for host code (the built-ins); plugins never see these
+
     /**
-     * @brief The shell itself. For built-in commands only; plugins never see it.
+     * @throws std::logic_error If the context was made without a shell.
      */
-    Shell& GetShell() const noexcept;
+    Shell& GetShell() const;
+
+    SessionImpl& GetSessionImpl() noexcept;
+
+    Grant& GetGrant() noexcept;
+
+    bool AssumeYes() const noexcept;
 
     /**
      * @brief Recover the implementation from the interface. Safe because the shell is the only implementer of
@@ -48,9 +68,34 @@ public:
     static ContextImpl& From(sdk::Context& context) noexcept;
 
 private:
-    Shell& _shell;
+    /**
+     * @brief The services as this context hands them out: RunNested() first releases this dispatch's lock.
+     */
+    class ScopedServices final : public sdk::Services
+    {
+    public:
+        explicit ScopedServices(ContextImpl& context) noexcept;
+        ~ScopedServices() override;
+
+        sdk::Clipboard& GetClipboard() override;
+        sdk::ExitCode RunNested(const sdk::NestedShellSpec& spec) override;
+
+    private:
+        ContextImpl& _context;
+    };
+
+    void Need(sdk::Access level) const;
+
+    core::UnlockedVault& Unlocked() const;
+
     console::Console& _console;
-    sdk::Access _granted;
+    SessionImpl& _session;
+    ServicesImpl& _services;
+    Grant& _grant;
+    bool _assumeYes;
+    Shell* _shell;
+    bool _nested = false; ///< RunNested() was called: the vault may have been replaced since.
+    ScopedServices _scopedServices;
 };
 
 } // namespace pash::shell
