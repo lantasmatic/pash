@@ -5,9 +5,20 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace pash::console
+{
+class SecretSink;
+} // namespace pash::console
 
 namespace pash::shell::platform
 {
@@ -18,6 +29,11 @@ inline constexpr char kPathListSeparator = ';';
 #else
 inline constexpr char kPathListSeparator = ':';
 #endif
+
+/**
+ * @brief Looks up an environment variable. Injected wherever tests need a controlled environment.
+ */
+using EnvironmentLookup = std::function<std::optional<std::string>(const char* name)>;
 
 /**
  * @brief The absolute path of the running executable.
@@ -63,5 +79,85 @@ std::optional<std::string> GetEnvironment(const char* name);
  * @brief Set an environment variable for this process and its children.
  */
 void SetEnvironment(const char* name, const char* value);
+
+/**
+ * @brief The operating system's default data home for pash (ARCHITECTURE.md §11.1), or nothing if it cannot be
+ * determined.
+ * @details `$XDG_DATA_HOME/pash` or `~/.local/share/pash` on Linux, `~/Library/Application Support/pash` on macOS, and
+ * `%APPDATA%\pash` (FOLDERID_RoamingAppData) on Windows.
+ * @param env The environment to consult (XDG_DATA_HOME, HOME; APPDATA as a fallback on Windows).
+ */
+std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env);
+
+/**
+ * @brief Create a directory only its owner can use (mode 0700 on POSIX; the inherited ACL on Windows).
+ * @return False if it already exists as a directory.
+ * @throws core::IoError If it cannot be created, or exists as something else.
+ */
+bool CreatePrivateDirectory(const std::filesystem::path& directory);
+
+/**
+ * @brief Read one line from a file descriptor, byte by byte and unbuffered, straight into a sink.
+ * @details Nothing is read past the line feed, so the rest of the stream stays for whoever reads it next. The line
+ * feed and a carriage return before it are not stored. The byte buffer is wiped.
+ * @return False if the stream ended before any byte was read.
+ * @throws core::IoError If reading fails.
+ */
+bool ReadLineFromFd(int fd, console::SecretSink& out);
+
+/**
+ * @brief The host name, for the prompt's `\h` and `\H`. Empty if unknown.
+ */
+std::string HostName();
+
+/**
+ * @brief Where a child's standard stream goes when it is not captured.
+ */
+enum class ChildStream : std::uint8_t
+{
+    Null,    ///< The null device.
+    Inherit, ///< pash's own stream.
+};
+
+/**
+ * @brief A program to run. Never through a shell: argv is passed as it is.
+ */
+struct SpawnSpec
+{
+    /// The program and its arguments. A program without a directory is looked up in PATH (on Windows: .exe and .com
+    /// files only, never the current directory).
+    std::vector<std::string> argv;
+
+    /// Variables added to, or replacing those of, pash's environment.
+    std::vector<std::pair<std::string, std::string>> environment;
+
+    /// Written to the child's stdin, which is then closed. Without it, stdin is the null device.
+    std::optional<std::string_view> input;
+
+    /// Receives the child's stdout. Without it, stdout goes where `stdoutMode` says. Not together with `input`.
+    console::SecretSink* output = nullptr;
+
+    ChildStream stdoutMode = ChildStream::Null;
+    ChildStream stderrMode = ChildStream::Inherit;
+
+    /// Captured output beyond this is dropped.
+    std::size_t maxOutput = std::size_t{ 1 } << 20;
+};
+
+/**
+ * @brief How a child ended.
+ */
+struct SpawnResult
+{
+    int exitCode = -1;            ///< The exit status; 128 + the signal number if a signal ended it (POSIX).
+    bool outputTruncated = false; ///< Whether output beyond SpawnSpec::maxOutput was dropped.
+};
+
+/**
+ * @brief Run a program and wait for it.
+ * @throws core::IoError If it cannot be started, for example because it does not exist.
+ * @throws std::invalid_argument If argv is empty, or both input and output are given.
+ */
+SpawnResult Spawn(const SpawnSpec& spec);
 
 } // namespace pash::shell::platform

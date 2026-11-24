@@ -2,8 +2,15 @@
 #ifdef PASH_PLATFORM_WINDOWS
 
 #include "platform/Platform.h"
+#include "platform/WindowsText.h"
 
+#include <pash/algo/Wipe.h>
+#include <pash/console/Secret.h>
+#include <pash/core/Error.h>
+
+#include <cerrno>
 #include <cstdlib>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -15,6 +22,10 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+
+#include <io.h>
+#include <objbase.h>
+#include <shlobj.h>
 
 namespace pash::shell::platform
 {
@@ -80,6 +91,88 @@ void SetEnvironment(const char* name, const char* value)
     {
         throw std::runtime_error("_putenv_s failed");
     }
+}
+
+std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env)
+{
+    PWSTR folder = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, &folder)) && folder)
+    {
+        std::filesystem::path result = std::filesystem::path(folder) / L"pash";
+        CoTaskMemFree(folder);
+        return result;
+    }
+    CoTaskMemFree(folder);
+    if (const auto appData = env("APPDATA"); appData && !appData->empty())
+    {
+        return std::filesystem::path(detail::Widen(*appData)) / L"pash";
+    }
+    return std::nullopt;
+}
+
+bool CreatePrivateDirectory(const std::filesystem::path& directory)
+{
+    // The new directory inherits the ACL of its parent, which under %APPDATA% admits only the user.
+    if (CreateDirectoryW(directory.c_str(), nullptr))
+    {
+        return true;
+    }
+    const DWORD error = GetLastError();
+    std::error_code ignored;
+    if (error == ERROR_ALREADY_EXISTS && std::filesystem::is_directory(directory, ignored))
+    {
+        return false;
+    }
+    throw core::IoError("cannot create the directory '" + directory.string() + "'",
+                        std::error_code(static_cast<int>(error), std::system_category()));
+}
+
+bool ReadLineFromFd(int fd, console::SecretSink& out)
+{
+    out.Clear();
+    bool any = false;
+    bool lineFeed = false;
+    char c = 0;
+    for (;;)
+    {
+        const int n = _read(fd, &c, 1);
+        if (n < 0)
+        {
+            const int error = errno;
+            algo::SecureWipe(&c, sizeof c);
+            out.Clear();
+            throw core::IoError("cannot read file descriptor " + std::to_string(fd),
+                                std::error_code(error, std::generic_category()));
+        }
+        if (n == 0)
+        {
+            break;
+        }
+        if (c == '\n')
+        {
+            lineFeed = true;
+            break;
+        }
+        any = true;
+        out.Append(std::string_view(&c, 1));
+    }
+    algo::SecureWipe(&c, sizeof c);
+    if (!out.Empty() && out.View().back() == '\r')
+    {
+        out.Truncate(out.Size() - 1);
+    }
+    return any || lineFeed;
+}
+
+std::string HostName()
+{
+    wchar_t buffer[256] = {};
+    DWORD size = static_cast<DWORD>(std::size(buffer));
+    if (!GetComputerNameExW(ComputerNameDnsHostname, buffer, &size))
+    {
+        return {};
+    }
+    return detail::Narrow(std::wstring_view(buffer, size));
 }
 
 } // namespace pash::shell::platform
