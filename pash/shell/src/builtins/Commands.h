@@ -113,6 +113,20 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+// ---------- Clip.cpp
+
+/**
+ * @brief `clip [ENTRY] [FIELD]`, `clip --text TEXT`, `clip --clear`.
+ */
+class ClipCommand final : public BuiltinCommand
+{
+public:
+    ClipCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::Access Required(const sdk::Arguments& args) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 /**
  * @brief Print a notice ("pash: ...") on stderr, unless -q was given.
  */

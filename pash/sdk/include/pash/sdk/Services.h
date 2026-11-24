@@ -45,7 +45,8 @@ public:
     virtual ClipboardResult Copy(std::string_view text) = 0;
 
     /**
-     * @brief Clear the clipboard now, if it still holds what pash put there.
+     * @brief Clear the clipboard now, whatever it holds: a one-shot pash cannot know what an earlier one copied.
+     * @throws sdk::Error If no clipboard is available.
      */
     virtual void Clear() = 0;
 };

@@ -199,6 +199,36 @@ TEST_CASE("required positionals at the end take precedence")
     }
 }
 
+TEST_CASE("inside a nested scope the scope gives the optional leading entry")
+{
+    sdk::ArgSpec spec;
+    spec.Positional("entry", "Entry").Kind(sdk::ValueKind::Entry);
+    spec.Positional("fields", "Fields").Kind(sdk::ValueKind::Field).Many();
+    spec.Validate();
+
+    // Outside a scope the first value is the entry.
+    sdk::Arguments outside = Parsed(spec, { "password" });
+    CHECK(outside.Get("entry") == "password");
+    CHECK(outside.Count("fields") == 0);
+
+    // Inside one, every value is a field.
+    ParseResult inside = shell::Parse(spec, "pash test", "A test command", { "password", "user" },
+                                      shell::ParseOptions{ .scoped = true });
+    REQUIRE(inside.status == ParseResult::Status::Ok);
+    CHECK_FALSE(inside.arguments.Has("entry"));
+    CHECK(inside.arguments.All("fields") == std::vector<std::string>{ "password", "user" });
+
+    // A required entry is not the scope's to give.
+    sdk::ArgSpec required;
+    required.Positional("entry", "Entry").Kind(sdk::ValueKind::Entry).Required();
+    required.Positional("field", "Field").Kind(sdk::ValueKind::Field);
+    required.Validate();
+    ParseResult kept =
+        shell::Parse(required, "pash test", "A test command", { "/a" }, shell::ParseOptions{ .scoped = true });
+    REQUIRE(kept.status == ParseResult::Status::Ok);
+    CHECK(kept.arguments.Get("entry") == "/a");
+}
+
 TEST_CASE("positional values are checked like option values")
 {
     sdk::ArgSpec spec;

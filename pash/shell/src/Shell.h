@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "Clipboard.h"
 #include "CommandRegistry.h"
 #include "Config.h"
 #include "Dispatcher.h"
@@ -31,6 +32,21 @@ namespace pash::shell
 
 class Repl;
 
+/**
+ * @brief What tests replace: the bundled plugins next to the executable, and the system clipboard.
+ */
+struct ShellHooks
+{
+    /// The directory of the bundled plugins; none means no bundled plugins.
+    std::optional<std::filesystem::path> bundledPluginDir;
+
+    /// Chooses the clipboard; empty means there is none.
+    ClipboardImpl::Detector clipboard;
+
+    /// Arranges the auto-clear; empty means the clipboard is never cleared automatically.
+    ClipboardImpl::ClearScheduler scheduleClear;
+};
+
 class Shell
 {
 public:
@@ -43,9 +59,10 @@ public:
     Shell();
 
     /**
-     * @brief A shell over a console the caller owns, without process hardening. For tests.
+     * @brief A shell over a console the caller owns, without process hardening. For tests: the bundled plugins and the
+     * clipboard come from the hooks only.
      */
-    explicit Shell(console::Console& console);
+    explicit Shell(console::Console& console, ShellHooks hooks = {});
 
     Shell(const Shell&) = delete;
     Shell& operator=(const Shell&) = delete;
@@ -154,6 +171,7 @@ private:
     std::unique_ptr<console::Console> _ownedConsole; // the standard console, when the shell owns it
     console::Console& _console;
     bool _harden = true;
+    std::optional<ShellHooks> _hooks;  // set for tests
     std::vector<std::string> _command; // the command line after the global options
     std::filesystem::path _executable;
     std::optional<int> _exitRequest;
@@ -161,6 +179,7 @@ private:
     CommandRegistry _registry;
     PluginManager _plugins;
     ServicesImpl _services;
+    std::unique_ptr<ClipboardImpl> _clipboard;
     GlobalOptions _options;
     DataHome _home;
     Config _config;

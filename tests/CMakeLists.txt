@@ -231,6 +231,17 @@ pash_add_cli_test(destructive-with-yes ARGS -y test-confirm EXPECT_CODE 0 EXPECT
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(confirm-with-yes ARGS --yes test-ask EXPECT_CODE 0 EXPECT_STDOUT "^yes$" WITH_TEST_PLUGINS)
 pash_add_cli_test(clipboard-unavailable ARGS test-copy x EXPECT_CODE 1 EXPECT_STDERR "no clipboard" WITH_TEST_PLUGINS)
+# Tests never touch the real clipboard: the case runner sets PASH_CLIPBOARD=none.
+pash_add_cli_test(clip-unavailable ARGS clip --text x EXPECT_CODE 1 EXPECT_STDERR "^hint: PASH_CLIPBOARD is 'none'$")
+# The clipboard-clearing helper refuses anything but a well-formed request, and is only itself alone on the line.
+pash_add_cli_test(clear-helper-garbage ARGS --internal-clear-clipboard STDIN "not a request" EXPECT_CODE 2)
+# A well-formed request is accepted. Its backend does not exist, so the helper touches no clipboard at all.
+string(REPEAT "a" 64 hex_key)
+string(REPEAT "b" 64 hex_digest)
+pash_add_cli_test(clear-helper-accepts ARGS --internal-clear-clipboard EXPECT_CODE 0
+                  STDIN "pash-clear-clipboard 1\\nno-such-clipboard\\n1\\n${hex_key}\\n${hex_digest}\\n")
+pash_add_cli_test(clear-helper-not-an-option ARGS --internal-clear-clipboard help EXPECT_CODE 2
+                  EXPECT_STDERR "unknown option")
 
 # Global options for passwords and the data home
 pash_add_cli_test(password-sources-exclusive ARGS --password-stdin --password-fd 3 help EXPECT_CODE 2

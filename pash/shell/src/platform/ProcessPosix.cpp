@@ -310,7 +310,14 @@ SpawnResult Spawn(const SpawnSpec& spec)
     sigaddset(&defaults, SIGPIPE);
     Check(posix_spawnattr_setsigmask(&state.attributes, &none), "signal mask");
     Check(posix_spawnattr_setsigdefault(&state.attributes, &defaults), "signal defaults");
-    Check(posix_spawnattr_setflags(&state.attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF), "flags");
+    short flags = POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+#ifdef POSIX_SPAWN_SETSID
+    if (spec.detached)
+    {
+        flags |= POSIX_SPAWN_SETSID;
+    }
+#endif
+    Check(posix_spawnattr_setflags(&state.attributes, flags), "flags");
 
     std::vector<std::string> argv = spec.argv;
     std::vector<std::string> environment = BuildEnvironment(spec.environment);

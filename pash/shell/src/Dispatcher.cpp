@@ -213,7 +213,8 @@ sdk::ExitCode Dispatcher::Run(const RegisteredCommand& entry, const std::vector<
     // errors end the dispatch before any password prompt.
     const std::string program = "pash " + info.name;
     ParseResult parsed =
-        Parse(entry.spec, program, info.summary, std::vector<std::string>(std::next(args.begin()), args.end()));
+        Parse(entry.spec, program, info.summary, std::vector<std::string>(std::next(args.begin()), args.end()),
+              ParseOptions{ .scoped = _session.Scope().has_value() });
     switch (parsed.status)
     {
     case ParseResult::Status::Help:

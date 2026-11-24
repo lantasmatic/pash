@@ -7,12 +7,16 @@
 
 #include "core/TempDir.h"
 
+#include "Clipboard.h"
 #include "Paths.h"
 #include "ProfileStore.h"
+#include "Shell.h"
 #include "UnlockChain.h"
+#include "platform/Clipboard.h"
 
 #include <pash/algo/Kdf.h>
 #include <pash/algo/SecureString.h>
+#include <pash/console/Secret.h>
 #include <pash/core/FileLock.h>
 #include <pash/core/VaultPath.h>
 #include <pash/core/VaultStore.h>
@@ -22,6 +26,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -156,5 +161,99 @@ inline core::VaultPath P(std::string_view text)
 {
     return core::VaultPath::Parse(text);
 }
+
+/**
+ * @brief What a fake clipboard holds, shared by the test and the backends it hands out.
+ */
+struct ClipboardState
+{
+    std::optional<std::string> text; ///< Nothing: the clipboard holds no text.
+    bool readable = true;            ///< False: Read() fails, as when another program holds the clipboard.
+    int writes = 0;
+    int clears = 0;
+};
+
+/**
+ * @brief A clipboard in memory.
+ */
+class FakeClipboard final : public platform::ClipboardBackend
+{
+public:
+    explicit FakeClipboard(std::shared_ptr<ClipboardState> state, bool canRead = true)
+        : _state(std::move(state)), _canRead(canRead)
+    {
+    }
+
+    std::string_view Name() const noexcept override
+    {
+        return "fake";
+    }
+
+    void Write(std::string_view text) override
+    {
+        _state->text = std::string(text);
+        ++_state->writes;
+    }
+
+    bool CanRead() const noexcept override
+    {
+        return _canRead;
+    }
+
+    bool Read(console::SecretSink& out) override
+    {
+        if (!_canRead || !_state->readable || !_state->text)
+        {
+            return false;
+        }
+        out.Append(*_state->text);
+        return true;
+    }
+
+    void Clear() override
+    {
+        _state->text.reset();
+        ++_state->clears;
+    }
+
+private:
+    std::shared_ptr<ClipboardState> _state;
+    bool _canRead;
+};
+
+/**
+ * @brief A copy of a clear request, as a test records it.
+ */
+inline ClearRequest CopyOf(const ClearRequest& request)
+{
+    ClearRequest copy;
+    copy.backend = request.backend;
+    copy.delay = request.delay;
+    copy.key = request.key.Clone();
+    copy.digest = request.digest;
+    return copy;
+}
+
+/**
+ * @brief A fake clipboard for a Shell, and the clear requests it would have handed to the helper.
+ */
+struct ClipboardFixture
+{
+    std::shared_ptr<ClipboardState> state = std::make_shared<ClipboardState>();
+    std::shared_ptr<std::vector<ClearRequest>> requests = std::make_shared<std::vector<ClearRequest>>();
+
+    ShellHooks Hooks(std::optional<std::filesystem::path> bundledPluginDir = std::nullopt) const
+    {
+        ShellHooks hooks;
+        hooks.bundledPluginDir = std::move(bundledPluginDir);
+        hooks.clipboard = [state = state] {
+            return platform::DetectedClipboard{ std::make_unique<FakeClipboard>(state), {} };
+        };
+        hooks.scheduleClear = [requests = requests](const ClearRequest& request) {
+            requests->push_back(CopyOf(request));
+        };
+        return hooks;
+    }
+};
 
 } // namespace pash::shell::test

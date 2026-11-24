@@ -359,16 +359,9 @@ std::vector<std::string> SelectedPath(const CLI::App& root)
  * optional ENTRY. Every value is checked like an option value.
  * @return The usage error, or empty.
  */
-std::string Assign(const sdk::ArgSpec& spec, std::vector<std::string>& values, sdk::Arguments& arguments)
+std::string Assign(const sdk::ArgSpec& spec, std::vector<std::string>& values, sdk::Arguments& arguments, bool scoped)
 {
-    std::vector<const ArgDef*> positionals;
-    for (const ArgDef& def : spec.Args())
-    {
-        if (def.form == ArgDef::Form::Positional)
-        {
-            positionals.push_back(&def);
-        }
-    }
+    const std::vector<const ArgDef*> positionals = AssignedPositionals(spec, scoped);
 
     std::size_t next = 0;
     for (std::size_t i = 0; i < positionals.size(); ++i)
@@ -437,8 +430,26 @@ std::string Assign(const sdk::ArgSpec& spec, std::vector<std::string>& values, s
 
 } // namespace
 
+std::vector<const sdk::ArgDef*> AssignedPositionals(const sdk::ArgSpec& spec, bool scoped)
+{
+    std::vector<const ArgDef*> positionals;
+    for (const ArgDef& def : spec.Args())
+    {
+        if (def.form == ArgDef::Form::Positional)
+        {
+            positionals.push_back(&def);
+        }
+    }
+    if (scoped && !positionals.empty() && positionals.front()->kind == sdk::ValueKind::Entry &&
+        !positionals.front()->required)
+    {
+        positionals.erase(positionals.begin());
+    }
+    return positionals;
+}
+
 ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
-                  const std::vector<std::string>& args)
+                  const std::vector<std::string>& args, ParseOptions options)
 {
     std::unique_ptr<Parser> parser = MakeParser(spec, program, summary, Mode::Parse);
     ParseResult result;
@@ -519,7 +530,8 @@ ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::strin
                 return result;
             }
         }
-        else if (std::string problem = Assign(*collected.spec, collected.values, result.arguments); !problem.empty())
+        else if (std::string problem = Assign(*collected.spec, collected.values, result.arguments, options.scoped);
+                 !problem.empty())
         {
             result.status = ParseResult::Status::Error;
             result.text = std::move(problem);

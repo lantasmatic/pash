@@ -142,6 +142,13 @@ struct SpawnSpec
 
     /// Captured output beyond this is dropped.
     std::size_t maxOutput = std::size_t{ 1 } << 20;
+
+    /// Start the child in a session of its own (POSIX_SPAWN_SETSID where available; DETACHED_PROCESS and a new process
+    /// group on Windows), so Ctrl-C and a closed terminal never reach it. On Windows Spawn() then returns once the
+    /// input is written, without waiting, and the exit code is 0. POSIX has no way to give a child away, so Spawn()
+    /// still waits there: a detached child that runs for long must fork into the background itself, as the clipboard
+    /// helper does (Daemonize()).
+    bool detached = false;
 };
 
 /**
@@ -152,6 +159,20 @@ struct SpawnResult
     int exitCode = -1;            ///< The exit status; 128 + the signal number if a signal ended it (POSIX).
     bool outputTruncated = false; ///< Whether output beyond SpawnSpec::maxOutput was dropped.
 };
+
+/**
+ * @brief Look a program up in PATH, the way Spawn() does.
+ * @return Its path, or nothing if there is none. A name with a directory is returned as it is if it exists.
+ */
+std::optional<std::filesystem::path> FindProgram(std::string_view name);
+
+/**
+ * @brief Carry on in the background: the caller's parent sees this process exit at once.
+ * @details POSIX: fork, the parent exits, and the child starts a new session in `/` with its standard streams on the
+ * null device. Windows: nothing to do, since Spawn() with SpawnSpec::detached does not wait.
+ * @return False if it failed; the process then carries on in the foreground.
+ */
+bool Daemonize() noexcept;
 
 /**
  * @brief Run a program and wait for it.

@@ -14,6 +14,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace pash;
@@ -31,8 +32,8 @@ namespace
 struct ShellFixture
 {
     explicit ShellFixture(std::vector<std::string> passwords = {}, std::vector<std::string> options = {},
-                          bool terminal = false)
-        : fake({ 100, 20 }, false, terminal), shell(fake.console)
+                          bool terminal = false, ShellHooks hooks = {})
+        : fake({ 100, 20 }, false, terminal), shell(fake.console, std::move(hooks))
     {
         std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--no-plugins" };
         args.insert(args.end(), options.begin(), options.end());
@@ -402,4 +403,59 @@ TEST_CASE("help knows where it runs")
     {
         CHECK(Contains(f.Out(), subcommand));
     }
+}
+
+TEST_CASE("clip copies a field: the first sensitive one, or the one named")
+{
+    ClipboardFixture clipboard;
+    ShellFixture f({ "password1", "password1", "password1", "password1" }, {}, false, clipboard.Hooks());
+    f.home.CreateProfile("alice", "password1", [](core::Vault& v) {
+        v.CreateEntry(P("/work/github"));
+        v.SetField(P("/work/github"), "user", "tony");
+        v.SetField(P("/work/github"), "password", "hunter2");
+        v.CreateEntry(P("/work/plain"));
+        v.SetField(P("/work/plain"), "url", "https://example.com");
+    });
+
+    CHECK(f.Run({ "clip", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(clipboard.state->text == "hunter2");
+    CHECK(Contains(f.Err(), "copied 'password' of /work/github; the clipboard is cleared in 30 s"));
+    REQUIRE(clipboard.requests->size() == 1);
+    CHECK(clipboard.requests->at(0).delay == std::chrono::seconds(30));
+
+    CHECK(f.Run({ "copy", "/work/github", "user" }) == sdk::ExitCode::Ok);
+    CHECK(clipboard.state->text == "tony");
+
+    f.ClearOutput();
+    CHECK(f.Run({ "clip", "/work/plain" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Err(), "'/work/plain' has no sensitive field"));
+    CHECK(Contains(f.Err(), "hint: name the field to copy: clip /work/plain FIELD"));
+    CHECK(clipboard.state->text == "tony");
+
+    // Outside a nested shell the entry must be named.
+    CHECK(f.Run({ "clip" }) == sdk::ExitCode::Usage);
+    CHECK(Contains(f.Err(), "missing ENTRY"));
+    CHECK(f.source->requests.size() == 4);
+}
+
+TEST_CASE("clip --text and --clear need no profile and no password")
+{
+    ClipboardFixture clipboard;
+    ShellFixture f({}, {}, false, clipboard.Hooks());
+    CHECK(f.Run({ "clip", "--text", "some text" }) == sdk::ExitCode::Ok);
+    CHECK(clipboard.state->text == "some text");
+    CHECK(Contains(f.Err(), "copied the text"));
+    CHECK(f.Run({ "clip", "--clear" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(clipboard.state->text);
+    CHECK(f.source->requests.empty());
+
+    CHECK(f.Run({ "clip", "--text", "x", "/work/github" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "clip", "--text", "x", "--clear" }) == sdk::ExitCode::Usage);
+}
+
+TEST_CASE("clip without a clipboard fails cleanly")
+{
+    ShellFixture f; // tests have no clipboard unless they bring one
+    CHECK(f.Run({ "clip", "--text", "x" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Err(), "pash: clip: no clipboard is available"));
 }

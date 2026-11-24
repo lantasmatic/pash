@@ -3,6 +3,7 @@
 #include "BuildConfig.h"
 #include "Repl.h"
 #include "builtins/Builtins.h"
+#include "platform/Clipboard.h"
 #include "platform/Platform.h"
 
 #include <pash/console/Style.h>
@@ -75,7 +76,7 @@ Shell::Shell()
 {
 }
 
-Shell::Shell(console::Console& console) : _console(console), _harden(false)
+Shell::Shell(console::Console& console, ShellHooks hooks) : _console(console), _harden(false), _hooks(std::move(hooks))
 {
 }
 
@@ -98,6 +99,11 @@ void Shell::Warn(const std::string& message) const
 
 int Shell::Run(int argc, char** argv)
 {
+    // pash's own clipboard-clearing helper (Clipboard.h): before anything else, and with nothing else on the line.
+    if (argc == 2 && std::string_view(argv[1]) == kClearClipboardOption)
+    {
+        return RunClipboardHelper();
+    }
     if (const auto stop = Initialize(argc, argv))
     {
         return *stop;
@@ -336,6 +342,26 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
     settings.defaultProfile = _config.defaultProfile;
     _session = std::make_unique<SessionImpl>(*_profiles, *_unlock, std::move(settings));
 
+    ClipboardImpl::Detector detect;
+    ClipboardImpl::ClearScheduler schedule;
+    if (_hooks)
+    {
+        detect = _hooks->clipboard;
+        schedule = _hooks->scheduleClear;
+    }
+    else
+    {
+        detect = [this] {
+            // OSC 52 only for a user at a terminal: in a pipe or a script it would write into someone's output.
+            console::Terminal* terminal = _console.IsInteractive() ? _console.GetTerminal() : nullptr;
+            return platform::DetectClipboard(&platform::GetEnvironment, &platform::FindProgram, terminal);
+        };
+        schedule = [this](const ClearRequest& request) { ClipboardImpl::SpawnClearHelper(_executable, request); };
+    }
+    _clipboard = std::make_unique<ClipboardImpl>(std::move(detect), std::move(schedule),
+                                                 [this] { return _config.clipboardClear; });
+    _services.SetClipboard(_clipboard.get());
+
     _dispatcher = std::make_unique<Dispatcher>(_registry, _console, *_session, _services, this);
     _dispatcher->SetAssumeYes(_options.yes);
     _services.SetNestedRunner([this](const sdk::NestedShellSpec& spec) { return GetRepl().RunNested(spec); });
@@ -351,9 +377,17 @@ void Shell::LoadPlugins(const std::filesystem::path& executable)
         const std::set<std::string, std::less<>> disabled(_config.disabledPlugins.begin(),
                                                           _config.disabledPlugins.end());
 
-        // A missing bundled directory is fine: pash may have been built with no plugins at all.
-        const std::filesystem::path bundled = (executable.parent_path() / PASH_REL_PLUGIN_DIR).lexically_normal();
-        _plugins.LoadDirectory(bundled, _registry, disabled);
+        // A missing bundled directory is fine: pash may have been built with no plugins at all. Tests name theirs, so
+        // what they load does not depend on where the test executable is.
+        if (!_hooks)
+        {
+            _plugins.LoadDirectory((executable.parent_path() / PASH_REL_PLUGIN_DIR).lexically_normal(), _registry,
+                                   disabled);
+        }
+        else if (_hooks->bundledPluginDir)
+        {
+            _plugins.LoadDirectory(*_hooks->bundledPluginDir, _registry, disabled);
+        }
 
         std::vector<std::string> extra = _options.pluginDirs;
         if (const auto variable = platform::GetEnvironment("PASH_PLUGIN_PATH"))
@@ -424,6 +458,7 @@ void Shell::Shutdown() noexcept
 
     // 1. Wipe the session: the key, the decrypted vault and `$N`, and the history with the interactive shell.
     _services.SetNestedRunner({});
+    _services.SetClipboard(nullptr);
     _repl.reset();
     if (_session)
     {
