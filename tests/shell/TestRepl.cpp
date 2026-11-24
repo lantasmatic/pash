@@ -1,0 +1,344 @@
+#include "ShellTest.h"
+
+#include "Repl.h"
+#include "Shell.h"
+
+#include "console/FakeTerminal.h"
+
+#include <pash/core/Error.h>
+#include <pash/sdk/Error.h>
+
+#include <doctest/doctest.h>
+
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace pash;
+using namespace pash::shell;
+using namespace pash::shell::test;
+using pash::console::test::FakeConsole;
+using pash::console::test::FakeTerminal;
+
+namespace
+{
+
+void FillWork(core::Vault& vault)
+{
+    vault.CreateEntry(P("/work/github"));
+    vault.SetField(P("/work/github"), "user", "tony");
+}
+
+/**
+ * @brief A real Shell on a fake terminal, with the test-vault plugin, over a temporary home. Its passwords are typed
+ * on the terminal, as a user would.
+ */
+struct ReplFixture
+{
+    explicit ReplFixture(std::vector<std::string> options = {}, std::string config = {})
+        // Tall enough that nothing scrolls off the screen during a test.
+        : fake({ 100, 200 }, false, true), shell(fake.console)
+    {
+        if (!config.empty())
+        {
+            std::ofstream(home.dir / "pash.conf") << config;
+        }
+        args = { "pash", "--home", home.dir.Path().string(), "--plugin-dir", PASH_TEST_PLUGIN_DIR };
+        args.insert(args.end(), options.begin(), options.end());
+    }
+
+    /**
+     * @brief Parse the command line and load the plugins. Done late, so tests can create profiles first.
+     */
+    void Start()
+    {
+        std::vector<char*> argv;
+        for (std::string& arg : args)
+        {
+            argv.push_back(arg.data());
+        }
+        argv.push_back(nullptr);
+        REQUIRE_FALSE(shell.Initialize(static_cast<int>(args.size()), argv.data()));
+    }
+
+    /**
+     * @brief Start, then run what the command line says: the REPL when there is no command.
+     */
+    int Run()
+    {
+        Start();
+        return shell.Execute();
+    }
+
+    FakeTerminal& Keys()
+    {
+        return fake.Fake();
+    }
+
+    /// What the terminal shows now: prompts and lines as typed, without the redraws in between.
+    std::string Terminal()
+    {
+        return fake.Fake().screen.Text();
+    }
+
+    core::Vault OnDisk(std::string_view profile, std::string_view password) const
+    {
+        const core::VaultStore store = home.profiles.StoreFor(profile);
+        const core::FileLock lock = store.Lock(core::LockMode::Shared, kShortLockTimeout);
+        core::UnlockedVault vault = store.Open(lock, algo::SecureString(password));
+        return vault.GetVault();
+    }
+
+    TestHome home;
+    FakeConsole fake;
+    Shell shell;
+    std::vector<std::string> args;
+};
+
+bool Contains(const std::string& text, std::string_view part)
+{
+    return text.find(part) != std::string::npos;
+}
+
+std::size_t Count(const std::string& text, std::string_view part)
+{
+    std::size_t count = 0;
+    for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size()))
+    {
+        ++count;
+    }
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("the REPL unlocks at start, runs lines and ends with Ctrl-D")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1").Type("\r");
+    f.Keys().Type("test-read\r");
+    f.Keys().Type("test-write $1 note 'hello world'\r");
+    f.Keys().Type("test-read\r");
+    f.Keys().Type("\x04");
+
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.Terminal(), "Master password for 'alice':"));
+    CHECK(Contains(f.Terminal(), "alice:/> "));
+    CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony\n"));
+    CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony note=hello world\n"));
+    CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "note").value == "hello world");
+    CHECK_FALSE(f.shell.GetSession().IsUnlocked()); // wiped when the REPL ends
+}
+
+TEST_CASE("the REPL ends with the status of its last command, or the one given to exit")
+{
+    {
+        ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        f.Keys().Type("password1\r").Type("test-read /missing\r");
+        CHECK(f.Run() == 1); // the input ended: Ctrl-D
+    }
+    {
+        ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        f.Keys().Type("password1\r").Type("exit 5\r").Type("test-write /never x y\r");
+        CHECK(f.Run() == 5);
+        CHECK(f.OnDisk("alice", "password1").Find(P("/never")) == nullptr);
+    }
+}
+
+TEST_CASE("the REPL needs a profile and the right password")
+{
+    {
+        ReplFixture f;
+        CHECK(f.Run() == 1);
+        CHECK(Contains(f.fake.err.str(), "no profile found"));
+    }
+    {
+        ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        f.Keys().Type("wrong1\r").Type("wrong2\r").Type("wrong3\r");
+        CHECK(f.Run() == 3);
+        CHECK(Count(f.Terminal(), "Master password for 'alice':") == 3);
+    }
+    {
+        ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        f.Keys().Type("pass").Type("\x03");
+        CHECK(f.Run() == 130);
+    }
+}
+
+TEST_CASE("with several profiles the REPL asks which one, unless a rule decides")
+{
+    {
+        ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        f.home.CreateProfile("bob", "password2");
+        f.Keys().Type("2").Type("password2\r").Type("test-profile\r");
+        CHECK(f.Run() == 0);
+        CHECK(Contains(f.Terminal(), "Which profile?"));
+        CHECK(Contains(f.fake.out.str(), "profile bob has a vault"));
+    }
+    {
+        ReplFixture f({ "-u", "bob" });
+        f.home.CreateProfile("alice", "password1");
+        f.home.CreateProfile("bob", "password2");
+        f.Keys().Type("password2\r");
+        CHECK(f.Run() == 0);
+        CHECK_FALSE(Contains(f.Terminal(), "Which profile?"));
+        CHECK(Contains(f.Terminal(), "bob:/>")); // an empty prompt line: the screen trims its trailing space
+    }
+}
+
+TEST_CASE("Ctrl-C clears the line, and an unknown $N is reported")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r");
+    f.Keys().Type("test-write /cancelled x y").Type("\x03");
+    f.Keys().Type("test-write $9 x y\r");
+    f.Keys().Type("test-read\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.Terminal(), "^C"));
+    CHECK(Contains(f.fake.err.str(), "no result $9"));
+    CHECK(f.OnDisk("alice", "password1").Find(P("/cancelled")) == nullptr);
+}
+
+TEST_CASE("the prompt shows the profile and the current group")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r").Type("test-cd work\r").Type("test-read\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.Terminal(), "alice:/work> "));
+}
+
+TEST_CASE("auto-lock locks an idle REPL and keeps the line typed so far")
+{
+    ReplFixture f({}, "auto-lock = 1\n");
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r");
+    f.Keys().Type("test-").Timeout(); // idle for the auto-lock time
+    f.Keys().Type("read\r");          // the line goes on where it stopped
+    f.Keys().Type("password1\r");     // the vault was locked: asked again
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
+    CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
+    CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony"));
+}
+
+TEST_CASE("lock and unlock in the REPL")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r").Type("lock\r").Type("test-read\r").Type("password1\r");
+    CHECK(f.Run() == 0);
+    CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
+    CHECK(Contains(f.fake.out.str(), "$1 /work/github"));
+}
+
+TEST_CASE("profile use switches the REPL to another profile")
+{
+    ReplFixture f({ "-u", "alice" });
+    f.home.CreateProfile("alice", "password1");
+    f.home.CreateProfile("bob", "password2");
+    f.Keys().Type("password1\r").Type("profile use bob\r").Type("test-profile\r").Type("test-read\r");
+    f.Keys().Type("password2\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.Terminal(), "bob:/> "));
+    CHECK(Contains(f.fake.out.str(), "profile bob"));
+    CHECK(Contains(f.Terminal(), "Master password for 'bob':"));
+}
+
+TEST_CASE("the history is kept in memory, without lines that start with a space")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1");
+    f.Keys().Type("password1\r").Type(" test-read\r").Type("test-profile\r").Type("history\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.fake.out.str(), "    1  test-profile\n    2  history\n"));
+    CHECK_FALSE(Contains(f.fake.out.str(), "  test-read"));
+}
+
+TEST_CASE("Tab completes in the REPL")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r");
+    // A command, then a group (no space after it), an entry inside it and one of its fields.
+    f.Keys().Type("test-wri").Type("\t").Type("/wo").Type("\t").Type("gi").Type("\t").Type("us").Type("\t");
+    f.Keys().Type("octocat\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.Terminal(), "test-write /work/github user octocat"));
+    CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "user").value == "octocat");
+}
+
+TEST_CASE("a nested shell is scoped to an entry, offers its own commands and returns with exit")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r");
+    f.Keys().Type("test-nested /work/github\r");
+    f.Keys().Type("test-write note hi\r"); // the entry comes from the scope
+    f.Keys().Type("test-profile\r");       // not offered here
+    f.Keys().Type("exit\r");
+    f.Keys().Type("test-profile\r"); // offered again outside
+    CHECK(f.Run() == 0);
+
+    CHECK(Contains(f.Terminal(), "nested /work/github> "));
+    CHECK(Contains(f.fake.err.str(), "not available in this nested shell"));
+    CHECK(Contains(f.fake.out.str(), "profile alice has a vault"));
+    CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "note").value == "hi");
+    CHECK_FALSE(f.shell.GetSession().Scope());
+}
+
+TEST_CASE("Ctrl-D leaves only the nested shell")
+{
+    ReplFixture f;
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r").Type("test-nested /work/github\r").Type("\x04").Type("test-profile\r");
+    CHECK(f.Run() == 0);
+    CHECK(Contains(f.fake.out.str(), "profile alice has a vault"));
+}
+
+TEST_CASE("a one-shot command can open a nested shell too")
+{
+    ReplFixture f({ "test-nested", "/work/github" });
+    f.home.CreateProfile("alice", "password1", FillWork);
+    f.Keys().Type("password1\r").Type("test-write pin 1234\r").Type("exit\r");
+    CHECK(f.Run() == 0);
+    CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "pin").value == "1234");
+    CHECK_FALSE(f.shell.GetSession().IsUnlocked()); // one-shot: wiped at the end
+    CHECK_FALSE(f.shell.GetSession().IsInteractive());
+}
+
+TEST_CASE("a nested shell needs a terminal")
+{
+    // Like a one-shot command whose output goes to a pipe: no user at a terminal.
+    TestHome home;
+    std::ostringstream out;
+    std::ostringstream err;
+    console::Console console(out, err);
+    Shell shell(console);
+    std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--no-plugins" };
+    std::vector<char*> argv;
+    for (std::string& arg : args)
+    {
+        argv.push_back(arg.data());
+    }
+    REQUIRE_FALSE(shell.Initialize(static_cast<int>(args.size()), argv.data()));
+
+    const sdk::NestedShellSpec spec{ .prompt = "x> ", .scope = P("/a"), .filter = 0 };
+    try
+    {
+        (void)shell.GetRepl().RunNested(spec);
+        FAIL("expected an error");
+    }
+    catch (const sdk::Error& e)
+    {
+        CHECK(e.Code() == sdk::ExitCode::NeedsInteraction);
+    }
+}

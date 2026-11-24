@@ -2,7 +2,8 @@
 //
 //   test-profile               Profile    prints the profile and whether its vault file exists
 //   test-read [GROUP] [--show] Read       prints every node under GROUP, numbers the entries for $N
-//   test-write ENTRY FIELD V   Write      creates the entry if needed and sets the field
+//   test-write [ENTRY] FIELD V Write      creates the entry if needed and sets the field (ENTRY: the scope)
+//   test-cd GROUP              Read       ReplOnly: changes the current group
 //   test-fail ENTRY [--throw]  Write      creates the entry, then fails: the change must be rolled back
 //   test-greedy                Read       asks for write access anyway: a plugin bug
 //   test-confirm               None       Destructive: the host confirms first
@@ -97,7 +98,8 @@ sdk::ExitCode Read(sdk::Context& ctx, const sdk::Arguments& args)
 
 void DefineWrite(sdk::ArgSpec& spec)
 {
-    spec.Positional("entry", "Entry to change").Kind(sdk::ValueKind::Entry).Required();
+    // Optional, so inside a nested shell `test-write FIELD VALUE` changes the scope's entry (sdk::arg::EntryOrScope).
+    spec.Positional("entry", "Entry to change").Kind(sdk::ValueKind::Entry);
     spec.Positional("field", "Field to set").Kind(sdk::ValueKind::Field).Required();
     spec.Positional("value", "Its value").Required();
 }
@@ -105,12 +107,28 @@ void DefineWrite(sdk::ArgSpec& spec)
 sdk::ExitCode Write(sdk::Context& ctx, const sdk::Arguments& args)
 {
     core::Vault& vault = ctx.EditVault();
-    const core::VaultPath entry = ctx.GetSession().Resolve(*args.Get("entry"));
+    const core::VaultPath entry = sdk::arg::EntryOrScope(ctx, args, "entry");
     if (!vault.Find(entry))
     {
         vault.CreateEntry(entry);
     }
     vault.SetField(entry, *args.Get("field"), std::string(*args.Get("value")));
+    return sdk::ExitCode::Ok;
+}
+
+// ---------- test-cd
+
+void DefineCd(sdk::ArgSpec& spec)
+{
+    spec.Positional("group", "Group to go to").Kind(sdk::ValueKind::Group).Required();
+}
+
+sdk::ExitCode Cd(sdk::Context& ctx, const sdk::Arguments& args)
+{
+    sdk::Session& session = ctx.GetSession();
+    const core::VaultPath group = session.Resolve(*args.Get("group"));
+    (void)ctx.GetVault().GetGroup(group);
+    session.SetCwd(group);
     return sdk::ExitCode::Ok;
 }
 
@@ -200,6 +218,9 @@ public:
                 &DefineRead, &Read),
           _write(Describe("test-write", "Set a field (test plugin)", sdk::Access::Write, sdk::CommandFlag::EntryScoped),
                  &DefineWrite, &Write),
+          _cd(Describe("test-cd", "Change the current group (test plugin)", sdk::Access::Read,
+                       sdk::CommandFlag::ReplOnly),
+              &DefineCd, &Cd),
           _fail(Describe("test-fail", "Change, then fail (test plugin)", sdk::Access::Write), &DefineFail, &Fail),
           _greedy(Describe("test-greedy", "Use more access than declared (test plugin)", sdk::Access::Read), nullptr,
                   &Greedy),
@@ -225,7 +246,7 @@ public:
     void Register(sdk::Registrar& registrar) override
     {
         for (const sdk::Command* command :
-             { &_profile, &_read, &_write, &_fail, &_greedy, &_confirm, &_ask, &_repl, &_copy, &_nested })
+             { &_profile, &_read, &_write, &_cd, &_fail, &_greedy, &_confirm, &_ask, &_repl, &_copy, &_nested })
         {
             registrar.Add(*command);
         }
@@ -235,6 +256,7 @@ private:
     sdk::SimpleCommand _profile;
     sdk::SimpleCommand _read;
     sdk::SimpleCommand _write;
+    sdk::SimpleCommand _cd;
     sdk::SimpleCommand _fail;
     sdk::SimpleCommand _greedy;
     sdk::SimpleCommand _confirm;

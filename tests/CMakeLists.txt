@@ -77,6 +77,10 @@ foreach(plugin good vault throws bad-register bad-spec shadow api-mismatch abi-m
     )
 endforeach()
 
+# The REPL tests load the real test-vault plugin in-process, through the shell's plugin manager.
+target_compile_definitions(pash-unit-tests PRIVATE "PASH_TEST_PLUGIN_DIR=\"${PASH_TEST_PLUGIN_DIR}\"")
+add_dependencies(pash-unit-tests pash-plugin-test-vault)
+
 # A shared library with the right suffix but no PashPlugin entry point.
 add_library(pash-test-not-a-plugin MODULE plugins/not-a-plugin.cpp)
 pash_configure_target(pash-test-not-a-plugin)
