@@ -29,6 +29,8 @@
 namespace pash::shell
 {
 
+class Repl;
+
 class Shell
 {
 public:
@@ -118,6 +120,12 @@ public:
 
     console::History* GetHistory() const noexcept;
 
+    /**
+     * @brief The interactive shell, created on first use: for `pash` on a terminal, and for nested shells, which a
+     * one-shot `edit` opens too.
+     */
+    Repl& GetRepl();
+
 private:
     /**
      * @brief Parse the global options into _options.
@@ -160,6 +168,7 @@ private:
     std::unique_ptr<UnlockChain> _unlock;
     std::unique_ptr<SessionImpl> _session;   // after _profiles and _unlock, which it uses
     std::unique_ptr<Dispatcher> _dispatcher; // after _session, which it uses
+    std::unique_ptr<Repl> _repl;             // after _dispatcher, which it uses
     bool _shutDown = false;
 };
 

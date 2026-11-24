@@ -1,6 +1,7 @@
 #include "Shell.h"
 
 #include "BuildConfig.h"
+#include "Repl.h"
 #include "builtins/Builtins.h"
 #include "platform/Platform.h"
 
@@ -146,15 +147,26 @@ int Shell::Execute()
     {
         if (_console.IsInteractive())
         {
-            _console.Err() << "pash: the interactive shell is not implemented yet\n"
-                              "hint: run 'pash help' to list commands\n";
-            return static_cast<int>(sdk::ExitCode::Usage);
+            return GetRepl().Run();
         }
         _dispatcher->Report({}, "no command given",
                             "run 'pash help' to list commands; the interactive shell needs a terminal");
         return static_cast<int>(sdk::ExitCode::Usage);
     }
     return static_cast<int>(_dispatcher->Dispatch(_command, DispatchMode::OneShot()));
+}
+
+Repl& Shell::GetRepl()
+{
+    if (!_repl)
+    {
+        if (!_dispatcher)
+        {
+            throw std::logic_error("the shell is not set up");
+        }
+        _repl = std::make_unique<Repl>(*this);
+    }
+    return *_repl;
 }
 
 void Shell::RequestExit(int code) noexcept
@@ -326,6 +338,7 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
 
     _dispatcher = std::make_unique<Dispatcher>(_registry, _console, *_session, _services, this);
     _dispatcher->SetAssumeYes(_options.yes);
+    _services.SetNestedRunner([this](const sdk::NestedShellSpec& spec) { return GetRepl().RunNested(spec); });
     return std::nullopt;
 }
 
@@ -409,7 +422,9 @@ void Shell::Shutdown() noexcept
     }
     _shutDown = true;
 
-    // 1. Wipe the session: the key, the decrypted vault and `$N`.
+    // 1. Wipe the session: the key, the decrypted vault and `$N`, and the history with the interactive shell.
+    _services.SetNestedRunner({});
+    _repl.reset();
     if (_session)
     {
         _session->Lock();
