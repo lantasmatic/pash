@@ -60,4 +60,12 @@ std::filesystem::path UserPluginDir(const std::filesystem::path& home);
  */
 std::filesystem::path ConfigFile(const std::filesystem::path& home);
 
+/**
+ * @brief Create a directory and the parents it lacks, each one only its owner can use. Existing ones stay as they are.
+ * @details std::filesystem::create_directories() would give new parents the umask's mode, and the data home should be
+ * private all the way down.
+ * @throws core::IoError If one cannot be created, or exists as something else.
+ */
+void CreatePrivateDirectories(const std::filesystem::path& directory);
+
 } // namespace pash::shell

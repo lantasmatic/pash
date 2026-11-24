@@ -143,6 +143,22 @@ TEST_CASE("choices are checked")
     CHECK(Contains(Failed(spec, { "password", "maybe" }), "not one of on,off"));
 }
 
+TEST_CASE("hidden choices are checked, but left out of help and errors")
+{
+    sdk::ArgSpec spec;
+    spec.Positional("key", "Setting (see --keys)")
+        .Choice({ "alpha", "beta", "gamma" })
+        .HideChoices()
+        .Placeholder("KEY");
+    CHECK(Parsed(spec, { "beta" }).Get("key") == "beta");
+    const std::string error = Failed(spec, { "delta" });
+    CHECK(Contains(error, "'delta' is not a valid KEY"));
+    CHECK_FALSE(Contains(error, "alpha"));
+    const std::string help = shell::Help(spec, "pash test", "A test command");
+    CHECK(Contains(help, "KEY"));
+    CHECK_FALSE(Contains(help, "alpha"));
+}
+
 TEST_CASE("an option is given once unless it is repeatable")
 {
     sdk::ArgSpec spec;

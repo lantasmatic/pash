@@ -501,6 +501,17 @@ const Config& Shell::Settings() const noexcept
     return _config;
 }
 
+std::vector<std::string> Shell::ReloadConfig()
+{
+    std::vector<std::string> warnings;
+    _config = LoadConfig(ConfigFile(_home.directory), warnings);
+    if (!_options.colorGiven)
+    {
+        _console.SetColorPolicy(ParseColorPolicy(_config.color.value_or("auto")));
+    }
+    return warnings;
+}
+
 const ProfileStore& Shell::Profiles() const
 {
     if (!_profiles)

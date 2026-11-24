@@ -323,6 +323,13 @@ ExitCode Rename(sdk::Context& ctx, Shell& shell, std::string_view from, std::str
 
 // ---------- passwd
 
+constexpr const char* kPasswdHelp = "Change the master password of the current profile; asks for the current one first";
+
+void DefinePasswd(sdk::ArgSpec& spec)
+{
+    spec.Flag("rehash", "--rehash", "Also derive the key with the current default cost");
+}
+
 ExitCode Passwd(sdk::Context& ctx, Shell& shell, bool rehash)
 {
     SessionImpl& session = shell.GetSession();
@@ -398,8 +405,7 @@ void ProfileCommand::Define(sdk::ArgSpec& spec) const
     rename.Positional("old", "Profile to rename").Kind(sdk::ValueKind::Profile).Required();
     rename.Positional("new", "Its new name").Placeholder("NEW").Required();
 
-    spec.Subcommand("passwd", "Change the master password of the current profile; asks for the current one first")
-        .Flag("rehash", "--rehash", "Also derive the key with the current default cost");
+    DefinePasswd(spec.Subcommand("passwd", kPasswdHelp));
 
     spec.Subcommand("use", "Switch the interactive shell to another profile")
         .Positional("name", "Profile to switch to")
@@ -455,6 +461,27 @@ ExitCode ProfileCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) cons
         return ExitCode::Ok;
     }
     throw std::logic_error("profile: unknown subcommand");
+}
+
+} // namespace pash::shell::builtins
+
+namespace pash::shell::builtins
+{
+
+// ---------- passwd
+
+PasswdCommand::PasswdCommand() : BuiltinCommand("passwd", category::Profiles, kPasswdHelp, {})
+{
+}
+
+void PasswdCommand::Define(sdk::ArgSpec& spec) const
+{
+    DefinePasswd(spec);
+}
+
+sdk::ExitCode PasswdCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
+{
+    return Passwd(ctx, ContextImpl::From(ctx).GetShell(), args.Flag("rehash"));
 }
 
 } // namespace pash::shell::builtins

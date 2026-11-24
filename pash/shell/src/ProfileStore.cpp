@@ -1,5 +1,7 @@
 #include "ProfileStore.h"
 
+#include "Paths.h"
+
 #include "platform/Platform.h"
 
 #include <pash/console/Text.h>
@@ -153,16 +155,8 @@ std::filesystem::path ProfileStore::CreateDirectory(std::string_view name) const
         throw core::AlreadyExists("profile " + Quote(existing->name) + " already exists");
     }
 
-    // The data home and vault/ are private too; create_directories would use the umask's mode for them.
-    std::filesystem::path partial;
-    for (const std::filesystem::path& part : _root)
-    {
-        partial /= part;
-        if (partial.has_relative_path())
-        {
-            platform::CreatePrivateDirectory(partial);
-        }
-    }
+    // The data home and vault/ are private too.
+    CreatePrivateDirectories(_root);
 
     const std::filesystem::path directory = DirectoryOf(name);
     if (!platform::CreatePrivateDirectory(directory))

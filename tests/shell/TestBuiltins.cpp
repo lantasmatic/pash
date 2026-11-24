@@ -1,5 +1,6 @@
 #include "ShellTest.h"
 
+#include "Config.h"
 #include "SessionImpl.h"
 #include "Shell.h"
 
@@ -11,8 +12,10 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -542,4 +545,131 @@ TEST_CASE("set and unset manage shell variables")
     CHECK(f.Repl({ "unset", "e", "nope" }) == sdk::ExitCode::Ok);
     CHECK_FALSE(session.Variable("e"));
     CHECK(f.Run({ "set", "x", "1" }) == sdk::ExitCode::Usage); // one-shot: nothing would remember it
+}
+
+TEST_CASE("passwd is profile passwd under its usual name")
+{
+    ShellFixture f({ "password1", "new password" });
+    f.home.CreateProfile("alice", "password1");
+    CHECK(f.Run({ "passwd" }) == sdk::ExitCode::Ok);
+    CHECK(f.Opens("alice", "new password"));
+    CHECK(Contains(f.Err(), "changed the master password of 'alice'"));
+    REQUIRE(f.source->requests.size() == 2);
+    CHECK(f.source->requests[0].purpose == PasswordPurpose::Reauth);
+    CHECK(f.source->requests[1].purpose == PasswordPurpose::NewPassword);
+
+    f.ClearOutput();
+    CHECK(f.Run({ "passwd", "--help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "--rehash"));
+}
+
+namespace
+{
+
+std::string ReadText(const std::filesystem::path& file)
+{
+    std::ifstream stream(file, std::ios::binary);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+}
+
+} // namespace
+
+TEST_CASE("config lists, shows, sets and unsets the settings of pash.conf")
+{
+    ShellFixture f;
+    const std::filesystem::path file = f.home.dir / "pash.conf";
+    std::ofstream(file) << "# mine\ncolor = never\n";
+
+    CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "color               never\n"));
+    CHECK(Contains(f.Out(), "auto-lock           10      default\n"));
+    CHECK(Contains(f.Out(), "password-command    (none)  default\n"));
+
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "auto-lock" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "10\n");
+
+    CHECK(f.Run({ "config", "auto-lock", "5" }) == sdk::ExitCode::Ok);
+    CHECK(ReadText(file) == "# mine\ncolor = never\nauto-lock = 5\n");
+    CHECK(f.shell.Settings().autoLock == std::chrono::minutes(5)); // applied at once
+    CHECK(f.Run({ "config", "--unset", "color" }) == sdk::ExitCode::Ok);
+    CHECK(ReadText(file) == "# mine\nauto-lock = 5\n");
+    CHECK_FALSE(f.shell.Settings().color);
+
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "--path" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == file.string() + "\n");
+}
+
+TEST_CASE("config --keys lists the keys; its help does not")
+{
+    ShellFixture f;
+    CHECK(f.Run({ "config", "--keys" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "auto-lock = 10\n    Minutes without input"));
+    CHECK(Contains(f.Out(), "default-profile\n    Profile used")); // no default: just the key
+    for (const ConfigKey& key : ConfigKeys())
+    {
+        CHECK(Contains(f.Out(), std::string(key.name)));
+    }
+
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "--help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "--keys"));
+    CHECK_FALSE(Contains(f.Out(), "clipboard-clear"));
+    CHECK(f.Run({ "config", "--keys", "color" }) == sdk::ExitCode::Usage);
+}
+
+TEST_CASE("config refuses what pash.conf would not take, and changes nothing then")
+{
+    ShellFixture f;
+    const std::filesystem::path file = f.home.dir / "pash.conf";
+    std::ofstream(file) << "auto-lock = 5\n";
+
+    CHECK(f.Run({ "config", "auto-lock", "soon" }) == sdk::ExitCode::Usage);
+    CHECK(Contains(f.Err(), "pash: config: auto-lock must be a number of minutes"));
+    CHECK(f.Run({ "config", "colour", "never" }) == sdk::ExitCode::Usage); // not a key
+    CHECK(f.Run({ "config", "password-command", "a\nb" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "config", "--unset" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "config", "--unset", "color", "never" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "config", "--path", "color" }) == sdk::ExitCode::Usage);
+    CHECK(ReadText(file) == "auto-lock = 5\n");
+}
+
+TEST_CASE("config creates pash.conf, and the data home, privately")
+{
+    ShellFixture f;
+    const std::filesystem::path file = f.home.dir / "pash.conf";
+    CHECK(f.Run({ "config", "clipboard-clear", "0" }) == sdk::ExitCode::Ok);
+    CHECK(ReadText(file) == "clipboard-clear = 0\n");
+    CHECK(f.shell.Settings().clipboardClear == std::chrono::seconds(0));
+#if defined(PASH_PLATFORM_POSIX)
+    CHECK((std::filesystem::status(file).permissions() & std::filesystem::perms::all) ==
+          (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
+#endif
+}
+
+#if defined(PASH_PLATFORM_POSIX)
+TEST_CASE("config keeps a pash.conf that is a symlink, and changes the file it points to")
+{
+    ShellFixture f;
+    const std::filesystem::path real = f.home.dir / "dotfiles.conf";
+    std::ofstream(real) << "color = never\n";
+    std::filesystem::create_symlink(real, f.home.dir / "pash.conf");
+    CHECK(f.Run({ "config", "color", "always" }) == sdk::ExitCode::Ok);
+    CHECK(std::filesystem::is_symlink(f.home.dir / "pash.conf"));
+    CHECK(ReadText(real) == "color = always\n");
+}
+#endif
+
+TEST_CASE("in the interactive shell, config says which settings wait for the next start")
+{
+    ShellFixture f;
+    CHECK(f.Repl({ "config", "auto-lock", "3" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(Contains(f.Err(), "takes effect"));
+    CHECK(f.Repl({ "config", "default-profile", "alice" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Err(), "'default-profile' takes effect when pash starts again"));
+    f.ClearOutput();
+    f.shell.GetSession().SetInteractive(false);
+    CHECK(f.Run({ "config", "allow-user-plugins", "true" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err().empty()); // one-shot: everything takes effect next time anyway
 }

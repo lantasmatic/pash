@@ -114,6 +114,8 @@ struct Fixture
             rename.Positional("old", "Field").Kind(sdk::ValueKind::Field).Required();
             spec.Subcommand("remove", "Remove a field");
         });
+        Add("conf", 0,
+            [](sdk::ArgSpec& spec) { spec.Positional("key", "Key").Choice({ "auto-lock", "color" }).HideChoices(); });
         Add("secret", sdk::CommandFlag::Hidden, {});
         Add("list", 0, {}, { "l" });
     }
@@ -158,10 +160,10 @@ using Texts = std::vector<std::string>;
 TEST_CASE("the first word completes to commands and aliases offered here")
 {
     Fixture f;
-    CHECK(f.Texts("c") == Texts{ "cat", "cd" });
+    CHECK(f.Texts("c") == Texts{ "cat", "cd", "conf" });
     CHECK(f.Texts("l") == Texts{ "l", "list" });
     CHECK(f.Texts("sec").empty()); // hidden
-    CHECK(f.Texts("").size() == 10);
+    CHECK(f.Texts("").size() == 11);
     // Inside a nested shell only its commands are offered.
     CHECK(f.Texts("", DispatchMode::Nested(sdk::CommandFlag::EntryScoped)) == Texts{ "cat", "field", "help" });
 
@@ -184,6 +186,7 @@ TEST_CASE("an option's value completes from its choices")
 {
     Fixture f;
     CHECK(f.Texts("cat --format ") == Texts{ "json", "table" });
+    CHECK(f.Texts("conf a") == Texts{ "auto-lock" }); // hidden from help, but still completed
     CHECK(f.Texts("cat -f j") == Texts{ "json" });
     // After the value, positionals again.
     f.Unlock();
@@ -289,7 +292,7 @@ TEST_CASE("profiles, commands and files complete by kind")
 {
     Fixture f;
     CHECK(f.Texts("use ") == Texts{ "alice", "bob" });
-    CHECK(f.Texts("help c") == Texts{ "cat", "cd" });
+    CHECK(f.Texts("help c") == Texts{ "cat", "cd", "conf" });
 
     std::ofstream(f.home.dir / "dump.xml") << "x";
     std::filesystem::create_directory(f.home.dir / "sub");

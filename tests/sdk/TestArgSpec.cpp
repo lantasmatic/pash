@@ -302,3 +302,13 @@ TEST_CASE("the host reads the spec back")
     ArgSpec moved = std::move(spec);
     CHECK(moved.FindSubcommand("rename") == &rename); // subcommands are stable across moves
 }
+
+TEST_CASE("HideChoices() needs choices, and Integer() forgets it")
+{
+    sdk::ArgSpec spec;
+    CHECK_THROWS_AS(spec.Option("a", "-a", "").HideChoices(), std::invalid_argument);
+    sdk::ArgRef hidden = spec.Option("b", "-b", "").Choice({ "x", "y" }).HideChoices();
+    CHECK(hidden.Def().choicesHidden);
+    CHECK_FALSE(spec.Option("c", "-c", "").Choice({ "x" }).HideChoices().Integer().Def().choicesHidden);
+    spec.Validate();
+}

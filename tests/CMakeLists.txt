@@ -262,6 +262,17 @@ pash_add_cli_test(config-disabled-plugin ARGS plugins EXPECT_CODE 0 CONFIG "disa
                   EXPECT_STDOUT "disabled +test-good.*disabled in pash.conf" REJECT_STDERR "'test-good'" WITH_TEST_PLUGINS)
 pash_add_cli_test(config-disabled-plugin-gone ARGS test-echo hi EXPECT_CODE 2 CONFIG "disabled-plugins = test-good"
                   EXPECT_STDERR "unknown command" WITH_TEST_PLUGINS)
+# The config command
+pash_add_cli_test(config-get ARGS config auto-lock EXPECT_CODE 0 CONFIG "auto-lock = 7" EXPECT_STDOUT "^7$")
+pash_add_cli_test(config-get-default ARGS config clipboard-clear EXPECT_CODE 0 EXPECT_STDOUT "^30$")
+pash_add_cli_test(config-list ARGS config EXPECT_CODE 0 CONFIG "color = never"
+                  EXPECT_STDOUT "^color +never$" REJECT_STDOUT "\\[[0-9]+m")
+pash_add_cli_test(config-bad-value ARGS config color sometimes EXPECT_CODE 2
+                  EXPECT_STDERR "pash: config: color must be auto, always or never")
+pash_add_cli_test(config-unknown-key ARGS config colour never EXPECT_CODE 2
+                  EXPECT_STDERR "pash: config: key: 'colour' is not a valid KEY$" REJECT_STDERR "auto-lock")
+pash_add_cli_test(config-keys ARGS config --keys EXPECT_CODE 0 EXPECT_STDOUT "^auto-lock = 10$")
+pash_add_cli_test(config-help-brief ARGS config --help EXPECT_CODE 0 EXPECT_STDOUT "--keys" REJECT_STDOUT "auto-lock")
 # Plugins are never loaded from inside the vault directory, which may be synced from a git remote.
 pash_add_cli_test(plugin-dir-inside-vault ARGS --plugin-dir "${PASH_TEST_HOMES}/plugin-dir-inside-vault/vault/x" help
                   EXPECT_CODE 0 EXPECT_STDERR "not loading plugins from .*inside the vault directory")

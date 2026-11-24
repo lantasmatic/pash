@@ -110,6 +110,13 @@ public:
 
     const Config& Settings() const noexcept;
 
+    /**
+     * @brief Read pash.conf again, after `config` changed it, and apply what a running shell can: the color (unless
+     * --color was given), auto-lock and clipboard-clear. The other keys take effect at the next start.
+     * @return The warnings about pash.conf.
+     */
+    std::vector<std::string> ReloadConfig();
+
     const ProfileStore& Profiles() const;
 
     UnlockChain& Unlock();

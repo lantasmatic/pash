@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -45,5 +46,57 @@ Config ParseConfig(std::string_view text, std::string_view origin, std::vector<s
  * defaults with a warning.
  */
 Config LoadConfig(const std::filesystem::path& file, std::vector<std::string>& warnings);
+
+/**
+ * @brief The text of a pash.conf, or nothing if there is none.
+ * @throws core::IoError If it cannot be read, or is larger than 1 MiB.
+ */
+std::optional<std::string> ReadConfigText(const std::filesystem::path& file);
+
+/**
+ * @brief A key of pash.conf, as `config` describes it.
+ */
+struct ConfigKey
+{
+    std::string_view name;
+    std::string_view defaultValue; ///< As `config` shows it; empty for "none".
+    std::string_view help;
+    bool live; ///< Whether the running interactive shell applies a change at once, rather than at the next start.
+};
+
+/**
+ * @brief Every key, in the order `config` lists them.
+ */
+std::span<const ConfigKey> ConfigKeys() noexcept;
+
+/**
+ * @return Null for an unknown key.
+ */
+const ConfigKey* FindConfigKey(std::string_view name) noexcept;
+
+/**
+ * @brief A key's value in a Config, as it would be written in pash.conf (e.g. "10" for auto-lock).
+ */
+std::string ConfigValue(const Config& config, std::string_view key);
+
+/**
+ * @brief Check a value the way ParseConfig() reads it.
+ * @return What is wrong with it, or empty. Line breaks and control characters are always wrong: a value is one line.
+ */
+std::string CheckConfigValue(std::string_view key, std::string_view value);
+
+/**
+ * @brief The keys set in a pash.conf text, valid or not, in no particular order.
+ */
+std::vector<std::string> KeysInConfig(std::string_view text);
+
+/**
+ * @brief The text of a pash.conf with one key set, or removed.
+ * @details Every other line stays byte for byte: comments, blank lines, other keys and even lines pash does not
+ * understand. A key set more than once keeps only its last line, which gets the new value. A key not there yet is
+ * appended. Lines end the way the file's do (LF, or CRLF).
+ * @param value The new value, already checked (CheckConfigValue()); nothing removes the key.
+ */
+std::string EditConfigText(std::string_view text, std::string_view key, std::optional<std::string_view> value);
 
 } // namespace pash::shell
