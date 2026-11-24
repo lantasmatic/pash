@@ -1,0 +1,170 @@
+/**
+ * @file FakeContext.h
+ * @brief A minimal sdk::Context for testing commands and SDK helpers without the shell.
+ */
+
+#pragma once
+
+#include <pash/core/Vault.h>
+#include <pash/core/VaultPath.h>
+#include <pash/sdk/Context.h>
+#include <pash/sdk/Error.h>
+
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace pash::sdk::test
+{
+
+class FakeSession final : public Session
+{
+public:
+    bool interactive = false;
+    core::VaultPath cwd;
+    core::VaultPath previous;
+    std::optional<core::VaultPath> scope;
+    std::vector<core::VaultPath> results;
+
+    bool IsInteractive() const override
+    {
+        return interactive;
+    }
+
+    const core::VaultPath& Cwd() const override
+    {
+        return cwd;
+    }
+
+    const core::VaultPath& PreviousCwd() const override
+    {
+        return previous;
+    }
+
+    void SetCwd(const core::VaultPath& path) override
+    {
+        previous = std::exchange(cwd, path);
+    }
+
+    core::VaultPath Resolve(std::string_view userPath) const override
+    {
+        return core::VaultPath::Parse(userPath, cwd);
+    }
+
+    std::optional<core::VaultPath> Scope() const override
+    {
+        return scope;
+    }
+
+    void SetResults(std::vector<core::VaultPath> paths) override
+    {
+        results = std::move(paths);
+    }
+};
+
+class FakeServices final : public Services
+{
+public:
+    Clipboard& GetClipboard() override
+    {
+        throw Error(ExitCode::Error, "no clipboard in tests");
+    }
+
+    ExitCode RunNested(const NestedShellSpec&) override
+    {
+        throw Error(ExitCode::Error, "no nested shells in tests");
+    }
+};
+
+/**
+ * @brief Grants `granted`, writes to string streams, and serves `vault` at Read and Write.
+ */
+class FakeContext final : public Context
+{
+public:
+    explicit FakeContext(Access granted = Access::None) : _console(_out, _err), _granted(granted)
+    {
+    }
+
+    FakeSession session;
+    FakeServices services;
+    ProfileInfo profile{ "tester", "/nonexistent/tester", "/nonexistent/tester/pash.db" };
+    core::Vault vault;
+    bool yes = false;
+
+    Access Granted() const override
+    {
+        return _granted;
+    }
+
+    console::Console& GetConsole() override
+    {
+        return _console;
+    }
+
+    Session& GetSession() override
+    {
+        return session;
+    }
+
+    Services& GetServices() override
+    {
+        return services;
+    }
+
+    const ProfileInfo& GetProfile() override
+    {
+        Need(Access::Profile);
+        return profile;
+    }
+
+    const core::Vault& GetVault() override
+    {
+        Need(Access::Read);
+        return vault;
+    }
+
+    core::Vault& EditVault() override
+    {
+        Need(Access::Write);
+        return vault;
+    }
+
+    bool Confirm(std::string_view) override
+    {
+        if (!yes)
+        {
+            throw Error(ExitCode::NeedsInteraction, "confirmation needed", "pass --yes");
+        }
+        return true;
+    }
+
+    std::string Output() const
+    {
+        return _out.str();
+    }
+
+    std::string Errors() const
+    {
+        return _err.str();
+    }
+
+private:
+    void Need(Access level) const
+    {
+        if (_granted < level)
+        {
+            throw AccessDenied(_granted, level);
+        }
+    }
+
+    std::ostringstream _out;
+    std::ostringstream _err;
+    console::Console _console;
+    Access _granted;
+};
+
+} // namespace pash::sdk::test

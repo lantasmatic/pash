@@ -61,6 +61,13 @@ public:
     virtual Access Required(const Arguments& args) const;
 
     /**
+     * @brief Flags needed for these arguments, on top of CommandInfo::flags.
+     * @details Called after a successful parse, like Required(). The host uses `Info().flags | Flags(args)`, so a
+     * command can, for example, be Destructive only with one option. The default adds none.
+     */
+    virtual std::uint32_t Flags(const Arguments& args) const;
+
+    /**
      * @brief Run the command.
      * @param ctx Grants exactly the access the host resolved for this run.
      * @param args The parsed and checked arguments.

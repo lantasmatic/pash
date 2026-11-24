@@ -6,8 +6,8 @@
 namespace pash::sdk
 {
 
-SimpleCommand::SimpleCommand(CommandInfo info, DefineFn define, RunFn run, RequiredFn required)
-    : _info(std::move(info)), _define(define), _run(run), _required(required)
+SimpleCommand::SimpleCommand(CommandInfo info, DefineFn define, RunFn run, RequiredFn required, FlagsFn flags)
+    : _info(std::move(info)), _define(define), _run(run), _required(required), _flags(flags)
 {
     if (!_run)
     {
@@ -33,6 +33,11 @@ void SimpleCommand::Define(ArgSpec& spec) const
 Access SimpleCommand::Required(const Arguments& args) const
 {
     return _required ? _required(args) : Access::None;
+}
+
+std::uint32_t SimpleCommand::Flags(const Arguments& args) const
+{
+    return _flags ? _flags(args) : CommandFlag::None;
 }
 
 ExitCode SimpleCommand::Run(Context& ctx, const Arguments& args) const

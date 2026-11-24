@@ -15,22 +15,31 @@ file(
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+list(REMOVE_ITEM shell_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
 
-pash_add_executable(
-    pash
-    SOURCES
-        ${shell_sources}
-        "${shell_generated_dir}/BuildConfig.h"
-    DEPS
+# Everything but main() is an internal static library, so the unit tests can link the shell's
+# modules (dispatcher, session, REPL, ...) and drive them in-process. It is never installed.
+add_library(pash-shell-internal STATIC ${shell_sources} "${shell_generated_dir}/BuildConfig.h")
+pash_configure_target(pash-shell-internal)
+target_include_directories(
+    pash-shell-internal
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${shell_generated_dir}"
+)
+target_link_libraries(
+    pash-shell-internal
+    PUBLIC
         pash::sdk
         cloader::cloader
         # CLI11 is private to the shell: the root parser and ArgParser. Plugins never see it (ARCHITECTURE.md §9.9).
         CLI11::CLI11
 )
 
-target_include_directories(
+pash_add_executable(
     pash
-    PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${shell_generated_dir}"
+    SOURCES
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp"
+    DEPS
+        pash-shell-internal
 )

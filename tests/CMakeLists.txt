@@ -23,10 +23,6 @@ foreach(suite IN LISTS unit_test_suites)
 endforeach()
 file(GLOB unit_test_sources CONFIGURE_DEPENDS ${unit_test_patterns})
 
-# The shell is an executable, so the shell suite compiles the shell sources it tests directly. Only
-# sources that depend on nothing else in the shell belong here.
-set(shell_tested_sources "${PROJECT_SOURCE_DIR}/pash/shell/src/ArgParser.cpp")
-
 # The console's internals are hidden in its shared library. The console suite compiles the internal
 # sources it tests directly; they define nothing exported, so they do not clash with the library.
 set(console_tested_sources
@@ -34,20 +30,22 @@ set(console_tested_sources
     "${PROJECT_SOURCE_DIR}/pash/console/src/Renderer.cpp"
 )
 
-add_executable(pash-unit-tests ${unit_test_sources} ${shell_tested_sources} ${console_tested_sources})
+add_executable(pash-unit-tests ${unit_test_sources} ${console_tested_sources})
 pash_configure_target(pash-unit-tests)
 target_include_directories(
     pash-unit-tests
     PRIVATE
-        "${PROJECT_SOURCE_DIR}/pash/shell/src"
         "${PROJECT_SOURCE_DIR}/pash/console/src"
+        # The console tests' fake terminal and the core tests' temporary directories are shared with the shell suite.
+        "${CMAKE_CURRENT_SOURCE_DIR}"
 )
+# The shell suite links the shell's modules: everything but main() is the internal library pash-shell-internal.
 target_link_libraries(
     pash-unit-tests
     PRIVATE
         pash::algo
         pash::sdk
-        CLI11::CLI11
+        pash-shell-internal
         doctest::doctest_with_main
 )
 if(PASH_PLATFORM_WINDOWS)
