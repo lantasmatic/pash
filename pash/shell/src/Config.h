@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <pash/sdk/ArgSpec.h>
+
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -32,15 +34,16 @@ struct Config
     bool allowUserPlugins = false;              ///< allow-user-plugins
     std::vector<std::string> disabledPlugins;   ///< disabled-plugins, comma-separated
 
-    /// Every key with a dot, as written: settings of plugins, which pash never checks (Context::Setting()).
-    std::map<std::string, std::string, std::less<>> pluginSettings;
+    /// Every key pash.conf sets, with its value as written: pash's own once checked, and the plugins' (keys with a
+    /// dot) unchecked, for Context::Setting().
+    std::map<std::string, std::string, std::less<>> values;
 };
 
 /**
  * @brief Parse the text of a pash.conf.
  * @details One `key = value` per line. Lines whose first non-blank character is `#` are comments, and blank lines are
  * ignored; a `#` anywhere else is part of the value. Keys and values are trimmed. A key with a dot belongs to a plugin
- * and is kept as written, unchecked (Config::pluginSettings). Unknown keys, bad values, duplicate keys and lines
+ * and is kept as written, unchecked: plugins are not loaded yet. Unknown keys, bad values, duplicate keys and lines
  * without `=` are reported as warnings ("<origin>:<line>: ...") and otherwise ignored: a mistake in pash.conf never
  * stops pash.
  * @param origin Names the file in warnings.
@@ -60,25 +63,31 @@ Config LoadConfig(const std::filesystem::path& file, std::vector<std::string>& w
 std::optional<std::string> ReadConfigText(const std::filesystem::path& file);
 
 /**
- * @brief A key of pash.conf, as `config` describes it.
+ * @brief A key of pash.conf: one of pash's own, or a plugin setting as its command declares it. `config` treats both
+ * the same way.
  */
 struct ConfigKey
 {
-    std::string_view name;
-    std::string_view defaultValue; ///< As `config` shows it; empty for "none".
-    std::string_view help;
-    bool live; ///< Whether the running interactive shell applies a change at once, rather than at the next start.
+    /// The key, what it does, its default (as `config` shows it; empty for "none"), and the check of its values.
+    sdk::SettingDef setting;
+
+    /// Whether the running interactive shell applies a change at once, rather than at the next start. Plugin settings
+    /// always are: they are read when used.
+    bool live = true;
+
+    /// For pash's own keys: put a value the check accepted into the typed fields of Config.
+    std::function<void(Config&, std::string_view)> store;
 };
 
 /**
- * @brief Every key, in the order `config` lists them.
+ * @brief pash's own keys, in the order `config` lists them.
  */
-std::span<const ConfigKey> ConfigKeys() noexcept;
+std::span<const ConfigKey> ConfigKeys();
 
 /**
- * @return Null for an unknown key.
+ * @return Null for an unknown key, and for every plugin key.
  */
-const ConfigKey* FindConfigKey(std::string_view name) noexcept;
+const ConfigKey* FindConfigKey(std::string_view name);
 
 /**
  * @brief Whether a key of pash.conf belongs to a plugin: it has a dot.
@@ -86,22 +95,16 @@ const ConfigKey* FindConfigKey(std::string_view name) noexcept;
 bool IsPluginKey(std::string_view key) noexcept;
 
 /**
- * @brief A key's value in a Config, as it would be written in pash.conf (e.g. "10" for auto-lock). For a plugin key,
- * what pash.conf has, or empty.
+ * @brief A key's value: what pash.conf sets, as written, or else its default.
  */
-std::string ConfigValue(const Config& config, std::string_view key);
+std::string ConfigValue(const Config& config, const ConfigKey& key);
 
 /**
- * @brief Check a value the way ParseConfig() reads it.
- * @return What is wrong with it, or empty. Line breaks and control characters are always wrong: a value is one line.
- * Anything else goes for a plugin key.
+ * @brief Check a value before it is written to pash.conf.
+ * @return What is wrong with it, as a sentence that names the key, or empty. A value is one line of UTF-8 without
+ * control characters; then the key's own check applies. A check that throws is a problem too.
  */
-std::string CheckConfigValue(std::string_view key, std::string_view value);
-
-/**
- * @brief The keys set in a pash.conf text, valid or not, in no particular order.
- */
-std::vector<std::string> KeysInConfig(std::string_view text);
+std::string CheckConfigValue(const ConfigKey& key, std::string_view value);
 
 /**
  * @brief The text of a pash.conf with one key set, or removed.

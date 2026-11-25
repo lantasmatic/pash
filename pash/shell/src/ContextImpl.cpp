@@ -98,9 +98,9 @@ std::optional<std::string> ContextImpl::Setting(std::string_view key) const
     {
         return std::nullopt; // pash's own settings are not for plugins
     }
-    const auto& settings = _shell->Settings().pluginSettings;
-    const auto found = settings.find(key);
-    return found == settings.end() ? std::nullopt : std::optional<std::string>(found->second);
+    const auto& values = _shell->Settings().values;
+    const auto found = values.find(key);
+    return found == values.end() ? std::nullopt : std::optional<std::string>(found->second);
 }
 
 Shell& ContextImpl::GetShell() const

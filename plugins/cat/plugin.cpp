@@ -33,7 +33,7 @@ public:
         spec.Setting("cat.results",
                      "true or false. In the interactive shell, `cat ENTRY` keeps the first ten values as $0 to $9, "
                      "sensitive ones too: `clip -r 1` copies the second",
-                     "false");
+                     "false", sdk::check::Boolean());
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override

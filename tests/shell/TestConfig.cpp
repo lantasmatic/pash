@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <pash/sdk/Settings.h>
+
 #include <chrono>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -89,7 +92,7 @@ TEST_CASE("mistakes in pash.conf are warnings with line numbers, never errors")
     CHECK(AnyContains(warnings, "pash.conf:5: clipboard-clear must be"));
     CHECK(AnyContains(warnings, "pash.conf:6: allow-user-plugins must be"));
     CHECK(AnyContains(warnings, "pash.conf:7: unlock-at-start must be true or false"));
-    CHECK(AnyContains(warnings, "pash.conf:8: 'bad name' is not a valid profile name"));
+    CHECK(AnyContains(warnings, "pash.conf:8: default-profile must be a valid profile name"));
     CHECK(AnyContains(warnings, "pash.conf:9: expected 'key = value'"));
     // Bad values leave the defaults in place.
     CHECK_FALSE(config.color);
@@ -178,56 +181,97 @@ TEST_CASE("a key with a dot belongs to a plugin, and is kept as written, uncheck
     // Only the repetition is a warning: what a plugin setting says is the plugin's business.
     REQUIRE(warnings.size() == 1);
     CHECK(AnyContains(warnings, "pash.conf:4: 'cat.results' is set again"));
-    CHECK(config.pluginSettings.size() == 3);
-    CHECK(config.pluginSettings.at("cat.results") == "yes");
-    CHECK(config.pluginSettings.at("git.remote.url") == "https://example.com/x.git");
-    CHECK(config.pluginSettings.at("Odd.Key").empty());
+    CHECK(config.values.size() == 3);
+    CHECK(config.values.at("cat.results") == "yes");
+    CHECK(config.values.at("git.remote.url") == "https://example.com/x.git");
+    CHECK(config.values.at("Odd.Key").empty());
 
     CHECK(IsPluginKey("cat.results"));
     CHECK_FALSE(IsPluginKey("auto-lock"));
-    CHECK(ConfigValue(config, "cat.results") == "yes");
-    CHECK(ConfigValue(config, "cat.nope").empty());
-    CHECK(CheckConfigValue("cat.results", "anything at all").empty());
-    CHECK(CheckConfigValue("cat.results", "two\nlines") == "a value is one line, without control characters");
+    CHECK_FALSE(FindConfigKey("cat.results")); // pash's own keys only
+}
+
+TEST_CASE("a plugin setting is checked as its command declares it, or takes any value")
+{
+    const ConfigKey declared{ .setting = { .key = "cat.results",
+                                           .help = "Keep the values",
+                                           .defaultValue = "false",
+                                           .check = pash::sdk::check::Boolean() },
+                              .live = true,
+                              .store = {} };
+    CHECK(CheckConfigValue(declared, "yes").empty());
+    CHECK(CheckConfigValue(declared, "maybe") == "cat.results must be true or false");
+    CHECK(CheckConfigValue(declared, "two\nlines") == "a value is one line, without control characters");
+    CHECK(ConfigValue(Config{}, declared) == "false");
+
+    const ConfigKey loose{ .setting = { .key = "x.y", .help = {}, .defaultValue = {}, .check = {} },
+                           .live = true,
+                           .store = {} };
+    CHECK(CheckConfigValue(loose, "anything at all").empty());
+
+    // A check that throws is a problem, not a crash.
+    const ConfigKey broken{ .setting = { .key = "x.z",
+                                         .help = {},
+                                         .defaultValue = {},
+                                         .check = [](std::string_view) -> std::string {
+                                             throw std::runtime_error("bug in the plugin");
+                                         } },
+                            .live = true,
+                            .store = {} };
+    CHECK(CheckConfigValue(broken, "1") == "x.z could not be checked: bug in the plugin");
 }
 
 TEST_CASE("CheckConfigValue takes a value exactly as ParseConfig would")
 {
-    CHECK(CheckConfigValue("auto-lock", "0").empty());
-    CHECK(CheckConfigValue("auto-lock", " 7 ").empty());
-    CHECK(CheckConfigValue("auto-lock", "-1").find("auto-lock must be") == 0);
-    CHECK(CheckConfigValue("color", "sometimes") == "color must be auto, always or never");
-    CHECK(CheckConfigValue("default-profile", "bad name").find("not a valid profile name") != std::string::npos);
-    CHECK(CheckConfigValue("default-profile", "").empty()); // empty: none
-    CHECK(CheckConfigValue("unlock-at-start", "yes").empty());
-    CHECK(CheckConfigValue("password-command", "secret-tool lookup pash alice").empty());
-    CHECK(CheckConfigValue("password-command", "a\nb") == "a value is one line, without control characters");
-    CHECK(CheckConfigValue("color", "never\x1b[31m").find("one line") != std::string::npos);
-    CHECK(CheckConfigValue("nope", "1") == "unknown key 'nope'");
+    const auto check = [](std::string_view key, std::string_view value) {
+        const ConfigKey* known = FindConfigKey(key);
+        REQUIRE(known);
+        return CheckConfigValue(*known, value);
+    };
+    CHECK(check("auto-lock", "0").empty());
+    CHECK(check("auto-lock", " 7 ").empty());
+    CHECK(check("auto-lock", "-1") == "auto-lock must be a whole number from 0 to 10080");
+    CHECK(check("clipboard-clear", "86401") == "clipboard-clear must be a whole number from 0 to 86400");
+    CHECK(check("color", "sometimes") == "color must be auto, always or never");
+    CHECK(check("default-profile", "bad name") == "default-profile must be a valid profile name");
+    CHECK(check("default-profile", "").empty()); // empty: none
+    CHECK(check("unlock-at-start", "yes").empty());
+    CHECK(check("unlock-at-start", "maybe") == "unlock-at-start must be true or false");
+    CHECK(check("password-command", "secret-tool lookup pash alice").empty());
+    CHECK(check("password-command", "a\nb") == "a value is one line, without control characters");
+    CHECK(check("color", "never\x1b[31m").find("one line") != std::string::npos);
 }
 
 TEST_CASE("every key is described, and its value shown as pash.conf would hold it")
 {
     for (const ConfigKey& key : ConfigKeys())
     {
-        CHECK(FindConfigKey(key.name) == &key);
-        CHECK_FALSE(key.help.empty());
-        // The default shown is what an empty pash.conf gives.
-        CHECK(ConfigValue(Config{}, key.name) == key.defaultValue);
-        // And it is a value pash.conf accepts, unless it means "none".
-        if (!key.defaultValue.empty())
-        {
-            CHECK(CheckConfigValue(key.name, key.defaultValue).empty());
-        }
+        CAPTURE(key.setting.key);
+        CHECK(FindConfigKey(key.setting.key) == &key);
+        CHECK_FALSE(key.setting.help.empty());
+        CHECK(key.store);
+        // The default is a value pash.conf accepts, and storing it changes nothing: it is what an empty pash.conf
+        // gives.
+        CHECK(CheckConfigValue(key, key.setting.defaultValue).empty());
+        Config stored;
+        key.store(stored, key.setting.defaultValue);
+        CHECK(stored.autoLock == Config{}.autoLock);
+        CHECK(stored.clipboardClear == Config{}.clipboardClear);
+        CHECK(stored.unlockAtStart == Config{}.unlockAtStart);
+        CHECK(stored.allowUserPlugins == Config{}.allowUserPlugins);
+        CHECK(ConfigValue(Config{}, key) == key.setting.defaultValue);
     }
     CHECK_FALSE(FindConfigKey("colour"));
 
+    // A value is shown as pash.conf has it; a bad one leaves the default.
     std::vector<std::string> warnings;
-    const Config config = ParseConfig("auto-lock = 3\ndisabled-plugins = a, b\nunlock-at-start = on\n", "x", warnings);
-    CHECK(ConfigValue(config, "auto-lock") == "3");
-    CHECK(ConfigValue(config, "disabled-plugins") == "a, b");
-    CHECK(ConfigValue(config, "unlock-at-start") == "true");
-    CHECK(KeysInConfig("# c\nauto-lock = 3\nnope=1\njunk\n") == std::vector<std::string>{ "auto-lock", "nope" });
+    const Config config =
+        ParseConfig("auto-lock = 3\ndisabled-plugins = a, b\nunlock-at-start = on\ncolor = pink\n", "x", warnings);
+    CHECK(ConfigValue(config, *FindConfigKey("auto-lock")) == "3");
+    CHECK(ConfigValue(config, *FindConfigKey("disabled-plugins")) == "a, b");
+    CHECK(ConfigValue(config, *FindConfigKey("unlock-at-start")) == "on");
+    CHECK(ConfigValue(config, *FindConfigKey("color")) == "auto");
+    CHECK_FALSE(config.values.contains("color"));
 }
 
 TEST_CASE("ReadConfigText: nothing for a missing file, the text otherwise")

@@ -36,95 +36,99 @@ std::string PathText(const std::filesystem::path& path)
 }
 
 /**
- * @brief The settings the commands declare (ArgSpec::Setting()), by key. pash never checks them.
+ * @brief Every key `config` knows: pash's own, then the settings the commands declare (ArgSpec::Setting()), by key.
  */
-std::map<std::string, const sdk::SettingDef*, std::less<>> Declared(const Shell& shell)
+std::vector<ConfigKey> KnownKeys(const Shell& shell)
 {
-    std::map<std::string, const sdk::SettingDef*, std::less<>> settings;
+    std::map<std::string_view, const sdk::SettingDef*> declared;
     for (const RegisteredCommand* command : shell.Registry().Commands())
     {
         for (const sdk::SettingDef& setting : command->spec.Settings())
         {
-            settings.emplace(setting.key, &setting);
+            declared.emplace(setting.key, &setting);
         }
     }
-    return settings;
+    std::vector<ConfigKey> keys(ConfigKeys().begin(), ConfigKeys().end());
+    for (const auto& [name, setting] : declared)
+    {
+        keys.push_back({ .setting = *setting, .live = true, .store = {} });
+    }
+    return keys;
 }
 
-void List(std::ostream& out, const Config& config, const std::vector<std::string>& configured, const Shell& shell)
+const ConfigKey* Find(const std::vector<ConfigKey>& keys, std::string_view name)
+{
+    const auto found =
+        std::find_if(keys.begin(), keys.end(), [name](const ConfigKey& key) { return key.setting.key == name; });
+    return found == keys.end() ? nullptr : &*found;
+}
+
+/**
+ * @brief The key named on the command line.
+ * @details A key with a dot that no command declares is still a plugin's: pash keeps plugin settings as written, so it
+ * has no default and takes any value. A new value needs a well-formed key; reading or removing takes any line
+ * pash.conf has.
+ */
+ConfigKey Resolve(const std::vector<ConfigKey>& keys, std::string_view name, bool writing)
+{
+    if (const ConfigKey* known = Find(keys, name))
+    {
+        return *known;
+    }
+    if (IsPluginKey(name) && (!writing || sdk::IsSettingKey(name)))
+    {
+        return { .setting = { .key = std::string(name), .help = {}, .defaultValue = {}, .check = {} },
+                 .live = true,
+                 .store = {} };
+    }
+    throw sdk::Error(ExitCode::Usage, "'" + console::EscapeControls(name) + "' is not a valid KEY",
+                     IsPluginKey(name) ? "a plugin setting is written <plugin>.<name>, in lower case"
+                                       : "run 'config --keys' to see every key");
+}
+
+/**
+ * @brief Every key with its value, and "default" where pash.conf does not set it. Then the plugin settings that
+ * pash.conf sets but no command declares.
+ */
+void List(std::ostream& out, const Config& config, const std::vector<ConfigKey>& keys)
 {
     console::Table table({ {}, {}, {} });
-    const auto row = [&](const std::string& key, const std::string& value, bool set) {
-        table.AddRow({ console::Cell(key, console::styles::Strong),
+    const auto row = [&](std::string_view name, const std::string& value) {
+        const bool set = config.values.contains(name);
+        table.AddRow({ console::Cell(console::EscapeControls(name), console::styles::Strong),
                        value.empty() ? console::Cell("(none)", console::styles::Muted)
                                      : console::Cell(console::EscapeControls(value)),
                        set ? console::Cell() : console::Cell("default", console::styles::Muted) });
     };
-    const auto isSet = [&](std::string_view key) {
-        return std::find(configured.begin(), configured.end(), key) != configured.end();
-    };
-    for (const ConfigKey& key : ConfigKeys())
+    for (const ConfigKey& key : keys)
     {
-        row(std::string(key.name), ConfigValue(config, key.name), isSet(key.name));
+        row(key.setting.key, ConfigValue(config, key));
     }
-    // Then the plugin settings: those the commands declare, and whatever else pash.conf sets.
-    std::map<std::string, std::string, std::less<>> plugins;
-    for (const auto& [key, setting] : Declared(shell))
+    for (const auto& [name, value] : config.values)
     {
-        plugins.emplace(key, setting->defaultValue);
-    }
-    for (const auto& [key, value] : config.pluginSettings)
-    {
-        plugins.insert_or_assign(key, value);
-    }
-    for (const auto& [key, value] : plugins)
-    {
-        row(console::EscapeControls(key), value, isSet(key));
+        if (!Find(keys, name))
+        {
+            row(name, value);
+        }
     }
     table.Print(out);
 }
 
 /**
  * @brief `config --keys`: every key with its default and what it does, one under the other, so long descriptions fit
- * a narrow terminal. The plugin settings come last.
+ * a narrow terminal.
  */
-void ListKeys(std::ostream& out, const Shell& shell)
+void ListKeys(std::ostream& out, const std::vector<ConfigKey>& keys)
 {
-    const auto describe = [&](std::string_view name, std::string_view defaultValue, std::string_view help) {
-        out << console::Styled{ std::string(name), console::styles::Strong };
-        if (!defaultValue.empty())
+    for (const ConfigKey& key : keys)
+    {
+        out << console::Styled{ key.setting.key, console::styles::Strong };
+        if (!key.setting.defaultValue.empty())
         {
-            out << console::Styled{ " = " + std::string(defaultValue), console::styles::Muted };
+            out << console::Styled{ " = " + key.setting.defaultValue, console::styles::Muted };
         }
-        out << "\n    " << help << '\n';
-    };
-    for (const ConfigKey& key : ConfigKeys())
-    {
-        describe(key.name, key.defaultValue, key.help);
+        out << "\n    " << key.setting.help << '\n';
     }
-    for (const auto& [key, setting] : Declared(shell))
-    {
-        describe(key, setting->defaultValue, setting->help);
-    }
-}
-
-/**
- * @brief Refuse a key that is neither pash's nor a plugin's.
- * @param writing A new value needs a well-formed plugin key; reading or removing takes any line pash.conf has.
- */
-void CheckKey(std::string_view key, bool writing)
-{
-    if (FindConfigKey(key))
-    {
-        return;
-    }
-    if (IsPluginKey(key) && (!writing || sdk::IsSettingKey(key)))
-    {
-        return;
-    }
-    throw sdk::Error(ExitCode::Usage, "'" + console::EscapeControls(key) + "' is not a valid KEY",
-                     IsPluginKey(key) ? "a plugin setting is written <plugin>.<name>, in lower case"
-                                      : "run 'config --keys' to see every key");
 }
 
 /**
@@ -179,57 +183,48 @@ ExitCode ConfigCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         out << PathText(file) << '\n';
         return ExitCode::Ok;
     }
+    const std::vector<ConfigKey> keys = KnownKeys(shell);
     if (args.Flag("keys"))
     {
-        ListKeys(out, shell);
+        ListKeys(out, keys);
         return ExitCode::Ok;
     }
 
-    const auto key = args.Get("key");
+    const auto name = args.Get("key");
     const auto value = args.Get("value");
-    if (args.Flag("unset") && !key)
+    if (args.Flag("unset") && !name)
     {
         throw sdk::Error(ExitCode::Usage, "--unset needs a KEY");
-    }
-    if (key)
-    {
-        CheckKey(*key, value.has_value());
     }
 
     const std::string text = ReadConfigText(file).value_or("");
     std::vector<std::string> ignored; // shown when pash started
     const Config config = ParseConfig(text, "pash.conf", ignored);
-    if (!key)
+    if (!name)
     {
-        List(out, config, KeysInConfig(text), shell);
+        List(out, config, keys);
         return ExitCode::Ok;
     }
+    const ConfigKey key = Resolve(keys, *name, value.has_value());
     if (!value && !args.Flag("unset"))
     {
-        if (IsPluginKey(*key) && !config.pluginSettings.contains(*key))
+        if (!config.values.contains(*name) && !Find(keys, *name))
         {
-            const auto declared = Declared(shell);
-            const auto found = declared.find(*key);
-            if (found == declared.end())
-            {
-                throw sdk::Error(ExitCode::Error, "'" + console::EscapeControls(*key) + "' is not set",
-                                 "a plugin describes its settings in its help");
-            }
-            out << found->second->defaultValue << '\n';
-            return ExitCode::Ok;
+            throw sdk::Error(ExitCode::Error, "'" + console::EscapeControls(*name) + "' is not set",
+                             "a plugin describes its settings in its help");
         }
-        out << ConfigValue(config, *key) << '\n';
+        out << ConfigValue(config, key) << '\n';
         return ExitCode::Ok;
     }
 
     if (value)
     {
-        if (const std::string problem = CheckConfigValue(*key, *value); !problem.empty())
+        if (const std::string problem = CheckConfigValue(key, *value); !problem.empty())
         {
-            throw sdk::Error(ExitCode::Usage, problem, "run 'config' to see every setting");
+            throw sdk::Error(ExitCode::Usage, problem, "run 'config --keys' to see what each setting takes");
         }
     }
-    const std::string edited = EditConfigText(text, *key, value);
+    const std::string edited = EditConfigText(text, *name, value);
     if (edited == text)
     {
         return ExitCode::Ok; // already so
@@ -237,10 +232,9 @@ ExitCode ConfigCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     Write(home, file, edited);
 
     (void)shell.ReloadConfig(); // the rest of the file was checked, and warned about, when pash started
-    const ConfigKey* described = FindConfigKey(*key);
-    if (ctx.GetSession().IsInteractive() && described && !described->live)
+    if (ctx.GetSession().IsInteractive() && !key.live)
     {
-        Notice(ctx, "'" + std::string(*key) + "' takes effect when pash starts again");
+        Notice(ctx, "'" + key.setting.key + "' takes effect when pash starts again");
     }
     return ExitCode::Ok;
 }

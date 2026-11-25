@@ -597,7 +597,7 @@ TEST_CASE("config --keys lists the keys; its help does not")
     CHECK(Contains(f.Out(), "default-profile\n    Profile used")); // no default: just the key
     for (const ConfigKey& key : ConfigKeys())
     {
-        CHECK(Contains(f.Out(), std::string(key.name)));
+        CHECK(Contains(f.Out(), key.setting.key));
     }
 
     f.ClearOutput();
@@ -614,7 +614,7 @@ TEST_CASE("config refuses what pash.conf would not take, and changes nothing the
     tests::WriteFile(file, "auto-lock = 5\n");
 
     CHECK(f.Run({ "config", "auto-lock", "soon" }) == sdk::ExitCode::Usage);
-    CHECK(Contains(f.Err(), "pash: config: auto-lock must be a number of minutes"));
+    CHECK(Contains(f.Err(), "pash: config: auto-lock must be a whole number from 0 to 10080"));
     CHECK(f.Run({ "config", "colour", "never" }) == sdk::ExitCode::Usage); // not a key
     CHECK(f.Run({ "config", "password-command", "a\nb" }) == sdk::ExitCode::Usage);
     CHECK(f.Run({ "config", "--unset" }) == sdk::ExitCode::Usage);
@@ -633,7 +633,7 @@ TEST_CASE("config reads, writes and removes plugin settings as they are, never c
     CHECK(f.Out() == "1\n");
     CHECK(f.Run({ "config", "x.colour", "any text at all" }) == sdk::ExitCode::Ok);
     CHECK(tests::ReadFile(file) == "x.y = 1\nx.colour = any text at all\n");
-    CHECK(f.shell.Settings().pluginSettings.at("x.colour") == "any text at all"); // applied at once
+    CHECK(f.shell.Settings().values.at("x.colour") == "any text at all"); // applied at once
 
     f.ClearOutput();
     CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);

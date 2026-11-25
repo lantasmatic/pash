@@ -5,8 +5,12 @@
 #include <pash/console/Style.h>
 #include <pash/console/Text.h>
 
+#include <algorithm>
+#include <charconv>
 #include <ostream>
 #include <string>
+#include <system_error>
+#include <utility>
 
 namespace pash::sdk
 {
@@ -40,5 +44,44 @@ bool BoolSetting(Context& ctx, std::string_view key, bool fallback)
                            << (fallback ? "true" : "false") << " applies\n";
     return fallback;
 }
+
+namespace check
+{
+
+SettingCheck Boolean()
+{
+    return [](std::string_view value) { return ParseBool(value) ? std::string() : "must be true or false"; };
+}
+
+SettingCheck Integer(std::int64_t min, std::int64_t max)
+{
+    return [min, max](std::string_view value) {
+        std::int64_t number = 0;
+        const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
+        if (error == std::errc() && end == value.data() + value.size() && number >= min && number <= max)
+        {
+            return std::string();
+        }
+        return "must be a whole number from " + std::to_string(min) + " to " + std::to_string(max);
+    };
+}
+
+SettingCheck OneOf(std::vector<std::string> words)
+{
+    return [words = std::move(words)](std::string_view value) {
+        if (std::find(words.begin(), words.end(), value) != words.end())
+        {
+            return std::string();
+        }
+        std::string list;
+        for (std::size_t i = 0; i < words.size(); ++i)
+        {
+            list += (i == 0 ? "" : i + 1 == words.size() ? " or " : ", ") + words[i];
+        }
+        return "must be " + list;
+    };
+}
+
+} // namespace check
 
 } // namespace pash::sdk
