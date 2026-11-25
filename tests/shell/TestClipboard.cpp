@@ -155,6 +155,30 @@ TEST_CASE("the helper clears the clipboard only if it still holds what pash copi
     CHECK(state->clears == 1);
 }
 
+#ifdef PASH_PLATFORM_WINDOWS
+TEST_CASE("on Windows, the native clipboard is chosen whatever the environment and the programs installed")
+{
+    System system;
+    console::test::FakeTerminal terminal({ 80, 24 });
+    CHECK(system.Detect() == "windows");
+    CHECK(system.Detect(&terminal) == "windows"); // before OSC 52
+
+    system.programs = { "wl-copy", "wl-paste", "xclip", "xsel", "pbcopy", "pbpaste" };
+    system.env["DISPLAY"] = ":0";
+    system.env["WAYLAND_DISPLAY"] = "wayland-0";
+    CHECK(system.Detect() == "windows");
+
+    // PASH_CLIPBOARD still chooses, or turns the clipboard off.
+    system.env["PASH_CLIPBOARD"] = "none";
+    CHECK(system.Detect() == "none: PASH_CLIPBOARD is 'none'");
+    system.env["PASH_CLIPBOARD"] = "xsel";
+    CHECK(system.Detect() == "xsel");
+    system.env["PASH_CLIPBOARD"] = "windows";
+    CHECK(system.Detect() == "windows");
+    system.env["PASH_CLIPBOARD"] = "auto";
+    CHECK(system.Detect() == "windows");
+}
+#else
 TEST_CASE("the clipboard is chosen from the environment and the programs installed")
 {
     System system;
@@ -197,9 +221,25 @@ TEST_CASE("OSC 52 is the last resort, and only on a terminal")
     CHECK(system.Detect(&terminal) == "osc52");
     terminal.vt = false;
     CHECK(system.Detect(&terminal).starts_with("none: "));
-    terminal.vt = true;
+    CHECK(system.Detect().starts_with("none: "));
+}
 
+TEST_CASE("the Windows clipboard exists only on Windows")
+{
+    System system;
+    system.env["PASH_CLIPBOARD"] = "windows";
+    CHECK(system.Detect() == "none: PASH_CLIPBOARD is 'windows', but the Windows clipboard exists only on Windows");
+}
+#endif
+
+TEST_CASE("OSC 52 can be chosen, and only with a terminal")
+{
+    System system;
+    console::test::FakeTerminal terminal({ 80, 24 });
+    terminal.vt = false;
     system.env["PASH_CLIPBOARD"] = "osc52";
+    CHECK(system.Detect(&terminal) == "none: PASH_CLIPBOARD is 'osc52', but OSC 52 needs a terminal");
+    terminal.vt = true;
     platform::DetectedClipboard osc = platform::DetectClipboard(system.Env(), system.Find(), &terminal);
     REQUIRE(osc.backend);
     CHECK_FALSE(osc.backend->CanRead());
@@ -213,7 +253,7 @@ TEST_CASE("OSC 52 is the last resort, and only on a terminal")
     CHECK(system.Detect(nullptr) == "none: PASH_CLIPBOARD is 'osc52', but OSC 52 needs a terminal");
 }
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 TEST_CASE("a clipboard program gets the text on stdin and gives it back on stdout")
 {
     // A stand-in for xclip that keeps the clipboard in a file.

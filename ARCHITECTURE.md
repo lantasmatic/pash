@@ -1183,7 +1183,7 @@ plugins never clash. The un-namespaced name also avoids cloader's namespace-macr
 
 ```cpp
 // pash/sdk/Plugin.h (sketch)
-#if defined(PASH_PLATFORM_WINDOWS)
+#ifdef PASH_PLATFORM_WINDOWS
 #define PASH_PLUGIN_EXPORT __declspec(dllexport)
 #else
 #define PASH_PLUGIN_EXPORT __attribute__((visibility("default")))
@@ -1931,7 +1931,7 @@ for every source in the tree:
 | `PASH_PLATFORM_POSIX` | macOS and Linux: the code in `src/posix/` |
 
 Exactly one of the first three is defined. Sources test them with
-`#if defined(PASH_PLATFORM_...)`, and CMake code tests the variables. Compiler macros such as
+`#ifdef PASH_PLATFORM_...`, and CMake code tests the variables. Compiler macros such as
 `_WIN32`, `__APPLE__` and `__linux__` are not used. These stay as they are, because they are not
 platform tests:
 - feature tests (`MADV_DONTDUMP`, `F_FULLFSYNC`);
@@ -1942,7 +1942,7 @@ platform tests:
 
 **Platform code** lives in `src/posix/` and `src/windows/` (`src/platform/` in the shell). CMake
 never chooses between them: every platform compiles every file, and each one wraps its whole
-contents in `#if defined(PASH_PLATFORM_POSIX)` or `#if defined(PASH_PLATFORM_WINDOWS)`. The
+contents in `#ifdef PASH_PLATFORM_POSIX` or `#ifdef PASH_PLATFORM_WINDOWS`. The
 other platform's file is then an empty translation unit, which is valid C++ and draws no
 warning. Small differences inside a shared file use the per-OS macros: for example,
 `Random.cpp` uses `getrandom` on Linux and `arc4random_buf` on macOS. Only link dependencies

@@ -10,8 +10,6 @@
 
 #include <doctest/doctest.h>
 
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -44,7 +42,7 @@ struct ReplFixture
     {
         if (!config.empty())
         {
-            std::ofstream(home.dir / "pash.conf") << config;
+            tests::WriteFile(home.dir / "pash.conf", config);
         }
         args = { "pash", "--home", home.dir.Path().string(), "--plugin-dir", PASH_TEST_PLUGIN_DIR };
         args.insert(args.end(), options.begin(), options.end());
@@ -307,9 +305,7 @@ TEST_CASE("config changes auto-lock in the running shell")
     CHECK(f.Run() == 0);
     CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
     CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
-    std::ifstream file(f.home.dir / "pash.conf");
-    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    CHECK(text == "auto-lock = 1\n");
+    CHECK(tests::ReadFile(f.home.dir / "pash.conf") == "auto-lock = 1\n");
 }
 
 TEST_CASE("lock and unlock in the REPL")

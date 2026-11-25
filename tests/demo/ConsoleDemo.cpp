@@ -29,7 +29,7 @@
 #include <thread>
 #include <vector>
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 #include <unistd.h>
 #endif
 
@@ -76,7 +76,7 @@ std::string Environment(const char* name, const char* fallback)
 
 std::string Hostname()
 {
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
     char name[256] = {};
     if (gethostname(name, sizeof(name) - 1) == 0 && name[0] != '\0')
     {

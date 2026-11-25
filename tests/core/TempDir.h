@@ -12,6 +12,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -86,6 +88,23 @@ inline std::span<const std::byte> Bytes(std::string_view text)
 inline std::string Text(std::span<const std::byte> bytes)
 {
     return { reinterpret_cast<const char*>(bytes.data()), bytes.size() };
+}
+
+/**
+ * @brief Write a file byte for byte: a text-mode stream would turn "\n" into "\r\n" on Windows.
+ */
+inline void WriteFile(const std::filesystem::path& file, std::string_view text)
+{
+    std::ofstream(file, std::ios::binary) << text;
+}
+
+/**
+ * @brief The bytes of a file, without line-ending translation.
+ */
+inline std::string ReadFile(const std::filesystem::path& file)
+{
+    std::ifstream stream(file, std::ios::binary);
+    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
 }
 
 } // namespace pash::tests

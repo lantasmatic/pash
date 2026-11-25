@@ -15,7 +15,6 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -563,22 +562,11 @@ TEST_CASE("passwd is profile passwd under its usual name")
     CHECK(Contains(f.Out(), "--rehash"));
 }
 
-namespace
-{
-
-std::string ReadText(const std::filesystem::path& file)
-{
-    std::ifstream stream(file, std::ios::binary);
-    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
-}
-
-} // namespace
-
 TEST_CASE("config lists, shows, sets and unsets the settings of pash.conf")
 {
     ShellFixture f;
     const std::filesystem::path file = f.home.dir / "pash.conf";
-    std::ofstream(file) << "# mine\ncolor = never\n";
+    tests::WriteFile(file, "# mine\ncolor = never\n");
 
     CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "color               never\n"));
@@ -590,10 +578,10 @@ TEST_CASE("config lists, shows, sets and unsets the settings of pash.conf")
     CHECK(f.Out() == "10\n");
 
     CHECK(f.Run({ "config", "auto-lock", "5" }) == sdk::ExitCode::Ok);
-    CHECK(ReadText(file) == "# mine\ncolor = never\nauto-lock = 5\n");
+    CHECK(tests::ReadFile(file) == "# mine\ncolor = never\nauto-lock = 5\n");
     CHECK(f.shell.Settings().autoLock == std::chrono::minutes(5)); // applied at once
     CHECK(f.Run({ "config", "--unset", "color" }) == sdk::ExitCode::Ok);
-    CHECK(ReadText(file) == "# mine\nauto-lock = 5\n");
+    CHECK(tests::ReadFile(file) == "# mine\nauto-lock = 5\n");
     CHECK_FALSE(f.shell.Settings().color);
 
     f.ClearOutput();
@@ -623,7 +611,7 @@ TEST_CASE("config refuses what pash.conf would not take, and changes nothing the
 {
     ShellFixture f;
     const std::filesystem::path file = f.home.dir / "pash.conf";
-    std::ofstream(file) << "auto-lock = 5\n";
+    tests::WriteFile(file, "auto-lock = 5\n");
 
     CHECK(f.Run({ "config", "auto-lock", "soon" }) == sdk::ExitCode::Usage);
     CHECK(Contains(f.Err(), "pash: config: auto-lock must be a number of minutes"));
@@ -632,7 +620,7 @@ TEST_CASE("config refuses what pash.conf would not take, and changes nothing the
     CHECK(f.Run({ "config", "--unset" }) == sdk::ExitCode::Usage);
     CHECK(f.Run({ "config", "--unset", "color", "never" }) == sdk::ExitCode::Usage);
     CHECK(f.Run({ "config", "--path", "color" }) == sdk::ExitCode::Usage);
-    CHECK(ReadText(file) == "auto-lock = 5\n");
+    CHECK(tests::ReadFile(file) == "auto-lock = 5\n");
 }
 
 TEST_CASE("config creates pash.conf, and the data home, privately")
@@ -640,24 +628,24 @@ TEST_CASE("config creates pash.conf, and the data home, privately")
     ShellFixture f;
     const std::filesystem::path file = f.home.dir / "pash.conf";
     CHECK(f.Run({ "config", "clipboard-clear", "0" }) == sdk::ExitCode::Ok);
-    CHECK(ReadText(file) == "clipboard-clear = 0\n");
+    CHECK(tests::ReadFile(file) == "clipboard-clear = 0\n");
     CHECK(f.shell.Settings().clipboardClear == std::chrono::seconds(0));
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
     CHECK((std::filesystem::status(file).permissions() & std::filesystem::perms::all) ==
           (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write));
 #endif
 }
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 TEST_CASE("config keeps a pash.conf that is a symlink, and changes the file it points to")
 {
     ShellFixture f;
     const std::filesystem::path real = f.home.dir / "dotfiles.conf";
-    std::ofstream(real) << "color = never\n";
+    tests::WriteFile(real, "color = never\n");
     std::filesystem::create_symlink(real, f.home.dir / "pash.conf");
     CHECK(f.Run({ "config", "color", "always" }) == sdk::ExitCode::Ok);
     CHECK(std::filesystem::is_symlink(f.home.dir / "pash.conf"));
-    CHECK(ReadText(real) == "color = always\n");
+    CHECK(tests::ReadFile(real) == "color = always\n");
 }
 #endif
 

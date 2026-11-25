@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 #include <unistd.h>
 #endif
 
@@ -323,7 +323,7 @@ TEST_CASE("TerminalPasswordSource asks on the terminal, twice for a new password
     }
 }
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 TEST_CASE("FdPasswordSource reads one line per password")
 {
     int fds[2];

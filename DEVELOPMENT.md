@@ -41,7 +41,7 @@ Options:
 Source files are found with `file(GLOB … CONFIGURE_DEPENDS …)`, so a new `.cpp` or `.h` under a
 component's `include/` or `src/` is built without editing CMake. Platform-specific files go in
 `src/posix/` or `src/windows/`. Every platform compiles them, so each one wraps its contents in
-`#if defined(PASH_PLATFORM_POSIX)` or `#if defined(PASH_PLATFORM_WINDOWS)`.
+`#ifdef PASH_PLATFORM_POSIX` or `#ifdef PASH_PLATFORM_WINDOWS`.
 
 Platform tests always use the macros the top-level `CMakeLists.txt` defines, never compiler
 macros such as `_WIN32` or `__APPLE__`:
