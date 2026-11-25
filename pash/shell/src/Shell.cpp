@@ -370,6 +370,22 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
     _dispatcher = std::make_unique<Dispatcher>(_registry, _console, *_session, _services, this);
     _dispatcher->SetAssumeYes(_options.yes);
     _services.SetNestedRunner([this](const sdk::NestedShellSpec& spec) { return GetRepl().RunNested(spec); });
+    if (_hooks)
+    {
+        _services.SetInputReader(_hooks->input);
+    }
+    else
+    {
+        _services.SetInputReader([](console::SecretSink& out) {
+            if (console::IsTty(console::Stream::In))
+            {
+                throw sdk::Error(sdk::ExitCode::Usage,
+                                 "--stdin: standard input is a terminal, so the value would be shown as it is typed",
+                                 "leave --stdin out to be asked with hidden input");
+            }
+            return platform::ReadLineFromFd(0, out);
+        });
+    }
     return std::nullopt;
 }
 

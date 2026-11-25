@@ -30,6 +30,10 @@ public:
             .Many();
         spec.Flag("show", "-s,--show", "Show sensitive values too");
         spec.Flag("note", "-n,--note", "Print only the note, as it is").Excludes("fields");
+        spec.Setting("cat.results",
+                     "true or false. In the interactive shell, `cat ENTRY` keeps the first ten values as $0 to $9, "
+                     "sensitive ones too: `clip -r 1` copies the second",
+                     "false");
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
@@ -51,7 +55,9 @@ public:
         const std::vector<std::string>& selectors = args.All("fields");
         if (selectors.empty())
         {
-            sdk::ui::PrintEntry(ctx, entry, { .show = show, .results = false });
+            // Results only last in the interactive shell, so a one-shot run never reads the setting.
+            const bool results = ctx.GetSession().IsInteractive() && sdk::BoolSetting(ctx, "cat.results", false);
+            sdk::ui::PrintEntry(ctx, entry, { .show = show, .results = results });
             return sdk::ExitCode::Ok;
         }
 

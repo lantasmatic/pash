@@ -1,6 +1,7 @@
 #include "Completer.h"
 
 #include "ArgParser.h"
+#include "Config.h"
 #include "Dispatcher.h"
 #include "Tokenizer.h"
 
@@ -390,6 +391,19 @@ console::Completion Completer::Complete(std::string_view line, std::size_t curso
                 }
                 break;
             }
+            case sdk::ValueKind::Setting:
+                for (const ConfigKey& key : ConfigKeys())
+                {
+                    candidates.Offer(std::string(key.name));
+                }
+                for (const RegisteredCommand* command : _registry.Commands())
+                {
+                    for (const sdk::SettingDef& setting : command->spec.Settings())
+                    {
+                        candidates.Offer(setting.key);
+                    }
+                }
+                break;
             case sdk::ValueKind::File: {
 #ifdef PASH_PLATFORM_WINDOWS
                 // Windows paths also use '\' (typed quoted, or as "\\"): split there too.

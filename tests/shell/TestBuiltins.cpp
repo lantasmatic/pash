@@ -623,6 +623,42 @@ TEST_CASE("config refuses what pash.conf would not take, and changes nothing the
     CHECK(tests::ReadFile(file) == "auto-lock = 5\n");
 }
 
+TEST_CASE("config reads, writes and removes plugin settings as they are, never checking them")
+{
+    ShellFixture f;
+    const std::filesystem::path file = f.home.dir / "pash.conf";
+    tests::WriteFile(file, "x.y = 1\n");
+
+    CHECK(f.Run({ "config", "x.y" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "1\n");
+    CHECK(f.Run({ "config", "x.colour", "any text at all" }) == sdk::ExitCode::Ok);
+    CHECK(tests::ReadFile(file) == "x.y = 1\nx.colour = any text at all\n");
+    CHECK(f.shell.Settings().pluginSettings.at("x.colour") == "any text at all"); // applied at once
+
+    f.ClearOutput();
+    CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "x.colour            any text at all\n"));
+    CHECK(Contains(f.Out(), "x.y                 1\n"));
+
+    // Nothing declares x.z, and pash.conf does not set it.
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "x.z" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Err(), "'x.z' is not set"));
+
+    // A new value needs a well-formed key; any key pash.conf has can still be read and removed.
+    CHECK(f.Run({ "config", "X.Y", "1" }) == sdk::ExitCode::Usage);
+    CHECK(Contains(f.Err(), "a plugin setting is written <plugin>.<name>, in lower case"));
+    CHECK(f.Run({ "config", "x.y", "two\nlines" }) == sdk::ExitCode::Usage);
+    tests::WriteFile(file, "Odd.Key = 2\nx.y = 1\n");
+    CHECK(f.Run({ "config", "--unset", "Odd.Key" }) == sdk::ExitCode::Ok);
+    CHECK(tests::ReadFile(file) == "x.y = 1\n");
+
+    // Plugin settings are read when they are used, so a change needs no restart.
+    f.ClearOutput();
+    CHECK(f.Repl({ "config", "x.y", "2" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(Contains(f.Err(), "takes effect"));
+}
+
 TEST_CASE("config creates pash.conf, and the data home, privately")
 {
     ShellFixture f;

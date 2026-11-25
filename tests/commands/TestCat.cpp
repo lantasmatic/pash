@@ -142,3 +142,79 @@ TEST_CASE("cat in a nested shell takes the entry from its scope")
     CHECK(f.Nested(core::VaultPath::Parse("/work/github"), { "cat" }) == sdk::ExitCode::Ok);
     CHECK(f.Out().starts_with("/work/github\n"));
 }
+
+TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0 to $9")
+{
+    CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    SessionImpl& session = f.shell.GetSession();
+
+    // Off by default.
+    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.ResultValue(0));
+    CHECK(f.Out().find("  0  user") != std::string::npos);
+
+    CHECK(f.Run({ "config", "cat.results", "true" }) == sdk::ExitCode::Ok);
+    f.ClearOutput();
+    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "/work/github\n"
+                     "  $0  user      tony\n"
+                     "  $1  password  ******\n"
+                     "  $2  notes     line one\n"
+                     "                line two\n");
+    REQUIRE(session.ResultValue(1));
+    CHECK(session.ResultValue(0)->View() == "tony");
+    CHECK(session.ResultValue(1)->View() == "hunter2"); // sensitive ones too, though shown masked
+    CHECK(session.ResultValue(2)->View() == "line one\nline two");
+
+    // A shorter entry replaces only the first slots, as every list does.
+    CHECK(f.Repl({ "cat", "/work/gitlab" }) == sdk::ExitCode::Ok);
+    CHECK(session.ResultValue(0)->View() == "tony");
+    REQUIRE(session.ResultValue(1));
+    CHECK(session.ResultValue(1)->View() == "hunter2");
+
+    // `clip -r` copies one without it ever being on the command line.
+    CHECK(f.Repl({ "clip", "-r", "1" }) == sdk::ExitCode::Ok);
+    CHECK(f.clipboard.state->text == "hunter2");
+
+    // Only the whole entry, and only in the interactive shell.
+    session.ClearResults();
+    CHECK(f.Repl({ "cat", "/work/github", "user" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.ResultValue(0));
+    CHECK(f.Run({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.ResultValue(0));
+}
+
+TEST_CASE("a cat.results that is not a boolean warns, and keeps nothing")
+{
+    CommandFixture f(FillVault);
+    CHECK(f.Run({ "config", "cat.results", "sometimes" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err().find("pash.conf: cat.results = 'sometimes' is not true or false; false applies") !=
+          std::string::npos);
+    CHECK_FALSE(f.shell.GetSession().ResultValue(0));
+    // A one-shot cat never reads it.
+    f.ClearOutput();
+    CHECK(f.Run({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err().empty());
+}
+
+TEST_CASE("cat documents its setting, and config knows it")
+{
+    CommandFixture f;
+    CHECK(f.Run({ "cat", "--help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("SETTINGS (pash.conf; change them with 'config'):\n"
+                       "  cat.results [false]             true or false.") != std::string::npos);
+    f.ClearOutput();
+    CHECK(f.Run({ "help", "cat" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("  cat.results [false]") != std::string::npos);
+
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "--keys" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("cat.results = false\n    true or false.") != std::string::npos);
+    f.ClearOutput();
+    CHECK(f.Run({ "config", "cat.results" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "false\n"); // the declared default
+    f.ClearOutput();
+    CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("cat.results         false   default\n") != std::string::npos);
+}

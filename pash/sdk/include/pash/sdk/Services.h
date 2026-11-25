@@ -1,6 +1,6 @@
 /**
  * @file Services.h
- * @brief Host services commands can use: the clipboard and nested shells (ARCHITECTURE.md §9.8).
+ * @brief Host services commands can use: the clipboard, standard input and nested shells (ARCHITECTURE.md §9.8).
  * @note Services::RunProcess() (for `git`) arrives with the plugins that need it, in roadmap phase 4.
  */
 
@@ -13,9 +13,15 @@
 #include <pash/core/VaultPath.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+
+namespace pash::console
+{
+class SecretSink;
+} // namespace pash::console
 
 namespace pash::sdk
 {
@@ -75,6 +81,22 @@ public:
     virtual ~Services();
 
     virtual Clipboard& GetClipboard() = 0;
+
+    /**
+     * @brief Read the next line of standard input, without its line break, straight into `out`: for `--stdin`.
+     * @details Nothing is read past the line, so after `--password-stdin` took the first line, this gets the next.
+     * @return False if the input had ended.
+     * @throws sdk::Error With ExitCode::Usage if standard input is a terminal: what is typed would be shown.
+     */
+    virtual bool ReadInputLine(console::SecretSink& out) = 0;
+
+    /**
+     * @brief Read the rest of standard input into `out`, lines joined with "\n" and without a final line break: for a
+     * text of several lines, such as a note.
+     * @throws sdk::Error With ExitCode::Usage if standard input is a terminal, and ExitCode::Error if the input is
+     * longer than `limit` bytes.
+     */
+    virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;
 
     /**
      * @brief Run a nested shell until the user leaves it with `exit`.

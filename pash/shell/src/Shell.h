@@ -45,6 +45,9 @@ struct ShellHooks
 
     /// Arranges the auto-clear; empty means the clipboard is never cleared automatically.
     ClipboardImpl::ClearScheduler scheduleClear;
+
+    /// Standard input for commands (`--stdin`); empty means there is none.
+    ServicesImpl::InputReader input;
 };
 
 class Shell

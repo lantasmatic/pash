@@ -74,6 +74,16 @@ CommandRegistry::AddResult CommandRegistry::Add(const sdk::Command& command, std
         result.error = "command '" + info.name + "' has an invalid argument spec: " + e.what();
         return result;
     }
+    // A plugin's settings are named after it, so two plugins never read each other's.
+    for (const sdk::SettingDef& setting : spec.Settings())
+    {
+        if (!setting.key.starts_with(plugin + "."))
+        {
+            result.error = "command '" + info.name + "' declares the setting '" + setting.key +
+                           "', which does not start with its plugin's name '" + plugin + ".'";
+            return result;
+        }
+    }
 
     auto entry = std::make_unique<RegisteredCommand>();
     entry->command = &command;

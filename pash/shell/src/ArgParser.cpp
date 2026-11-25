@@ -317,6 +317,53 @@ void Build(Parser& parser, CLI::App& app, const sdk::ArgSpec& spec, Mode mode)
     }
 }
 
+constexpr std::size_t kHelpColumn = 34; // where descriptions start, as in CLI11's lists
+constexpr std::size_t kHelpWidth = 58;  // how wide a description gets before it wraps
+
+/**
+ * @brief The settings a command reads, after its help: CLI11's footer would reflow them as a paragraph.
+ */
+std::string SettingsHelp(const sdk::ArgSpec& spec)
+{
+    if (spec.Settings().empty())
+    {
+        return {};
+    }
+    std::string text = "\nSETTINGS (pash.conf; change them with 'config'):\n";
+    for (const sdk::SettingDef& setting : spec.Settings())
+    {
+        std::string left = "  " + setting.key;
+        if (!setting.defaultValue.empty())
+        {
+            left += " [" + setting.defaultValue + "]";
+        }
+        if (left.size() + 2 > kHelpColumn)
+        {
+            text += left + '\n';
+            left.clear();
+        }
+        // Word-wrapped, each line in the description column.
+        std::string_view rest = setting.help;
+        do
+        {
+            std::size_t end = rest.size();
+            if (end > kHelpWidth)
+            {
+                const std::size_t space = rest.rfind(' ', kHelpWidth);
+                end = space == std::string_view::npos || space == 0 ? kHelpWidth : space;
+            }
+            text += left + std::string(kHelpColumn - left.size(), ' ') + std::string(rest.substr(0, end)) + '\n';
+            left.clear();
+            rest.remove_prefix(end);
+            while (!rest.empty() && rest.front() == ' ')
+            {
+                rest.remove_prefix(1);
+            }
+        } while (!rest.empty());
+    }
+    return text;
+}
+
 std::unique_ptr<Parser> MakeParser(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
                                    Mode mode)
 {
@@ -325,7 +372,7 @@ std::unique_ptr<Parser> MakeParser(const sdk::ArgSpec& spec, std::string_view pr
     parser->app.description(std::string(summary));
     // Wide enough for "-n,     --repeat N:1..9 [1]"; subcommands share the formatter.
     parser->app.formatter(std::make_shared<HelpFormatter>());
-    parser->app.get_formatter()->column_width(34);
+    parser->app.get_formatter()->column_width(kHelpColumn);
     Build(*parser, parser->app, spec, mode);
     return parser;
 }
@@ -480,6 +527,10 @@ ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::strin
             }
             result.status = ParseResult::Status::Help;
             result.text = selected->help(selected == &help->app ? std::string() : name.substr(0, name.rfind(' ')));
+            if (selected == &help->app)
+            {
+                result.text += SettingsHelp(spec);
+            }
         }
         else
         {
@@ -550,7 +601,7 @@ ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::strin
 
 std::string Help(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary)
 {
-    return MakeParser(spec, program, summary, Mode::Help)->app.help();
+    return MakeParser(spec, program, summary, Mode::Help)->app.help() + SettingsHelp(spec);
 }
 
 } // namespace pash::shell

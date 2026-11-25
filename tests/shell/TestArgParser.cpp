@@ -414,3 +414,30 @@ TEST_CASE("a command without arguments rejects any")
     Failed(spec, { "extra" });
     Failed(spec, { "-x" });
 }
+
+TEST_CASE("help lists the settings a command reads, after its options")
+{
+    sdk::ArgSpec spec;
+    spec.Flag("show", "-s,--show", "Show");
+    spec.Setting("test.results",
+                 "true or false. A description long enough that it has to wrap onto a second line "
+                 "of its own",
+                 "false");
+    spec.Setting("test.a-rather-long-setting-name", "Short");
+    spec.Subcommand("sub", "A subcommand");
+    const std::string help = shell::Help(spec, "pash test", "A test command");
+    CHECK(Contains(help, "\nSETTINGS (pash.conf; change them with 'config'):\n"
+                         "  test.results [false]            true or false. A description long enough that it has to\n"
+                         "                                  wrap onto a second line of its own\n"
+                         "  test.a-rather-long-setting-name\n"
+                         "                                  Short\n"));
+    CHECK(help.find("SETTINGS") > help.find("--show"));
+
+    const ParseResult top = ParseWith(spec, { "--help" });
+    REQUIRE(top.status == ParseResult::Status::Help);
+    CHECK(top.text == help);
+    // A subcommand's help is about the subcommand only.
+    const ParseResult sub = ParseWith(spec, { "sub", "--help" });
+    REQUIRE(sub.status == ParseResult::Status::Help);
+    CHECK_FALSE(Contains(sub.text, "SETTINGS"));
+}

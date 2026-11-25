@@ -63,6 +63,8 @@ std::string_view KindPlaceholder(ValueKind kind) noexcept
         return "PROFILE";
     case ValueKind::File:
         return "FILE";
+    case ValueKind::Setting:
+        return "KEY";
     }
     return {};
 }
@@ -429,8 +431,53 @@ ArgSpec& ArgSpec::RequireSubcommand(bool required)
     return *this;
 }
 
+ArgSpec& ArgSpec::Setting(std::string key, std::string help, std::string defaultValue)
+{
+    if (!IsSettingKey(key))
+    {
+        Fail("setting '" + key + "'", "invalid key (expected <plugin>.<name>, each part [a-z0-9][a-z0-9-]*)");
+    }
+    _settings.push_back({ std::move(key), std::move(help), std::move(defaultValue) });
+    return *this;
+}
+
 void ArgSpec::Validate() const
 {
+    for (std::size_t i = 0; i < _settings.size(); ++i)
+    {
+        if (!IsSettingKey(_settings[i].key))
+        {
+            Fail("setting '" + _settings[i].key + "'",
+                 "invalid key (expected <plugin>.<name>, each part [a-z0-9][a-z0-9-]*)");
+        }
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            if (_settings[j].key == _settings[i].key)
+            {
+                Fail("setting '" + _settings[i].key + "'", "declared twice");
+            }
+        }
+    }
+    // Settings belong to the command: a subcommand reads the same pash.conf.
+    std::vector<const ArgSpec*> pending;
+    for (const auto& sub : _subcommands)
+    {
+        pending.push_back(sub.get());
+    }
+    while (!pending.empty())
+    {
+        const ArgSpec* sub = pending.back();
+        pending.pop_back();
+        if (!sub->_settings.empty())
+        {
+            Fail("subcommand '" + sub->_name + "'", "settings are declared on the command, not on a subcommand");
+        }
+        for (const auto& nested : sub->_subcommands)
+        {
+            pending.push_back(nested.get());
+        }
+    }
+
     std::vector<const ArgDef*> inherited;
     ValidateTree(inherited);
 }
@@ -632,6 +679,31 @@ const std::vector<std::unique_ptr<ArgSpec>>& ArgSpec::Subcommands() const noexce
 bool ArgSpec::SubcommandRequired() const noexcept
 {
     return _requireSubcommand;
+}
+
+const std::vector<SettingDef>& ArgSpec::Settings() const noexcept
+{
+    return _settings;
+}
+
+bool IsSettingKey(std::string_view key) noexcept
+{
+    std::size_t parts = 0;
+    while (true)
+    {
+        const std::size_t dot = key.find('.');
+        if (!IsValidName(key.substr(0, dot)))
+        {
+            return false;
+        }
+        ++parts;
+        if (dot == std::string_view::npos)
+        {
+            break;
+        }
+        key.remove_prefix(dot + 1);
+    }
+    return parts >= 2;
 }
 
 const ArgDef* ArgSpec::Find(std::string_view name) const noexcept

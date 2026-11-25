@@ -235,6 +235,9 @@ pash_add_cli_test(kv-help-command ARGS help test-kv EXPECT_CODE 0 EXPECT_STDOUT 
 pash_add_cli_test(bad-spec-rejected ARGS test-bad-spec EXPECT_CODE 2 EXPECT_STDERR "invalid argument spec"
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(bad-spec-sibling-works ARGS test-fine EXPECT_CODE 0 EXPECT_STDOUT "^fine$" WITH_TEST_PLUGINS)
+pash_add_cli_test(foreign-setting-rejected ARGS test-foreign-setting EXPECT_CODE 2
+                  EXPECT_STDERR "declares the setting 'cat.results', which does not start with its plugin's name"
+                  WITH_TEST_PLUGINS)
 
 # Exceptions across the library boundary (ARCHITECTURE.md §9.6)
 pash_add_cli_test(typed-core-error ARGS test-throw-core EXPECT_CODE 1 EXPECT_STDERR "no such entry '/missing'"
@@ -317,7 +320,7 @@ pash_add_cli_test(config-list ARGS config EXPECT_CODE 0 CONFIG "color = never"
 pash_add_cli_test(config-bad-value ARGS config color sometimes EXPECT_CODE 2
                   EXPECT_STDERR "pash: config: color must be auto, always or never")
 pash_add_cli_test(config-unknown-key ARGS config colour never EXPECT_CODE 2
-                  EXPECT_STDERR "pash: config: key: 'colour' is not a valid KEY$" REJECT_STDERR "auto-lock")
+                  EXPECT_STDERR "pash: config: 'colour' is not a valid KEY$" REJECT_STDERR "auto-lock")
 pash_add_cli_test(config-keys ARGS config --keys EXPECT_CODE 0 EXPECT_STDOUT "^auto-lock = 10$")
 pash_add_cli_test(config-help-brief ARGS config --help EXPECT_CODE 0 EXPECT_STDOUT "--keys" REJECT_STDOUT "auto-lock")
 # Plugins are never loaded from inside the vault directory, which may be synced from a git remote.

@@ -312,3 +312,39 @@ TEST_CASE("HideChoices() needs choices, and Integer() forgets it")
     CHECK_FALSE(spec.Option("c", "-c", "").Choice({ "x" }).HideChoices().Integer().Def().choicesHidden);
     spec.Validate();
 }
+
+TEST_CASE("a command declares the settings it reads, on its own spec")
+{
+    sdk::ArgSpec spec;
+    spec.Setting("cat.results", "Keep the values", "false").Setting("cat.wide-view", "Wider");
+    CHECK_NOTHROW(spec.Validate());
+    REQUIRE(spec.Settings().size() == 2);
+    CHECK(spec.Settings()[0].key == "cat.results");
+    CHECK(spec.Settings()[0].defaultValue == "false");
+    CHECK(spec.Settings()[1].defaultValue.empty());
+
+    CHECK_THROWS_AS(spec.Setting("results", "No plugin"), std::invalid_argument);
+    CHECK_THROWS_AS(spec.Setting("Cat.results", "Upper case"), std::invalid_argument);
+    CHECK_THROWS_AS(spec.Setting("cat..results", "Empty part"), std::invalid_argument);
+    CHECK_THROWS_AS(spec.Setting("cat.results ", "A space"), std::invalid_argument);
+
+    spec.Setting("cat.results", "Again");
+    CHECK_THROWS_WITH_AS(spec.Validate(), doctest::Contains("declared twice"), std::invalid_argument);
+
+    sdk::ArgSpec parent;
+    parent.Subcommand("show", "Show").Setting("cat.show", "On a subcommand");
+    CHECK_THROWS_WITH_AS(parent.Validate(), doctest::Contains("not on a subcommand"), std::invalid_argument);
+}
+
+TEST_CASE("a setting key is <plugin>.<name>")
+{
+    CHECK(sdk::IsSettingKey("cat.results"));
+    CHECK(sdk::IsSettingKey("git.remote.url"));
+    CHECK(sdk::IsSettingKey("my-plugin.x2"));
+    CHECK_FALSE(sdk::IsSettingKey("cat"));
+    CHECK_FALSE(sdk::IsSettingKey("cat."));
+    CHECK_FALSE(sdk::IsSettingKey(".results"));
+    CHECK_FALSE(sdk::IsSettingKey("cat.-x"));
+    CHECK_FALSE(sdk::IsSettingKey("cat.Results"));
+    CHECK_FALSE(sdk::IsSettingKey(""));
+}
