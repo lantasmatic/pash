@@ -394,7 +394,7 @@ console::Completion Completer::Complete(std::string_view line, std::size_t curso
             case sdk::ValueKind::Setting:
                 for (const ConfigKey& key : ConfigKeys())
                 {
-                    candidates.Offer(std::string(key.name));
+                    candidates.Offer(key.setting.key);
                 }
                 for (const RegisteredCommand* command : _registry.Commands())
                 {

@@ -1,5 +1,8 @@
 #include "CommandTest.h"
 
+#include <filesystem>
+#include <fstream>
+
 using namespace pash;
 using namespace pash::shell;
 using namespace pash::shell::test;
@@ -184,10 +187,16 @@ TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0
     CHECK_FALSE(session.ResultValue(0));
 }
 
-TEST_CASE("a cat.results that is not a boolean warns, and keeps nothing")
+TEST_CASE("config checks cat.results; one written by hand that is not a boolean warns, and keeps nothing")
 {
     CommandFixture f(FillVault);
-    CHECK(f.Run({ "config", "cat.results", "sometimes" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "config", "cat.results", "sometimes" }) == sdk::ExitCode::Usage);
+    CHECK(f.Err().find("pash: config: cat.results must be true or false") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(f.home.dir / "pash.conf"));
+
+    std::ofstream(f.home.dir / "pash.conf") << "cat.results = sometimes\n";
+    (void)f.shell.ReloadConfig();
+    f.ClearOutput();
     CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
     CHECK(f.Err().find("pash.conf: cat.results = 'sometimes' is not true or false; false applies") !=
           std::string::npos);

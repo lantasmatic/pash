@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
+#include <exception>
 #include <fstream>
 #include <set>
 #include <system_error>
@@ -37,18 +38,17 @@ std::string_view Trim(std::string_view text)
     return text;
 }
 
-std::optional<std::int64_t> ParseCount(std::string_view value, std::int64_t max)
+std::int64_t Count(std::string_view value) noexcept
 {
     std::int64_t number = 0;
-    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
-    if (error != std::errc() || end != value.data() + value.size() || number < 0 || number > max)
-    {
-        return std::nullopt;
-    }
+    std::from_chars(value.data(), value.data() + value.size(), number); // checked before
     return number;
 }
 
-using sdk::ParseBool;
+std::optional<std::string> Optional(std::string_view value)
+{
+    return value.empty() ? std::nullopt : std::optional<std::string>(value);
+}
 
 std::vector<std::string> ParseList(std::string_view value)
 {
@@ -71,105 +71,92 @@ std::vector<std::string> ParseList(std::string_view value)
 }
 
 /**
- * @brief Set one key in a Config.
- * @return The problem with the value, or empty. An unknown key is a problem too.
+ * @brief pash's own keys: what each one means, how its values are checked, and where a value goes in Config.
  */
-std::string Apply(Config& config, std::string_view key, std::string_view value)
+const std::vector<ConfigKey>& Keys()
 {
-    if (IsPluginKey(key))
+    using sdk::SettingDef;
+    namespace check = sdk::check;
+    static const std::vector<ConfigKey> keys = {
+        { .setting = SettingDef{ .key = "default-profile",
+                                 .help = "Profile used when -u and PASH_USER are not given",
+                                 .defaultValue = "",
+                                 .check =
+                                     [](std::string_view value) {
+                                         return value.empty() || ProfileStore::IsValidName(value)
+                                                    ? std::string()
+                                                    : "must be a valid profile name";
+                                     } },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.defaultProfile = Optional(value); } },
+        { .setting = SettingDef{ .key = "color",
+                                 .help = "When to color output: auto (on a terminal), always or never",
+                                 .defaultValue = "auto",
+                                 .check = check::OneOf({ "auto", "always", "never" }) },
+          .live = true,
+          .store = [](Config& config, std::string_view value) { config.color = std::string(value); } },
+        { .setting = SettingDef{ .key = "auto-lock",
+                                 .help = "Minutes without input before the interactive shell locks the vault; 0: never",
+                                 .defaultValue = "10",
+                                 .check = check::Integer(0, kMaxAutoLockMinutes) },
+          .live = true,
+          .store = [](Config& config,
+                      std::string_view value) { config.autoLock = std::chrono::minutes(Count(value)); } },
+        { .setting = SettingDef{ .key = "clipboard-clear",
+                                 .help = "Seconds before a copied secret is cleared from the clipboard; 0: never",
+                                 .defaultValue = "30",
+                                 .check = check::Integer(0, kMaxClipboardSeconds) },
+          .live = true,
+          .store = [](Config& config,
+                      std::string_view value) { config.clipboardClear = std::chrono::seconds(Count(value)); } },
+        { .setting =
+              SettingDef{ .key = "password-command",
+                          .help = "Command whose output is the master password, e.g. secret-tool lookup pash alice",
+                          .defaultValue = "",
+                          .check = {} },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.passwordCommand = Optional(value); } },
+        { .setting = SettingDef{ .key = "unlock-at-start",
+                                 .help = "Ask for the master password when the interactive shell starts",
+                                 .defaultValue = "false",
+                                 .check = check::Boolean() },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.unlockAtStart = *sdk::ParseBool(value); } },
+        { .setting = SettingDef{ .key = "allow-user-plugins",
+                                 .help = "Load plugins from the plugins directory of the data home",
+                                 .defaultValue = "false",
+                                 .check = check::Boolean() },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.allowUserPlugins = *sdk::ParseBool(value); } },
+        { .setting = SettingDef{ .key = "disabled-plugins",
+                                 .help = "Plugins not to load, separated by commas",
+                                 .defaultValue = "",
+                                 .check = {} },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.disabledPlugins = ParseList(value); } },
+    };
+    return keys;
+}
+
+/**
+ * @brief What the key's own check says about a value, as a sentence that names the key, or empty.
+ */
+std::string Check(const ConfigKey& key, std::string_view value)
+{
+    if (!key.setting.check)
     {
-        config.pluginSettings.insert_or_assign(std::string(key), std::string(value));
+        return {};
     }
-    else if (key == "default-profile")
+    std::string problem;
+    try
     {
-        if (value.empty())
-        {
-            config.defaultProfile.reset();
-        }
-        else if (ProfileStore::IsValidName(value))
-        {
-            config.defaultProfile = std::string(value);
-        }
-        else
-        {
-            return "'" + console::EscapeControls(value) + "' is not a valid profile name";
-        }
+        problem = key.setting.check(value);
     }
-    else if (key == "color")
+    catch (const std::exception& e)
     {
-        if (value == "auto" || value == "always" || value == "never")
-        {
-            config.color = std::string(value);
-        }
-        else
-        {
-            return "color must be auto, always or never";
-        }
+        problem = std::string("could not be checked: ") + e.what();
     }
-    else if (key == "auto-lock")
-    {
-        if (const auto minutes = ParseCount(value, kMaxAutoLockMinutes))
-        {
-            config.autoLock = std::chrono::minutes(*minutes);
-        }
-        else
-        {
-            return "auto-lock must be a number of minutes from 0 to " + std::to_string(kMaxAutoLockMinutes);
-        }
-    }
-    else if (key == "clipboard-clear")
-    {
-        if (const auto seconds = ParseCount(value, kMaxClipboardSeconds))
-        {
-            config.clipboardClear = std::chrono::seconds(*seconds);
-        }
-        else
-        {
-            return "clipboard-clear must be a number of seconds from 0 to " + std::to_string(kMaxClipboardSeconds);
-        }
-    }
-    else if (key == "password-command")
-    {
-        if (value.empty())
-        {
-            config.passwordCommand.reset();
-        }
-        else
-        {
-            config.passwordCommand = std::string(value);
-        }
-    }
-    else if (key == "unlock-at-start")
-    {
-        if (const auto unlock = ParseBool(value))
-        {
-            config.unlockAtStart = *unlock;
-        }
-        else
-        {
-            return "unlock-at-start must be true or false";
-        }
-    }
-    else if (key == "allow-user-plugins")
-    {
-        if (const auto allow = ParseBool(value))
-        {
-            config.allowUserPlugins = *allow;
-        }
-        else
-        {
-            return "allow-user-plugins must be true or false";
-        }
-    }
-    else if (key == "disabled-plugins")
-    {
-        config.disabledPlugins = ParseList(value);
-    }
-    else
-    {
-        return "unknown key '" + console::EscapeControls(key) + "'";
-    }
-    return {};
+    return problem.empty() ? problem : key.setting.key + " " + problem;
 }
 
 } // namespace
@@ -215,10 +202,21 @@ Config ParseConfig(std::string_view text, std::string_view origin, std::vector<s
             warn("'" + shownKey + "' is set again; the last value wins");
         }
 
-        if (std::string problem = Apply(config, key, value); !problem.empty())
+        if (const ConfigKey* known = FindConfigKey(key))
         {
-            warn(problem);
+            if (std::string problem = Check(*known, value); !problem.empty())
+            {
+                warn(problem); // and the value before stays
+                continue;
+            }
+            known->store(config, value);
         }
+        else if (!IsPluginKey(key))
+        {
+            warn("unknown key '" + shownKey + "'");
+            continue;
+        }
+        config.values.insert_or_assign(std::string(key), std::string(value));
     }
     return config;
 }
@@ -264,18 +262,6 @@ Config LoadConfig(const std::filesystem::path& file, std::vector<std::string>& w
 namespace
 {
 
-constexpr ConfigKey kKeys[] = {
-    { "default-profile", "", "Profile used when -u and PASH_USER are not given", false },
-    { "color", "auto", "When to color output: auto (on a terminal), always or never", true },
-    { "auto-lock", "10", "Minutes without input before the interactive shell locks the vault; 0: never", true },
-    { "clipboard-clear", "30", "Seconds before a copied secret is cleared from the clipboard; 0: never", true },
-    { "password-command", "", "Command whose output is the master password, e.g. secret-tool lookup pash alice",
-      false },
-    { "unlock-at-start", "false", "Ask for the master password when the interactive shell starts", false },
-    { "allow-user-plugins", "false", "Load plugins from the plugins directory of the data home", false },
-    { "disabled-plugins", "", "Plugins not to load, separated by commas", false },
-};
-
 /**
  * @brief The key a line sets, or nothing for comments, blank lines and lines without '='.
  */
@@ -296,21 +282,17 @@ std::optional<std::string_view> KeyOf(std::string_view line)
 
 } // namespace
 
-std::span<const ConfigKey> ConfigKeys() noexcept
+std::span<const ConfigKey> ConfigKeys()
 {
-    return kKeys;
+    return Keys();
 }
 
-const ConfigKey* FindConfigKey(std::string_view name) noexcept
+const ConfigKey* FindConfigKey(std::string_view name)
 {
-    for (const ConfigKey& key : kKeys)
-    {
-        if (key.name == name)
-        {
-            return &key;
-        }
-    }
-    return nullptr;
+    const std::vector<ConfigKey>& keys = Keys();
+    const auto found =
+        std::find_if(keys.begin(), keys.end(), [name](const ConfigKey& key) { return key.setting.key == name; });
+    return found == keys.end() ? nullptr : &*found;
 }
 
 bool IsPluginKey(std::string_view key) noexcept
@@ -318,55 +300,13 @@ bool IsPluginKey(std::string_view key) noexcept
     return key.find('.') != std::string_view::npos;
 }
 
-std::string ConfigValue(const Config& config, std::string_view key)
+std::string ConfigValue(const Config& config, const ConfigKey& key)
 {
-    if (IsPluginKey(key))
-    {
-        const auto found = config.pluginSettings.find(key);
-        return found == config.pluginSettings.end() ? std::string() : found->second;
-    }
-    const auto boolean = [](bool value) { return std::string(value ? "true" : "false"); };
-    if (key == "default-profile")
-    {
-        return config.defaultProfile.value_or("");
-    }
-    if (key == "color")
-    {
-        return config.color.value_or("auto");
-    }
-    if (key == "auto-lock")
-    {
-        return std::to_string(config.autoLock.count());
-    }
-    if (key == "clipboard-clear")
-    {
-        return std::to_string(config.clipboardClear.count());
-    }
-    if (key == "password-command")
-    {
-        return config.passwordCommand.value_or("");
-    }
-    if (key == "unlock-at-start")
-    {
-        return boolean(config.unlockAtStart);
-    }
-    if (key == "allow-user-plugins")
-    {
-        return boolean(config.allowUserPlugins);
-    }
-    if (key == "disabled-plugins")
-    {
-        std::string list;
-        for (const std::string& name : config.disabledPlugins)
-        {
-            list += (list.empty() ? "" : ", ") + name;
-        }
-        return list;
-    }
-    return {};
+    const auto found = config.values.find(key.setting.key);
+    return found == config.values.end() ? key.setting.defaultValue : found->second;
 }
 
-std::string CheckConfigValue(std::string_view key, std::string_view value)
+std::string CheckConfigValue(const ConfigKey& key, std::string_view value)
 {
     for (const char c : value)
     {
@@ -380,23 +320,7 @@ std::string CheckConfigValue(std::string_view key, std::string_view value)
     {
         return "not valid UTF-8";
     }
-    Config scratch;
-    return Apply(scratch, key, Trim(value));
-}
-
-std::vector<std::string> KeysInConfig(std::string_view text)
-{
-    std::vector<std::string> keys;
-    while (!text.empty())
-    {
-        const std::size_t end = text.find('\n');
-        if (const auto key = KeyOf(text.substr(0, end)))
-        {
-            keys.emplace_back(*key);
-        }
-        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
-    }
-    return keys;
+    return Check(key, Trim(value));
 }
 
 std::string EditConfigText(std::string_view text, std::string_view key, std::optional<std::string_view> value)

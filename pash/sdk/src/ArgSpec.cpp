@@ -431,13 +431,13 @@ ArgSpec& ArgSpec::RequireSubcommand(bool required)
     return *this;
 }
 
-ArgSpec& ArgSpec::Setting(std::string key, std::string help, std::string defaultValue)
+ArgSpec& ArgSpec::Setting(std::string key, std::string help, std::string defaultValue, SettingCheck check)
 {
     if (!IsSettingKey(key))
     {
         Fail("setting '" + key + "'", "invalid key (expected <plugin>.<name>, each part [a-z0-9][a-z0-9-]*)");
     }
-    _settings.push_back({ std::move(key), std::move(help), std::move(defaultValue) });
+    _settings.push_back({ std::move(key), std::move(help), std::move(defaultValue), std::move(check) });
     return *this;
 }
 
