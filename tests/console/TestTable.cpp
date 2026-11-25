@@ -1,8 +1,12 @@
+#include <pash/console/Style.h>
 #include <pash/console/Table.h>
+#include <pash/console/Text.h>
 
 #include <doctest/doctest.h>
 
 #include <sstream>
+#include <string>
+#include <vector>
 
 using namespace pash::console;
 
@@ -68,4 +72,67 @@ TEST_CASE("PrintTree draws branches")
                          "|   |-- github\n"
                          "|   `-- gitlab\n"
                          "`-- personal\n");
+}
+
+namespace
+{
+
+std::string Columns(std::vector<ColumnItem> items, std::size_t width)
+{
+    std::ostringstream out;
+    PrintColumns(out, items, width);
+    return out.str();
+}
+
+std::vector<ColumnItem> Plain(std::initializer_list<const char*> texts)
+{
+    std::vector<ColumnItem> items;
+    for (const char* text : texts)
+    {
+        items.push_back({ {}, Cell(text) });
+    }
+    return items;
+}
+
+} // namespace
+
+TEST_CASE("PrintColumns fills columns downwards, in as few rows as fit")
+{
+    const auto items = Plain({ "home/", "work/", "github", "gitlab", "mail" });
+    CHECK(Columns(items, 80) == "home/  work/  github  gitlab  mail\n");
+    // 30 columns: two rows of three columns, filled downwards.
+    CHECK(Columns(items, 30) == "home/  github  mail\n"
+                                "work/  gitlab\n");
+    CHECK(Columns(items, 6) == "home/\nwork/\ngithub\ngitlab\nmail\n");
+    CHECK(Columns({}, 80).empty());
+    // Too wide for any width: one per line.
+    CHECK(Columns(Plain({ "a-very-long-name", "b" }), 4) == "a-very-long-name\nb\n");
+}
+
+TEST_CASE("PrintColumns right-aligns tags, measures wide characters and escapes")
+{
+    std::vector<ColumnItem> items;
+    for (int i = 1; i <= 10; ++i)
+    {
+        items.push_back({ "$" + std::to_string(i), Cell(i == 3 ? "\xE5\xAF\x86" : "x") });
+    }
+    items.push_back({ "$11", Cell("bad\x1b]52;c;x\x07") });
+    const std::string out = Columns(items, 40);
+    CHECK(out.find("\x1b") == std::string::npos);
+    CHECK(out.find(" $1 x") == 0); // padded to the width of "$11"
+    // A wide character counts as two columns, so its column is as wide as "$3 xx" would be.
+    CHECK(Columns({ { "$1", Cell("\xE5\xAF\x86") }, { "$2", Cell("y") } }, 80) == "$1 \xE5\xAF\x86  $2 y\n");
+}
+
+TEST_CASE("PrintColumns styles only on a colored stream")
+{
+    std::ostringstream plain;
+    PrintColumns(plain, std::vector<ColumnItem>{ { "$1", Cell("work/", styles::Group) } }, 80);
+    CHECK(plain.str() == "$1 work/\n");
+
+    std::ostringstream colored;
+    EnableColor(colored, ColorDepth::Basic);
+    PrintColumns(colored, std::vector<ColumnItem>{ { "$1", Cell("work/", styles::Group) } }, 80);
+    CHECK(colored.str().find("\x1b[") != std::string::npos);
+    CHECK(StripEscapes(colored.str()) == "$1 work/\n");
 }

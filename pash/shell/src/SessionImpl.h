@@ -9,6 +9,7 @@
 #include "Tokenizer.h"
 #include "UnlockChain.h"
 
+#include <pash/algo/SecureString.h>
 #include <pash/core/FileLock.h>
 #include <pash/core/VaultPath.h>
 #include <pash/core/VaultStore.h>
@@ -16,11 +17,13 @@
 #include <pash/sdk/Profile.h>
 #include <pash/sdk/Session.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,6 +78,7 @@ public:
     core::VaultPath Resolve(std::string_view userPath) const override;
     std::optional<core::VaultPath> Scope() const override;
     void SetResults(std::vector<core::VaultPath> results) override;
+    void SetValueResults(std::span<const std::string_view> values) override;
 
     // ---------- the host's side
 
@@ -83,24 +87,35 @@ public:
     void SetScope(std::optional<core::VaultPath> scope);
 
     /**
-     * @brief `$n` (1-based) as text, or nothing if there is no such result or it is gone (ResultGone()).
+     * @brief `$n` (0 to 9) as text: a path, or a value. Nothing if it is empty or gone (ResultGone()).
      */
     std::optional<std::string> Result(std::size_t n) const;
 
     /**
-     * @brief Whether `$n` was a result, but its node was removed or moved since. The numbers of the others stay.
+     * @brief `$n` if it is a path.
+     */
+    std::optional<core::VaultPath> ResultPath(std::size_t n) const;
+
+    /**
+     * @brief `$n` if it is a value, such as a password from `generate`; null otherwise.
+     */
+    const algo::SecureString* ResultValue(std::size_t n) const noexcept;
+
+    /**
+     * @brief Whether `$n` was a path whose node was removed or moved since. The numbers of the others stay.
      */
     bool ResultGone(std::size_t n) const noexcept;
 
     /**
-     * @brief `$N` and `$NAME` for the tokenizer. Using a gone result is a usage error that says so.
+     * @brief Wipe and forget every result (`flush`).
      */
-    Expansions LineExpansions() const;
+    void ClearResults() noexcept;
 
     /**
-     * @brief The results; a gone one is empty.
+     * @brief `$N` and `$NAME` for the tokenizer. Using a gone result is a usage error that says so.
+     * @param values Whether `$N` may expand to a value. The completer leaves values out: it has no use for a password.
      */
-    const std::vector<std::optional<core::VaultPath>>& Results() const noexcept;
+    Expansions LineExpansions(bool values = true) const;
 
     /**
      * @brief The profile the interactive shell is on, once chosen.
@@ -209,7 +224,26 @@ private:
     core::VaultPath _cwd;
     core::VaultPath _previous;
     std::optional<core::VaultPath> _scope;
-    std::vector<std::optional<core::VaultPath>> _results;
+
+    /**
+     * @brief One of the results `$0`..`$9`.
+     */
+    struct ResultSlot
+    {
+        enum class Kind : std::uint8_t
+        {
+            Empty,
+            Path,
+            Gone, ///< a path whose node was removed or moved
+            Value,
+        };
+
+        Kind kind = Kind::Empty;
+        core::VaultPath path;
+        algo::SecureString value;
+    };
+
+    std::array<ResultSlot, sdk::kResultCount> _results;
     std::map<std::string, std::string, std::less<>> _variables;
 };
 

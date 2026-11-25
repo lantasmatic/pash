@@ -209,7 +209,8 @@ private:
         }
         if (!value)
         {
-            throw UsageError("no result $" + std::string(digits), "'ls' and 'find' number their results");
+            throw UsageError("no result $" + std::string(digits),
+                             "'ls', 'find' and 'generate' keep their results as $0 to $9");
         }
         out += *value;
     }

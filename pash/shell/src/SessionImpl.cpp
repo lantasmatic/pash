@@ -93,7 +93,24 @@ std::optional<core::VaultPath> SessionImpl::Scope() const
 
 void SessionImpl::SetResults(std::vector<core::VaultPath> results)
 {
-    _results.assign(std::make_move_iterator(results.begin()), std::make_move_iterator(results.end()));
+    // Only the slots the new list fills: a short list leaves the rest of a longer one.
+    for (std::size_t i = 0; i < std::min(results.size(), _results.size()); ++i)
+    {
+        _results[i].value.Clear();
+        _results[i].kind = ResultSlot::Kind::Path;
+        _results[i].path = std::move(results[i]);
+    }
+}
+
+void SessionImpl::SetValueResults(std::span<const std::string_view> values)
+{
+    for (std::size_t i = 0; i < std::min(values.size(), _results.size()); ++i)
+    {
+        _results[i].value.Clear();
+        _results[i].value.Append(values[i]);
+        _results[i].kind = ResultSlot::Kind::Value;
+        _results[i].path = {};
+    }
 }
 
 // ---------- host side
@@ -110,34 +127,62 @@ void SessionImpl::SetScope(std::optional<core::VaultPath> scope)
 
 std::optional<std::string> SessionImpl::Result(std::size_t n) const
 {
-    if (n == 0 || n > _results.size() || !_results[n - 1])
+    if (const auto path = ResultPath(n))
     {
-        return std::nullopt;
+        return path->ToString();
     }
-    return _results[n - 1]->ToString();
+    if (const algo::SecureString* value = ResultValue(n))
+    {
+        return std::string(value->View());
+    }
+    return std::nullopt;
+}
+
+std::optional<core::VaultPath> SessionImpl::ResultPath(std::size_t n) const
+{
+    if (n < _results.size() && _results[n].kind == ResultSlot::Kind::Path)
+    {
+        return _results[n].path;
+    }
+    return std::nullopt;
+}
+
+const algo::SecureString* SessionImpl::ResultValue(std::size_t n) const noexcept
+{
+    return n < _results.size() && _results[n].kind == ResultSlot::Kind::Value ? &_results[n].value : nullptr;
 }
 
 bool SessionImpl::ResultGone(std::size_t n) const noexcept
 {
-    return n > 0 && n <= _results.size() && !_results[n - 1];
+    return n < _results.size() && _results[n].kind == ResultSlot::Kind::Gone;
 }
 
-Expansions SessionImpl::LineExpansions() const
+void SessionImpl::ClearResults() noexcept
 {
-    return { [this](std::size_t n) -> std::optional<std::string> {
+    for (ResultSlot& slot : _results)
+    {
+        slot.value.Clear();
+        slot.kind = ResultSlot::Kind::Empty;
+        slot.path = {};
+    }
+}
+
+Expansions SessionImpl::LineExpansions(bool values) const
+{
+    return { [this, values](std::size_t n) -> std::optional<std::string> {
                 if (ResultGone(n))
                 {
                     throw sdk::Error(sdk::ExitCode::Usage, "result $" + std::to_string(n) + " is gone",
                                      "it was removed or moved since; run 'ls' or 'find' again");
                 }
-                return Result(n);
+                if (const auto path = ResultPath(n))
+                {
+                    return path->ToString();
+                }
+                const algo::SecureString* value = values ? ResultValue(n) : nullptr;
+                return value ? std::optional<std::string>(value->View()) : std::nullopt;
             },
              [this](std::string_view name) { return Variable(name); } };
-}
-
-const std::vector<std::optional<core::VaultPath>>& SessionImpl::Results() const noexcept
-{
-    return _results;
 }
 
 const std::optional<std::string>& SessionImpl::CurrentProfile() const noexcept
@@ -298,11 +343,11 @@ bool SessionImpl::RevalidatePaths()
     const bool moved = ClampToGroup(vault, _cwd);
     ClampToGroup(vault, _previous);
     // A gone result leaves a gap: renumbering would make `rm $3` remove what used to be `$4`.
-    for (std::optional<core::VaultPath>& result : _results)
+    for (ResultSlot& slot : _results)
     {
-        if (result && vault.Find(*result) == nullptr)
+        if (slot.kind == ResultSlot::Kind::Path && vault.Find(slot.path) == nullptr)
         {
-            result.reset();
+            slot.kind = ResultSlot::Kind::Gone;
         }
     }
     return moved;
@@ -366,7 +411,7 @@ void SessionImpl::Lock() noexcept
 {
     _vault.reset(); // destroying the UnlockedVault wipes the key, and the entries wipe their values
     _vaultProfile.reset();
-    _results.clear();
+    ClearResults();
 }
 
 void SessionImpl::Reset() noexcept

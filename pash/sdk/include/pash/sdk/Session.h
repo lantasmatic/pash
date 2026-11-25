@@ -1,6 +1,7 @@
 /**
  * @file Session.h
- * @brief The state that lives across commands: current group, nested scope and `$N` results (ARCHITECTURE.md §9.8).
+ * @brief The state that lives across commands: current group, nested scope and the results `$0`..`$9`
+ * (ARCHITECTURE.md §9.8).
  */
 
 #pragma once
@@ -9,12 +10,19 @@
 
 #include <pash/core/VaultPath.h>
 
+#include <cstddef>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
 namespace pash::sdk
 {
+
+/**
+ * @brief How many results a session keeps: `$0` to `$9`.
+ */
+inline constexpr std::size_t kResultCount = 10;
 
 /**
  * @brief Implemented by the shell. One-shot runs see a fresh session: the current group is the root and nothing is
@@ -57,10 +65,17 @@ public:
     virtual std::optional<core::VaultPath> Scope() const = 0;
 
     /**
-     * @brief Number results for `$1`..`$N`. Paths only, never values (ARCHITECTURE.md §4.6). One-shot runs forget
-     * them when they exit.
+     * @brief Keep nodes as the results `$0`, `$1`, ... (`ls`, `find`).
+     * @details The first kResultCount replace `$0` onwards; the slots after them keep what they held, so a short list
+     * leaves the rest of a longer one. An empty list changes nothing. One-shot runs forget results when they exit.
      */
     virtual void SetResults(std::vector<core::VaultPath> results) = 0;
+
+    /**
+     * @brief Keep values as the results `$0`, `$1`, ... (`generate`), the same way as SetResults().
+     * @details The session copies them into wiped memory, and wipes them on `flush`, `lock`, auto-lock and exit.
+     */
+    virtual void SetValueResults(std::span<const std::string_view> values) = 0;
 };
 
 } // namespace pash::sdk

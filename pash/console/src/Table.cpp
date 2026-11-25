@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <ostream>
+#include <string>
+#include <vector>
 
 namespace pash::console
 {
@@ -91,6 +93,78 @@ void Table::Print(std::ostream& out) const
         while (!line.empty() && line.back() == ' ')
         {
             line.pop_back();
+        }
+        out << line << '\n';
+    }
+}
+
+void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width)
+{
+    const std::size_t count = items.size();
+    if (count == 0)
+    {
+        return;
+    }
+
+    std::vector<std::string> texts;
+    std::vector<std::string> tags;
+    std::size_t tagWidth = 0;
+    for (const ColumnItem& item : items)
+    {
+        texts.push_back(EscapeControls(item.cell.text));
+        tags.push_back(EscapeControls(item.tag));
+        tagWidth = std::max(tagWidth, DisplayWidth(tags.back()));
+    }
+    std::vector<std::size_t> widths;
+    for (const std::string& text : texts)
+    {
+        widths.push_back((tagWidth > 0 ? tagWidth + 1 : 0) + DisplayWidth(text));
+    }
+
+    // The fewest rows whose columns fit; one item per row if nothing else does.
+    std::size_t rows = 1;
+    std::vector<std::size_t> columnWidths;
+    for (; rows <= count; ++rows)
+    {
+        const std::size_t columns = (count + rows - 1) / rows;
+        columnWidths.assign(columns, 0);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            columnWidths[i / rows] = std::max(columnWidths[i / rows], widths[i]);
+        }
+        std::size_t total = 2 * (columns - 1);
+        for (const std::size_t w : columnWidths)
+        {
+            total += w;
+        }
+        if (total <= width || rows == count)
+        {
+            break;
+        }
+    }
+
+    const ColorDepth depth = ColorOf(out);
+    for (std::size_t r = 0; r < rows; ++r)
+    {
+        std::string line;
+        for (std::size_t c = 0; c < columnWidths.size(); ++c)
+        {
+            const std::size_t i = c * rows + r;
+            if (i >= count)
+            {
+                break;
+            }
+            if (tagWidth > 0)
+            {
+                line.append(tagWidth - DisplayWidth(tags[i]), ' ');
+                line += Paint(tags[i], styles::Muted, depth);
+                line += ' ';
+            }
+            line += Paint(texts[i], items[i].cell.style, depth);
+            if ((c + 1) * rows + r < count)
+            {
+                line.append(columnWidths[c] - widths[i] + 2, ' ');
+            }
         }
         out << line << '\n';
     }

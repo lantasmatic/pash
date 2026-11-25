@@ -563,13 +563,13 @@ TEST_CASE("after a write that removes the current group, the session moves up an
     // Rolled back: nothing moves.
     CHECK(f.Run({ "failwork" }, DispatchMode::Repl()) == sdk::ExitCode::Error);
     CHECK(f.session.Cwd() == P("/work"));
-    CHECK(f.session.Result(1) == "/work/github");
+    CHECK(f.session.Result(0) == "/work/github");
 
     CHECK(f.Run({ "rmwork" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
     CHECK(f.session.Cwd() == core::VaultPath());
     CHECK(Contains(f.Errors(), "the current group is gone; now in /"));
-    CHECK(f.session.ResultGone(1));
-    CHECK(f.session.Result(2) == "/");
+    CHECK(f.session.ResultGone(0));
+    CHECK(f.session.Result(1) == "/");
 }
 
 TEST_CASE("errors keep their codes and hints across the boundary")

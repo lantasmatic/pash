@@ -1,11 +1,17 @@
-// clip: copy a field, or some text, to the clipboard (ARCHITECTURE.md §4.6).
+// clip: copy a field, a result or some text to the clipboard (ARCHITECTURE.md §4.6).
 
+#include "ContextImpl.h"
+#include "SessionImpl.h"
 #include "builtins/Commands.h"
+
+#include <pash/algo/SecureString.h>
 
 #include <pash/core/Node.h>
 #include <pash/core/Vault.h>
 #include <pash/sdk/sdk.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace pash::shell::builtins
@@ -23,6 +29,13 @@ void ClipCommand::Define(sdk::ArgSpec& spec) const
 {
     spec.Positional("entry", "Entry to copy from (inside 'edit': its entry)").Kind(sdk::ValueKind::Entry);
     spec.Positional("field", "Field to copy (default: the first sensitive field)").Kind(sdk::ValueKind::Field);
+    spec.Option("result", "-r,--result", "Copy result $N, such as a password from 'generate'")
+        .Integer(0, static_cast<std::int64_t>(sdk::kResultCount) - 1)
+        .Placeholder("N")
+        .Excludes("entry")
+        .Excludes("field")
+        .Excludes("text")
+        .Excludes("clear");
     spec.Option("text", "-t,--text", "Copy this text instead. It stays in the shell history: not for secrets")
         .Placeholder("TEXT")
         .Excludes("entry")
@@ -33,7 +46,7 @@ void ClipCommand::Define(sdk::ArgSpec& spec) const
 
 sdk::Access ClipCommand::Required(const sdk::Arguments& args) const
 {
-    return args.Has("text") || args.Flag("clear") ? sdk::Access::None : sdk::Access::Read;
+    return args.Has("text") || args.Has("result") || args.Flag("clear") ? sdk::Access::None : sdk::Access::Read;
 }
 
 ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
@@ -52,6 +65,29 @@ ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     {
         result = clipboard.Copy(*text);
         what = "the text";
+    }
+    else if (const auto n = args.GetInteger("result"))
+    {
+        // Straight from the session: the value never goes through the command line.
+        const SessionImpl& session = ContextImpl::From(ctx).GetSessionImpl();
+        const auto index = static_cast<std::size_t>(*n);
+        const std::string name = "$" + std::to_string(index);
+        const algo::SecureString* value = session.ResultValue(index);
+        if (!value)
+        {
+            if (session.ResultGone(index))
+            {
+                throw sdk::Error(ExitCode::Error, "result " + name + " is gone");
+            }
+            if (session.ResultPath(index))
+            {
+                throw sdk::Error(ExitCode::Error, name + " is a path, not a value",
+                                 "copy a field of an entry with 'clip " + name + " [FIELD]'");
+            }
+            throw sdk::Error(ExitCode::Error, "no result " + name, "'generate' keeps its passwords as $0 to $9");
+        }
+        result = clipboard.Copy(value->View());
+        what = name;
     }
     else
     {

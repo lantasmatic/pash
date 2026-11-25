@@ -120,7 +120,7 @@ TEST_CASE("the REPL starts locked and unlocks at the first command that needs it
     f.Keys().Type("test-profile\r"); // Profile access: no password yet
     f.Keys().Type("test-read\r");    // Read access: asked now
     f.Keys().Type("password1").Type("\r");
-    f.Keys().Type("test-write $1 note 'hello world'\r"); // unlocked from now on
+    f.Keys().Type("test-write $0 note 'hello world'\r"); // unlocked from now on
     f.Keys().Type("test-read\r");
     f.Keys().Type("\x04");
 
@@ -131,8 +131,8 @@ TEST_CASE("the REPL starts locked and unlocks at the first command that needs it
     CHECK(screen.find("alice:/$ test-profile") < screen.find("Master password for 'alice':"));
     CHECK(screen.find("alice:/$ test-read") < screen.find("Master password for 'alice':"));
     CHECK(Contains(f.fake.out.str(), "profile alice has a vault\n"));
-    CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony\n"));
-    CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony note=hello world\n"));
+    CHECK(Contains(f.fake.out.str(), "$0 /work/github user=tony\n"));
+    CHECK(Contains(f.fake.out.str(), "$0 /work/github user=tony note=hello world\n"));
     CHECK(f.OnDisk("alice", "password1").GetField(P("/work/github"), "note").value == "hello world");
     CHECK_FALSE(f.shell.GetSession().IsUnlocked()); // wiped when the REPL ends
 }
@@ -156,7 +156,7 @@ TEST_CASE("unlock-at-start = true asks for the password when the REPL starts")
         const std::string screen = f.Terminal();
         CHECK(Count(screen, "Master password for 'alice':") == 1);
         CHECK(screen.find("Master password for 'alice':") < screen.find("alice:/$ test-read"));
-        CHECK(Contains(f.fake.out.str(), "$1 /work/github user=tony\n"));
+        CHECK(Contains(f.fake.out.str(), "$0 /work/github user=tony\n"));
     }
     {
         // Then a wrong password, or Ctrl-C, ends the shell before it starts.
@@ -291,7 +291,7 @@ TEST_CASE("auto-lock locks an idle REPL and keeps the line typed so far")
     CHECK(f.Run() == 0);
     CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
     CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
-    CHECK(Count(f.fake.out.str(), "$1 /work/github user=tony") == 2);
+    CHECK(Count(f.fake.out.str(), "$0 /work/github user=tony") == 2);
 }
 
 TEST_CASE("config changes auto-lock in the running shell")
@@ -315,7 +315,7 @@ TEST_CASE("lock and unlock in the REPL")
     f.Keys().Type("unlock\r").Type("password1\r").Type("lock\r").Type("test-read\r").Type("password1\r");
     CHECK(f.Run() == 0);
     CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
-    CHECK(Contains(f.fake.out.str(), "$1 /work/github"));
+    CHECK(Contains(f.fake.out.str(), "$0 /work/github"));
 }
 
 TEST_CASE("profile use switches the REPL to another profile")
