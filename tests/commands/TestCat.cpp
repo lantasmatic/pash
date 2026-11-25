@@ -53,7 +53,7 @@ TEST_CASE("cat escapes control characters on a terminal only")
     CHECK(piped.Run({ "cat", "/e", "title" }) == sdk::ExitCode::Ok);
     CHECK(piped.Out() == "fake\rtitle\n");
 
-    CommandFixture terminal(fill, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture terminal(fill, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     CHECK(terminal.Run({ "cat", "/e", "title" }) == sdk::ExitCode::Ok);
     CHECK(terminal.Out() == "fake^Mtitle\n");
     terminal.ClearOutput();

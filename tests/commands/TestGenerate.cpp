@@ -89,7 +89,7 @@ TEST_CASE("generate --copy puts the password on the clipboard and shows nothing"
 
 TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
 {
-    CommandFixture f({}, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
     session.SetResults({ core::VaultPath::Parse("/a"), core::VaultPath::Parse("/b"), core::VaultPath::Parse("/c"),
                          core::VaultPath::Parse("/d") });
@@ -117,7 +117,7 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
 
 TEST_CASE("clip -r copies a generated password without it ever being on the command line, and flush forgets them")
 {
-    CommandFixture f({}, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
     CHECK(f.Repl({ "generate", "-n", "2" }) == sdk::ExitCode::Ok);
     REQUIRE(session.ResultValue(1));
@@ -145,7 +145,7 @@ TEST_CASE("clip -r copies a generated password without it ever being on the comm
 
 TEST_CASE("generate --copy and a one-shot run keep no results")
 {
-    CommandFixture f({}, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     CHECK(f.Repl({ "generate", "--copy" }) == sdk::ExitCode::Ok);
     CHECK_FALSE(f.shell.GetSession().Result(0));
 

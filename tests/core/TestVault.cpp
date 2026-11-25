@@ -186,6 +186,40 @@ TEST_CASE("moving")
     CHECK(vault.GetEntry(P("/sub/y")).Path() == P("/sub/y"));
 }
 
+TEST_CASE("moving to a new path moves and renames in one step")
+{
+    Vault vault;
+    vault.CreateEntry(P("/a/x"));
+    vault.CreateEntry(P("/a/sub/y"));
+    vault.CreateEntry(P("/b/x"));
+
+    // Across groups, under a new name: Move() then Rename() would clash on /b/x on the way.
+    const Entry& x = vault.GetEntry(P("/a/x"));
+    CHECK(vault.MoveTo(P("/a/x"), P("/b/z")) == P("/b/z"));
+    CHECK(&vault.GetEntry(P("/b/z")) == &x);
+    CHECK(vault.Find(P("/a/x")) == nullptr);
+    CHECK(vault.GetGroup(P("/b")).Children()[0].Name() == "x"); // still sorted
+
+    // Within a group it is a rename; a group takes its subtree along.
+    CHECK(vault.MoveTo(P("/a/sub"), P("/a/renamed")) == P("/a/renamed"));
+    CHECK(vault.GetEntry(P("/a/renamed/y")).Path() == P("/a/renamed/y"));
+    CHECK(vault.MoveTo(P("/a/renamed"), P("/top")) == P("/top"));
+    CHECK(vault.Find(P("/top/y")) != nullptr);
+
+    const auto revision = vault.Revision();
+    CHECK(vault.MoveTo(P("/top"), P("/top")) == P("/top")); // where it is
+    CHECK_THROWS_WITH_AS(vault.MoveTo(P("/top"), P("/top/inner")), "cannot move '/top' into itself",
+                         core::InvalidOperation);
+    CHECK_THROWS_WITH_AS(vault.MoveTo(P("/b/z"), P("/b/x")), "'/b/x' already exists", core::AlreadyExists);
+    CHECK_THROWS_AS(vault.MoveTo(P("/b/z"), P("/missing/z")), core::NotFound);
+    CHECK_THROWS_AS(vault.MoveTo(P("/b/z"), P("/b/x/z")), core::NotAGroup);
+    CHECK_THROWS_AS(vault.MoveTo(P("/nowhere"), P("/b/w")), core::NotFound);
+    CHECK_THROWS_AS(vault.MoveTo(VaultPath(), P("/r")), core::InvalidOperation);
+    CHECK_THROWS_AS(vault.MoveTo(P("/b/z"), VaultPath()), core::AlreadyExists);
+    CHECK_THROWS_AS(vault.MoveTo(P("/top"), Deep(core::kMaxDepth)), core::NotFound);
+    CHECK(vault.Revision() == revision); // every refusal changed nothing
+}
+
 TEST_CASE("renaming re-sorts and keeps the subtree")
 {
     Vault vault;
@@ -456,6 +490,9 @@ TEST_CASE("nesting is limited to kMaxDepth everywhere")
     CHECK_THROWS_AS(vault.Move(P("/g"), deepGroup), core::InvalidOperation);
     CHECK(vault.Find(P("/g/sub")) != nullptr);
     CHECK(vault.Move(P("/g/sub"), deepGroup).Depth() == core::kMaxDepth);
+    vault.CreateEntry(P("/g/again"));
+    CHECK_THROWS_AS(vault.MoveTo(P("/g"), deepGroup.Child("g")), core::InvalidOperation); // the same for MoveTo
+    CHECK(vault.Find(P("/g/again")) != nullptr);
 
     Vault source;
     source.CreateEntry(P("/x/y"));
