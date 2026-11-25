@@ -29,6 +29,16 @@ ctest --preset debug
 
 The first configure with tests fetches doctest, so it needs a network connection.
 
+Every unit test file is its own CTest test, named `unit-<suite>-<file>`: `tests/shell/TestClipboard.cpp`
+is `unit-shell-clipboard`, `tests/console/TestKeyDecoder.cpp` is `unit-console-key-decoder`. They all
+run the one `pash-unit-tests` binary, filtered to that file. The integration tests are `cli-*`.
+
+```sh
+ctest --preset debug -R '^unit-shell-'        # one suite
+ctest --preset debug -R '^unit-shell-config$' # one file
+ctest --preset debug -j 8                     # in parallel
+```
+
 Options:
 
 | Option | Default | Meaning |

@@ -14,8 +14,9 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(doctest)
 
 # ---------- unit tests
-# One binary for every suite directory. Sources are globbed (CONFIGURE_DEPENDS re-checks the glob on
-# every build, so new test files are picked up). tests/plugins/ holds separate libraries, below.
+# One binary for every suite directory, and one CTest test for each of its files (below). Sources are
+# globbed (CONFIGURE_DEPENDS re-checks the glob on every build, so new test files are picked up, and
+# get their CTest test at that re-configure). tests/plugins/ holds separate libraries, below.
 set(unit_test_suites algo console core sdk shell)
 set(unit_test_patterns)
 foreach(suite IN LISTS unit_test_suites)
@@ -54,7 +55,25 @@ if(PASH_PLATFORM_WINDOWS)
     # MSVC's <string_view> stream inserter requires <ostream> to be included before it.
     target_compile_options(pash-unit-tests PRIVATE /FIostream)
 endif()
-add_test(NAME unit COMMAND pash-unit-tests)
+# One CTest test per test file, all running the same binary: unit-<suite>-<file>, the file name without
+# its Test prefix in kebab case (console/TestKeyDecoder.cpp is unit-console-key-decoder). doctest's
+# --source-file keeps the file's own test cases; in its pattern, '?' matches the path separator, '/' or '\'.
+foreach(source IN LISTS unit_test_sources)
+    if(NOT source MATCHES "\\.cpp$")
+        continue()
+    endif()
+    get_filename_component(file_name "${source}" NAME)
+    get_filename_component(suite_dir "${source}" DIRECTORY)
+    get_filename_component(suite "${suite_dir}" NAME)
+    get_filename_component(stem "${source}" NAME_WE)
+    string(REGEX REPLACE "^Test" "" stem "${stem}")
+    string(REGEX REPLACE "([a-z0-9])([A-Z])" "\\1-\\2" stem "${stem}")
+    string(TOLOWER "${stem}" stem)
+    set(test_name "unit-${suite}-${stem}")
+    add_test(NAME "${test_name}" COMMAND pash-unit-tests "--source-file=*${suite}?${file_name}")
+    # A pattern that matches no test case would pass without running anything: fail instead.
+    set_tests_properties("${test_name}" PROPERTIES FAIL_REGULAR_EXPRESSION "test cases: +0 \\|")
+endforeach()
 
 # ---------- console demo
 # An interactive program to try the console by hand on each platform. Built, never installed.
