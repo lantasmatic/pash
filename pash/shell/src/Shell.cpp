@@ -1,6 +1,7 @@
 #include "Shell.h"
 
 #include "BuildConfig.h"
+#include "HelpFormatter.h"
 #include "Repl.h"
 #include "builtins/Builtins.h"
 #include "platform/Clipboard.h"
@@ -16,6 +17,7 @@
 #include <CLI/CLI.hpp>
 
 #include <exception>
+#include <memory>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -208,6 +210,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
     root.usage("pash [OPTIONS] COMMAND [ARGS...]");
     root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.");
     root.allow_windows_style_options(false);
+    root.formatter(std::make_shared<HelpFormatter>());
     // Stop at the first positional: everything from the command name on is handed to that command untouched.
     root.prefix_command();
     root.set_version_flag("-V,--version", VersionText(), "Show the version and exit");

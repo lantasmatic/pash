@@ -153,7 +153,7 @@ endfunction()
 # Global options and the built-ins
 pash_add_cli_test(version-flag ARGS -V EXPECT_CODE 0 EXPECT_STDOUT "^pash ${PROJECT_VERSION}")
 pash_add_cli_test(version-command ARGS version EXPECT_CODE 0 EXPECT_STDOUT "SDK API ${PASH_SDK_API_MAJOR}\\.${PASH_SDK_API_MINOR}")
-pash_add_cli_test(global-help ARGS --help EXPECT_CODE 0 EXPECT_STDOUT "--no-plugins")
+pash_add_cli_test(global-help ARGS --help EXPECT_CODE 0 EXPECT_STDOUT "--no-plugins" REJECT_STDOUT "Excludes")
 pash_add_cli_test(no-command ARGS EXPECT_CODE 2 EXPECT_STDERR "no command given")
 pash_add_cli_test(unknown-option ARGS --bogus EXPECT_CODE 2 EXPECT_STDERR "unknown option '--bogus'")
 pash_add_cli_test(unknown-command ARGS helo EXPECT_CODE 2 EXPECT_STDERR "did you mean 'help'")

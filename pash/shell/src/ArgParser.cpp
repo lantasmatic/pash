@@ -1,5 +1,7 @@
 #include "ArgParser.h"
 
+#include "HelpFormatter.h"
+
 #include <CLI/CLI.hpp>
 
 #include <algorithm>
@@ -322,6 +324,7 @@ std::unique_ptr<Parser> MakeParser(const sdk::ArgSpec& spec, std::string_view pr
     parser->app.name(std::string(program));
     parser->app.description(std::string(summary));
     // Wide enough for "-n,     --repeat N:1..9 [1]"; subcommands share the formatter.
+    parser->app.formatter(std::make_shared<HelpFormatter>());
     parser->app.get_formatter()->column_width(34);
     Build(*parser, parser->app, spec, mode);
     return parser;
