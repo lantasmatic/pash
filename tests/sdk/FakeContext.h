@@ -5,11 +5,15 @@
 
 #pragma once
 
+#include <pash/console/Secret.h>
 #include <pash/core/Vault.h>
 #include <pash/core/VaultPath.h>
 #include <pash/sdk/Context.h>
 #include <pash/sdk/Error.h>
 
+#include <deque>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -75,6 +79,8 @@ public:
 class FakeServices final : public Services
 {
 public:
+    std::deque<std::string> input; ///< The lines of standard input.
+
     Clipboard& GetClipboard() override
     {
         throw Error(ExitCode::Error, "no clipboard in tests");
@@ -83,6 +89,37 @@ public:
     ExitCode RunNested(const NestedShellSpec&) override
     {
         throw Error(ExitCode::Error, "no nested shells in tests");
+    }
+
+    bool ReadInputLine(console::SecretSink& out) override
+    {
+        out.Clear();
+        if (input.empty())
+        {
+            return false;
+        }
+        out.Append(input.front());
+        input.pop_front();
+        return true;
+    }
+
+    void ReadInput(console::SecretSink& out, std::size_t limit) override
+    {
+        out.Clear();
+        for (bool first = true; !input.empty(); first = false)
+        {
+            if (!first)
+            {
+                out.Append("\n");
+            }
+            out.Append(input.front());
+            input.pop_front();
+        }
+        if (out.Size() > limit)
+        {
+            out.Clear();
+            throw Error(ExitCode::Error, "the input is too long");
+        }
     }
 };
 
@@ -101,6 +138,7 @@ public:
     ProfileInfo profile{ "tester", "/nonexistent/tester", "/nonexistent/tester/pash.db" };
     core::Vault vault;
     bool yes = false;
+    std::map<std::string, std::string, std::less<>> settings; ///< The plugin settings of pash.conf.
 
     Access Granted() const override
     {
@@ -147,6 +185,12 @@ public:
             throw Error(ExitCode::NeedsInteraction, "confirmation needed", "pass --yes");
         }
         return true;
+    }
+
+    std::optional<std::string> Setting(std::string_view key) const override
+    {
+        const auto found = settings.find(key);
+        return found == settings.end() ? std::nullopt : std::optional<std::string>(found->second);
     }
 
     std::string Output() const

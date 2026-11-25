@@ -42,6 +42,7 @@ enum class ValueKind : std::uint8_t
     Field,   ///< A field name, or its position from 0 (FIELD).
     Profile, ///< A profile name (PROFILE).
     File,    ///< A file on disk (FILE).
+    Setting, ///< A key of pash.conf: pash's own, or a setting a command declares (KEY).
 };
 
 /**
@@ -81,6 +82,18 @@ struct ArgDef
     bool hidden = false;                     ///< Accepted, but not shown in help.
     std::optional<std::string> defaultValue; ///< Used when the argument is not given.
     std::vector<std::string> excludes;       ///< Names of arguments of the same spec that may not be combined with it.
+};
+
+/**
+ * @brief A setting of pash.conf that a command reads with Context::Setting(), declared for its help and for
+ * `config --keys`. Plain data.
+ * @details pash never checks plugin settings: it keeps them as written, and the command checks what it reads.
+ */
+struct SettingDef
+{
+    std::string key;          ///< `<plugin>.<name>`, e.g. "cat.results"; each part `[a-z0-9][a-z0-9-]*`.
+    std::string help;         ///< One line: what it does and the values it takes.
+    std::string defaultValue; ///< What applies when pash.conf does not set it, as shown; empty for none.
 };
 
 class ArgSpec;
@@ -231,6 +244,12 @@ public:
     ArgSpec& RequireSubcommand(bool required = true);
 
     /**
+     * @brief Declare a setting of pash.conf the command reads (SettingDef), on the command's own spec only.
+     * @param key `<plugin>.<name>`: the plugin's name first, which the host checks when the command registers.
+     */
+    ArgSpec& Setting(std::string key, std::string help, std::string defaultValue = {});
+
+    /**
      * @brief Check the whole tree (ARCHITECTURE.md §9.9).
      * @throws std::invalid_argument Describing the first problem found.
      */
@@ -250,6 +269,8 @@ public:
     const std::vector<std::unique_ptr<ArgSpec>>& Subcommands() const noexcept;
 
     bool SubcommandRequired() const noexcept;
+
+    const std::vector<SettingDef>& Settings() const noexcept;
 
     /**
      * @brief The argument declared here (not in a parent or subcommand) under this name, or null.
@@ -272,7 +293,13 @@ private:
     std::string _help;
     std::vector<ArgDef> _args;
     std::vector<std::unique_ptr<ArgSpec>> _subcommands;
+    std::vector<SettingDef> _settings;
     bool _requireSubcommand = false;
 };
+
+/**
+ * @brief Whether a key has the form of a plugin setting: two or more parts `[a-z0-9][a-z0-9-]*` joined by dots.
+ */
+PASH_SDK_API bool IsSettingKey(std::string_view key) noexcept;
 
 } // namespace pash::sdk

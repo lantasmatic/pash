@@ -4,6 +4,7 @@
 
 #include <pash/console/Text.h>
 #include <pash/core/Error.h>
+#include <pash/sdk/Settings.h>
 
 #include <algorithm>
 #include <charconv>
@@ -47,18 +48,7 @@ std::optional<std::int64_t> ParseCount(std::string_view value, std::int64_t max)
     return number;
 }
 
-std::optional<bool> ParseBool(std::string_view value)
-{
-    if (value == "true" || value == "yes" || value == "on" || value == "1")
-    {
-        return true;
-    }
-    if (value == "false" || value == "no" || value == "off" || value == "0")
-    {
-        return false;
-    }
-    return std::nullopt;
-}
+using sdk::ParseBool;
 
 std::vector<std::string> ParseList(std::string_view value)
 {
@@ -86,7 +76,11 @@ std::vector<std::string> ParseList(std::string_view value)
  */
 std::string Apply(Config& config, std::string_view key, std::string_view value)
 {
-    if (key == "default-profile")
+    if (IsPluginKey(key))
+    {
+        config.pluginSettings.insert_or_assign(std::string(key), std::string(value));
+    }
+    else if (key == "default-profile")
     {
         if (value.empty())
         {
@@ -319,8 +313,18 @@ const ConfigKey* FindConfigKey(std::string_view name) noexcept
     return nullptr;
 }
 
+bool IsPluginKey(std::string_view key) noexcept
+{
+    return key.find('.') != std::string_view::npos;
+}
+
 std::string ConfigValue(const Config& config, std::string_view key)
 {
+    if (IsPluginKey(key))
+    {
+        const auto found = config.pluginSettings.find(key);
+        return found == config.pluginSettings.end() ? std::string() : found->second;
+    }
     const auto boolean = [](bool value) { return std::string(value ? "true" : "false"); };
     if (key == "default-profile")
     {

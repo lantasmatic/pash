@@ -14,6 +14,8 @@
 #include <pash/console/Console.h>
 #include <pash/core/Vault.h>
 
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace pash::sdk
@@ -72,6 +74,15 @@ public:
      * @throws console::InterruptedError If the user pressed Ctrl-C.
      */
     virtual bool Confirm(std::string_view question) = 0;
+
+    /**
+     * @brief A plugin setting, as pash.conf has it: the line `<plugin>.<name> = value` (ARCHITECTURE.md §11.1).
+     * @details pash keeps these lines as they are written and never checks them: the plugin checks what it reads
+     * (sdk::BoolSetting()), and documents its settings with ArgSpec::Setting(). Only keys with a dot can be read, so
+     * pash's own settings stay out of reach. Read at each call: a change made with `config` applies at once.
+     * @return The value, or nothing if pash.conf does not set the key.
+     */
+    virtual std::optional<std::string> Setting(std::string_view key) const = 0;
 };
 
 } // namespace pash::sdk

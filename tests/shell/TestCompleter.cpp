@@ -194,6 +194,19 @@ TEST_CASE("an option's value completes from its choices")
     CHECK(f.Texts("cat -f json /work/gith") == Texts{ "/work/github" });
 }
 
+TEST_CASE("a setting completes to pash's keys and to the settings commands declare")
+{
+    Fixture f;
+    f.Add("settings", 0, [](sdk::ArgSpec& spec) {
+        spec.Positional("key", "Key").Kind(sdk::ValueKind::Setting);
+        spec.Setting("tests.colour", "A colour", "red");
+        spec.Setting("tests.size", "A size");
+    });
+    CHECK(f.Texts("settings au") == Texts{ "auto-lock" });
+    CHECK(f.Texts("settings a") == Texts{ "allow-user-plugins", "auto-lock" });
+    CHECK(f.Texts("settings tests.") == Texts{ "tests.colour", "tests.size" });
+}
+
 TEST_CASE("vault paths complete only while the vault is unlocked")
 {
     Fixture f;

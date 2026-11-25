@@ -18,6 +18,7 @@
 #include "pash/sdk/Profile.h"
 #include "pash/sdk/Services.h"
 #include "pash/sdk/Session.h"
+#include "pash/sdk/Settings.h"
 #include "pash/sdk/SimpleCommand.h"
 #include "pash/sdk/Ui.h"
 #include "pash/sdk/Version.h"

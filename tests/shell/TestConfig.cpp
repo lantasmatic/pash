@@ -167,6 +167,30 @@ TEST_CASE("EditConfigText keeps the last of repeated keys, line endings, and a f
     CHECK(EditConfigText("#color = always\n", "color", "never") == "#color = always\ncolor = never\n");
 }
 
+TEST_CASE("a key with a dot belongs to a plugin, and is kept as written, unchecked")
+{
+    std::vector<std::string> warnings;
+    const Config config = ParseConfig("cat.results = maybe\n"
+                                      "  git.remote.url =  https://example.com/x.git  \n"
+                                      "Odd.Key=\n"
+                                      "cat.results = yes\n",
+                                      "pash.conf", warnings);
+    // Only the repetition is a warning: what a plugin setting says is the plugin's business.
+    REQUIRE(warnings.size() == 1);
+    CHECK(AnyContains(warnings, "pash.conf:4: 'cat.results' is set again"));
+    CHECK(config.pluginSettings.size() == 3);
+    CHECK(config.pluginSettings.at("cat.results") == "yes");
+    CHECK(config.pluginSettings.at("git.remote.url") == "https://example.com/x.git");
+    CHECK(config.pluginSettings.at("Odd.Key").empty());
+
+    CHECK(IsPluginKey("cat.results"));
+    CHECK_FALSE(IsPluginKey("auto-lock"));
+    CHECK(ConfigValue(config, "cat.results") == "yes");
+    CHECK(ConfigValue(config, "cat.nope").empty());
+    CHECK(CheckConfigValue("cat.results", "anything at all").empty());
+    CHECK(CheckConfigValue("cat.results", "two\nlines") == "a value is one line, without control characters");
+}
+
 TEST_CASE("CheckConfigValue takes a value exactly as ParseConfig would")
 {
     CHECK(CheckConfigValue("auto-lock", "0").empty());

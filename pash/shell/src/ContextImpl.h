@@ -11,6 +11,8 @@
 
 #include <pash/sdk/Context.h>
 
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace pash::shell
@@ -50,6 +52,8 @@ public:
 
     bool Confirm(std::string_view question) override;
 
+    std::optional<std::string> Setting(std::string_view key) const override;
+
     // ---------- for host code (the built-ins); plugins never see these
 
     /**
@@ -83,6 +87,8 @@ private:
 
         sdk::Clipboard& GetClipboard() override;
         sdk::ExitCode RunNested(const sdk::NestedShellSpec& spec) override;
+        bool ReadInputLine(console::SecretSink& out) override;
+        void ReadInput(console::SecretSink& out, std::size_t limit) override;
 
     private:
         ContextImpl& _context;

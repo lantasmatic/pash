@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,14 +31,18 @@ struct Config
     bool unlockAtStart = false;                 ///< unlock-at-start: ask for the master password when the REPL starts
     bool allowUserPlugins = false;              ///< allow-user-plugins
     std::vector<std::string> disabledPlugins;   ///< disabled-plugins, comma-separated
+
+    /// Every key with a dot, as written: settings of plugins, which pash never checks (Context::Setting()).
+    std::map<std::string, std::string, std::less<>> pluginSettings;
 };
 
 /**
  * @brief Parse the text of a pash.conf.
  * @details One `key = value` per line. Lines whose first non-blank character is `#` are comments, and blank lines are
- * ignored; a `#` anywhere else is part of the value. Keys and values are trimmed. Unknown keys, bad values, duplicate
- * keys and lines without `=` are reported as warnings ("<origin>:<line>: ...") and otherwise ignored: a mistake in
- * pash.conf never stops pash.
+ * ignored; a `#` anywhere else is part of the value. Keys and values are trimmed. A key with a dot belongs to a plugin
+ * and is kept as written, unchecked (Config::pluginSettings). Unknown keys, bad values, duplicate keys and lines
+ * without `=` are reported as warnings ("<origin>:<line>: ...") and otherwise ignored: a mistake in pash.conf never
+ * stops pash.
  * @param origin Names the file in warnings.
  */
 Config ParseConfig(std::string_view text, std::string_view origin, std::vector<std::string>& warnings);
@@ -75,13 +81,20 @@ std::span<const ConfigKey> ConfigKeys() noexcept;
 const ConfigKey* FindConfigKey(std::string_view name) noexcept;
 
 /**
- * @brief A key's value in a Config, as it would be written in pash.conf (e.g. "10" for auto-lock).
+ * @brief Whether a key of pash.conf belongs to a plugin: it has a dot.
+ */
+bool IsPluginKey(std::string_view key) noexcept;
+
+/**
+ * @brief A key's value in a Config, as it would be written in pash.conf (e.g. "10" for auto-lock). For a plugin key,
+ * what pash.conf has, or empty.
  */
 std::string ConfigValue(const Config& config, std::string_view key);
 
 /**
  * @brief Check a value the way ParseConfig() reads it.
  * @return What is wrong with it, or empty. Line breaks and control characters are always wrong: a value is one line.
+ * Anything else goes for a plugin key.
  */
 std::string CheckConfigValue(std::string_view key, std::string_view value);
 

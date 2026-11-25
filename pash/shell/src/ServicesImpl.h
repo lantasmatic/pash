@@ -1,6 +1,6 @@
 /**
  * @file ServicesImpl.h
- * @brief The shell's sdk::Services: the clipboard and nested shells.
+ * @brief The shell's sdk::Services: the clipboard, standard input and nested shells.
  */
 
 #pragma once
@@ -21,6 +21,9 @@ class ServicesImpl final : public sdk::Services
 public:
     using NestedRunner = std::function<sdk::ExitCode(const sdk::NestedShellSpec&)>;
 
+    /// Reads one line into the sink, starting it afresh; false at the end of the input (platform::ReadLineFromFd()).
+    using InputReader = std::function<bool(console::SecretSink&)>;
+
     ServicesImpl() = default;
     ~ServicesImpl() override;
 
@@ -38,6 +41,11 @@ public:
     void SetNestedRunner(NestedRunner runner);
 
     /**
+     * @brief Where ReadInputLine() and ReadInput() read from, or empty for no input at all.
+     */
+    void SetInputReader(InputReader reader);
+
+    /**
      * @throws sdk::Error If there is no clipboard.
      */
     sdk::Clipboard& GetClipboard() override;
@@ -47,9 +55,14 @@ public:
      */
     sdk::ExitCode RunNested(const sdk::NestedShellSpec& spec) override;
 
+    bool ReadInputLine(console::SecretSink& out) override;
+
+    void ReadInput(console::SecretSink& out, std::size_t limit) override;
+
 private:
     sdk::Clipboard* _clipboard = nullptr;
     NestedRunner _nested;
+    InputReader _input;
 };
 
 } // namespace pash::shell

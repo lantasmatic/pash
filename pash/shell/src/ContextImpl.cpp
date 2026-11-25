@@ -1,5 +1,7 @@
 #include "ContextImpl.h"
 
+#include "Shell.h"
+
 #include <pash/console/Prompts.h>
 #include <pash/sdk/Error.h>
 
@@ -90,6 +92,17 @@ bool ContextImpl::Confirm(std::string_view question)
     return console::Confirm(_console, question, false);
 }
 
+std::optional<std::string> ContextImpl::Setting(std::string_view key) const
+{
+    if (!_shell || key.find('.') == std::string_view::npos)
+    {
+        return std::nullopt; // pash's own settings are not for plugins
+    }
+    const auto& settings = _shell->Settings().pluginSettings;
+    const auto found = settings.find(key);
+    return found == settings.end() ? std::nullopt : std::optional<std::string>(found->second);
+}
+
 Shell& ContextImpl::GetShell() const
 {
     if (!_shell)
@@ -148,6 +161,16 @@ sdk::ExitCode ContextImpl::ScopedServices::RunNested(const sdk::NestedShellSpec&
     _context._grant.ReleaseLock();
     _context._nested = true;
     return _context._services.RunNested(spec);
+}
+
+bool ContextImpl::ScopedServices::ReadInputLine(console::SecretSink& out)
+{
+    return _context._services.ReadInputLine(out);
+}
+
+void ContextImpl::ScopedServices::ReadInput(console::SecretSink& out, std::size_t limit)
+{
+    _context._services.ReadInput(out, limit);
 }
 
 } // namespace pash::shell
