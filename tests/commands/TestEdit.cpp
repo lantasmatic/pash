@@ -271,13 +271,13 @@ TEST_CASE("in the form, Alt+Up, Shift+Down, K and J move a field; saving keeps t
     CHECK(f.Keys().screens.end()[-1].starts_with("Save the changes to /work/github?\n\xE2\x9D\xAF Save"));
 }
 
-TEST_CASE("in the form, Enter edits a value: in view from the old one, or hidden and twice if sensitive")
+TEST_CASE("in the form, Enter edits a value: in view from the old one, or hidden, once, if sensitive")
 {
     CommandFixture f(WithNote);
-    f.Keys().Type("\r").Type("ny\r");                                // user: "tony" + "ny"
-    f.Keys().Type("j").Type("\r").Type("s3cret\r").Type("s3cret\r"); // password
-    f.Keys().Type("j").Type("e").Type("\r3").Type(kCtrlD);           // notes, several lines
-    f.Keys().Type(kEnd).Type("\r").Type("\rAsk Bob.").Type(kCtrlD);  // the note
+    f.Keys().Type("\r").Type("ny\r");                               // user: "tony" + "ny"
+    f.Keys().Type("j").Type("\r").Type("s3cret\r");                 // password: the form asks before saving anyway
+    f.Keys().Type("j").Type("e").Type("\r3").Type(kCtrlD);          // notes, several lines
+    f.Keys().Type(kEnd).Type("\r").Type("\rAsk Bob.").Type(kCtrlD); // the note
     f.Keys().Type("q").Type("\r");
     CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
     const core::Vault vault = f.OnDisk();
@@ -300,9 +300,9 @@ TEST_CASE("in the form, a adds, r renames, s marks, g generates and d deletes")
     f.Keys().Type("a").Type("url\r").Type("https://github.com\r"); // after user: position 1
     f.Keys().Type("r").Type(kCtrlU).Type("link\r");
     f.Keys().Type("s");
-    f.Keys().Type("j").Type("g");                                   // the password, new
-    f.Keys().Type("j").Type("d");                                   // the notes, gone
-    f.Keys().Type("a").Type("pin\r").Type("0000\r").Type("0000\r"); // sensitive by its name: hidden, twice
+    f.Keys().Type("j").Type("g");                    // the password, new
+    f.Keys().Type("j").Type("d");                    // the notes, gone
+    f.Keys().Type("a").Type("pin\r").Type("0000\r"); // sensitive by its name: hidden
     f.Keys().Type("q").Type("\r");
     CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
 
@@ -322,10 +322,10 @@ TEST_CASE("the form says what went wrong on its status line, and goes on")
 {
     CommandFixture f(FillVault);
     f.Keys().recordScreens = true;
-    f.Keys().Type("r").Type(kCtrlU).Type("password\r");        // taken
-    f.Keys().Type("a").Type("7\r");                            // a number
-    f.Keys().Type("j").Type("\r").Type("one\r").Type("two\r"); // the entries differ
-    f.Keys().Type("j").Type("v");                              // notes: not sensitive
+    f.Keys().Type("r").Type(kCtrlU).Type("password\r"); // taken
+    f.Keys().Type("a").Type("7\r");                     // a number
+    f.Keys().Type("j").Type("\r").Type("\r");           // a sensitive value: nothing typed
+    f.Keys().Type("j").Type("v");                       // notes: not sensitive
     f.Keys().Type("q");
     CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
     const std::vector<std::string>& screens = f.Keys().screens;
@@ -335,7 +335,7 @@ TEST_CASE("the form says what went wrong on its status line, and goes on")
     };
     CHECK(shown("'password' is there already"));
     CHECK(shown("invalid field name '7': a number addresses a field by position"));
-    CHECK(shown("the two entries do not match"));
+    CHECK(shown("nothing typed: the value stays"));
     CHECK(shown("'notes' is not sensitive: it is shown already"));
     CHECK(f.Keys().screen.Text() == "nothing changed in /work/github");
     CHECK(f.OnDisk().GetField(P("/work/github"), "password").value == "hunter2");

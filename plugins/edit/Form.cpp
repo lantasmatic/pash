@@ -189,15 +189,11 @@ private:
         const std::string label = Quote(field.name);
         if (field.sensitive)
         {
-            // A new value, hidden: the old one is never put on the screen.
+            // A new value, hidden, and asked once: nothing is saved before the form asks. The old value is never put
+            // on the screen.
             algo::SecureString value;
-            algo::SecureString again;
             console::SecretSinkFor sink(value);
-            console::SecretSinkFor scratch(again);
-            if (!Ask([&] {
-                    console::ReadSecretConfirmed(_console, "New value of " + label + ": ", "Again: ", sink, scratch, 1,
-                                                 _secret);
-                }))
+            if (!Ask([&] { console::ReadSecret(_console, "New value of " + label + ": ", sink, _secret); }))
             {
                 return;
             }
@@ -262,13 +258,8 @@ private:
         const std::string label = Quote(field.name);
         if (field.sensitive)
         {
-            algo::SecureString again;
             console::SecretSinkFor sink(field.value);
-            console::SecretSinkFor scratch(again);
-            if (!Ask([&] {
-                    console::ReadSecretConfirmed(_console, "Value of " + label + ": ", "Again: ", sink, scratch, 1,
-                                                 _secret);
-                }))
+            if (!Ask([&] { console::ReadSecret(_console, "Value of " + label + ": ", sink, _secret); }))
             {
                 return;
             }

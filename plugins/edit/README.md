@@ -13,7 +13,7 @@ Change an entry's fields and its note (alias `mod`). A field is named, or given 
 |---|---|
 | `j` / `k`, the arrows, Home, End, PgUp, PgDn | select a field, or the note below them |
 | `J` / `K`, Alt or Shift with the arrows | move the selected field down or up |
-| `e`, Enter | edit the value (hidden and twice for a sensitive one), or the note |
+| `e`, Enter | edit the value (hidden for a sensitive one, and asked once: nothing is saved before `q`), or the note |
 | `a`, `d` (Delete), `r` | add a field after the selection, delete it, rename it |
 | `s`, `g`, `v` | mark it sensitive or not, generate a password into it, show its sensitive value |
 | `n` | edit the note |
