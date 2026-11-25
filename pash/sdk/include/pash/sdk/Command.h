@@ -13,12 +13,26 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pash::sdk
 {
 
 class Context;
+
+/**
+ * @brief The usual headings of `help`, for CommandInfo::category. A command may use any other text; `help` shows
+ * these first, in this order, and the others after them, alphabetically.
+ */
+namespace category
+{
+inline constexpr std::string_view Navigation = "Navigation"; ///< Moving around and finding: cd, ls, tree, find
+inline constexpr std::string_view Entries = "Entries";       ///< Groups and entries: cat, mkdir, mv, rm
+inline constexpr std::string_view Secrets = "Secrets";       ///< clip, generate
+inline constexpr std::string_view Profiles = "Profiles";     ///< profile, passwd
+inline constexpr std::string_view Shell = "Shell";           ///< The shell itself: help, config, set, exit
+} // namespace category
 
 /**
  * @brief Static description of a command.

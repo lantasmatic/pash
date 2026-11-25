@@ -173,7 +173,7 @@ std::string Completer::ExpandWord(std::string_view raw, const std::string& text)
     // dispatcher will, with `$N` and `$NAME`. Anything that would not tokenize is taken as typed.
     try
     {
-        std::vector<std::string> words = Tokenize(raw, _session.LineExpansions());
+        std::vector<std::string> words = Tokenize(raw, _session.LineExpansions(false));
         if (words.size() == 1)
         {
             return std::move(words.front());

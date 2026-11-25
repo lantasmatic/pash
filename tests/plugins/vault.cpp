@@ -75,8 +75,8 @@ sdk::ExitCode Read(sdk::Context& ctx, const sdk::Arguments& args)
     vault.Walk(from, [&](const core::Node& node, std::size_t) {
         if (const core::Entry* entry = node.AsEntry())
         {
+            out << '$' << results.size() << ' ' << entry->Path().ToString(); // $0 first, like ls and find
             results.push_back(entry->Path());
-            out << '$' << results.size() << ' ' << entry->Path().ToString();
             for (const core::Field& field : entry->Fields())
             {
                 out << ' ' << field.name << '='

@@ -16,17 +16,7 @@
 namespace pash::shell::builtins
 {
 
-/**
- * @brief The headings of `help`, shared by the built-ins and the bundled plugins.
- */
-namespace category
-{
-inline constexpr std::string_view Navigation = "Navigation";
-inline constexpr std::string_view Entries = "Entries";
-inline constexpr std::string_view Secrets = "Secrets";
-inline constexpr std::string_view Profiles = "Profiles";
-inline constexpr std::string_view Shell = "Shell";
-} // namespace category
+namespace category = sdk::category;
 
 /// The order of the headings in `help`. Other categories follow, alphabetically.
 inline constexpr std::array<std::string_view, 5> kCategoryOrder = { category::Navigation, category::Entries,
@@ -125,6 +115,16 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+/**
+ * @brief `flush`: wipe the results `$0`..`$9`, which may hold passwords from `generate`.
+ */
+class FlushCommand final : public BuiltinCommand
+{
+public:
+    FlushCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 class LockCommand final : public BuiltinCommand
 {
 public:
@@ -190,7 +190,7 @@ public:
 // ---------- Clip.cpp
 
 /**
- * @brief `clip [ENTRY] [FIELD]`, `clip --text TEXT`, `clip --clear`.
+ * @brief `clip [ENTRY] [FIELD]`, `clip --result N`, `clip --text TEXT`, `clip --clear`.
  */
 class ClipCommand final : public BuiltinCommand
 {

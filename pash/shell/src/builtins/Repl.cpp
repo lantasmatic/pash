@@ -1,6 +1,7 @@
-// exit, clear, history, lock and unlock: the interactive shell's own commands.
+// exit, clear, flush, history, lock and unlock: the interactive shell's own commands.
 
 #include "ContextImpl.h"
+#include "SessionImpl.h"
 #include "Shell.h"
 #include "builtins/Commands.h"
 
@@ -55,6 +56,20 @@ ExitCode ClearCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
         // Home, erase the screen, and erase the scrollback too, which may still show secrets.
         terminal->Write("\x1b[H\x1b[2J\x1b[3J");
     }
+    return ExitCode::Ok;
+}
+
+// ---------- flush
+
+FlushCommand::FlushCommand()
+    : BuiltinCommand("flush", category::Shell, "Forget the results $0 to $9, such as passwords from 'generate'",
+                     { "fl" }, sdk::Access::None, sdk::CommandFlag::ReplOnly | sdk::CommandFlag::EntryScoped)
+{
+}
+
+ExitCode FlushCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
+{
+    ContextImpl::From(ctx).GetSessionImpl().ClearResults();
     return ExitCode::Ok;
 }
 

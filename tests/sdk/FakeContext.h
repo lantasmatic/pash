@@ -11,6 +11,7 @@
 #include <pash/sdk/Error.h>
 
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -28,6 +29,7 @@ public:
     core::VaultPath previous;
     std::optional<core::VaultPath> scope;
     std::vector<core::VaultPath> results;
+    std::vector<std::string> values;
 
     bool IsInteractive() const override
     {
@@ -62,6 +64,11 @@ public:
     void SetResults(std::vector<core::VaultPath> paths) override
     {
         results = std::move(paths);
+    }
+
+    void SetValueResults(std::span<const std::string_view> given) override
+    {
+        values.assign(given.begin(), given.end());
     }
 };
 

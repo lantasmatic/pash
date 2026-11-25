@@ -24,6 +24,25 @@ foreach(suite IN LISTS unit_test_suites)
 endforeach()
 file(GLOB unit_test_sources CONFIGURE_DEPENDS ${unit_test_patterns})
 
+# The bundled plugins' tests: commands/Test<Plugin>.cpp tests the plugin of that name, through a real shell that
+# loads it from the build tree (commands/CommandTest.h). A plugin left out of PASH_PLUGINS takes its tests with it.
+file(GLOB command_test_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.h"
+     "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
+set(tested_plugins)
+foreach(source IN LISTS command_test_files)
+    get_filename_component(stem "${source}" NAME_WE)
+    if(source MATCHES "\\.cpp$" AND stem MATCHES "^Test")
+        string(REGEX REPLACE "^Test" "" plugin "${stem}")
+        string(REGEX REPLACE "([a-z0-9])([A-Z])" "\\1-\\2" plugin "${plugin}")
+        string(TOLOWER "${plugin}" plugin)
+        if(NOT TARGET "pash-plugin-${plugin}")
+            continue()
+        endif()
+        list(APPEND tested_plugins "${plugin}")
+    endif()
+    list(APPEND unit_test_sources "${source}")
+endforeach()
+
 # The console's internals are hidden in its shared library. The console suite compiles the internal
 # sources it tests directly; they define nothing exported, so they do not clash with the library.
 set(console_tested_sources
@@ -96,9 +115,18 @@ foreach(plugin good vault throws bad-register bad-spec shadow api-mismatch abi-m
     )
 endforeach()
 
-# The REPL tests load the real test-vault plugin in-process, through the shell's plugin manager.
-target_compile_definitions(pash-unit-tests PRIVATE "PASH_TEST_PLUGIN_DIR=\"${PASH_TEST_PLUGIN_DIR}\"")
+# The REPL tests load the real test-vault plugin in-process, through the shell's plugin manager, and the command
+# tests the bundled plugins they test.
+target_compile_definitions(
+    pash-unit-tests
+    PRIVATE
+        "PASH_TEST_PLUGIN_DIR=\"${PASH_TEST_PLUGIN_DIR}\""
+        "PASH_BUNDLED_PLUGIN_DIR=\"${PASH_OUTPUT_PLUGINDIR}\""
+)
 add_dependencies(pash-unit-tests pash-plugin-test-vault)
+foreach(plugin IN LISTS tested_plugins)
+    add_dependencies(pash-unit-tests "pash-plugin-${plugin}")
+endforeach()
 
 # A shared library with the right suffix but no PashPlugin entry point.
 add_library(pash-test-not-a-plugin MODULE plugins/not-a-plugin.cpp)

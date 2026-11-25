@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iosfwd>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,23 @@ private:
     std::vector<Column> _columns;
     std::vector<std::vector<Cell>> _rows;
 };
+
+/**
+ * @brief An item of PrintColumns(): a cell, after an optional tag shown dim, such as "$1".
+ */
+struct ColumnItem
+{
+    std::string tag; ///< Right-aligned to the widest tag, then a space. Empty: none.
+    Cell cell;
+};
+
+/**
+ * @brief Print items in columns, the way `ls` does on a terminal: down the first column, then the next, in as few
+ * rows as fit in `width`, two spaces apart.
+ * @details Text goes through EscapeControls(), and styles are used only if the stream has color (Style.h). Items
+ * wider than `width` end up one per line.
+ */
+PASH_CONSOLE_API void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width);
 
 /**
  * @brief A node of a tree to print.

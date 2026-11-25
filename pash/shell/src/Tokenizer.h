@@ -46,7 +46,7 @@ bool IsVariableName(std::string_view text) noexcept;
  * - Blanks (space, tab, line breaks) separate words.
  * - `'...'` is literal. `"..."` is literal except that a backslash escapes `"`, `\` and `$`, and `$` expands.
  * - Outside quotes, a backslash makes the next character literal.
- * - Outside single quotes, `$N` (N = 1, 2, ...) is replaced by result N, and `$NAME` by the shell variable NAME.
+ * - Outside single quotes, `$N` (N = 0 to 9) is replaced by result N, and `$NAME` by the shell variable NAME.
  *   `${N}` and `${NAME}` do the same where letters follow (`${user}s`). The replacement always stays inside its word,
  *   whatever it contains, so a path with spaces is never split.
  * - `\$` is a literal dollar, and so is a `$` followed by anything else (`$`, `$-`, `$/`).

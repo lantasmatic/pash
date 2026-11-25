@@ -55,7 +55,7 @@ public:
     {
         for (const sdk::Command* command : std::initializer_list<const sdk::Command*>{
                  &_help, &_version, &_plugins, &_config, &_profile, &_passwd, &_cd, &_pwd, &_clip, &_set, &_unset,
-                 &_exit, &_clear, &_history, &_lock, &_unlock })
+                 &_exit, &_clear, &_flush, &_history, &_lock, &_unlock })
         {
             registrar.Add(*command);
         }
@@ -75,6 +75,7 @@ private:
     UnsetCommand _unset;
     ExitCommand _exit;
     ClearCommand _clear;
+    FlushCommand _flush;
     HistoryCommand _history;
     LockCommand _lock;
     UnlockCommand _unlock;

@@ -80,7 +80,7 @@ step("profile info needs no password" CODE 0 STDOUT "key +Argon2id, 64 MiB, 3 pa
 step("Profile access needs no password" CODE 0 STDOUT "profile alice has a vault" ARGS test-profile)
 step("write a field" CODE 0 STDIN "${alice}\n" ARGS --password-stdin test-write /work/github user tony)
 step("write a sensitive field" CODE 0 STDIN "${alice}\n" ARGS --password-stdin test-write /work/github password s3cret)
-step("read it back, masked" CODE 0 STDIN "${alice}\n" STDOUT "\\$1 /work/github user=tony password=\\*\\*\\*\\*\\*\\*"
+step("read it back, masked" CODE 0 STDIN "${alice}\n" STDOUT "\\$0 /work/github user=tony password=\\*\\*\\*\\*\\*\\*"
      NOT_STDOUT "s3cret" ARGS --password-stdin test-read)
 step("read it back, shown" CODE 0 STDIN "${alice}\n" STDOUT "password=s3cret" ARGS --password-stdin test-read --show)
 step("a wrong password exits 3" CODE 3 STDIN "wrong password\n" STDERR "wrong password"

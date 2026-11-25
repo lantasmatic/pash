@@ -224,26 +224,66 @@ TEST_CASE("after a reload the current group moves up if it is gone, and gone res
     CHECK(grant.cwdMoved);
     CHECK(f.session.Cwd() == P("/work"));
     CHECK(f.session.PreviousCwd() == core::VaultPath());
-    // The others keep their numbers: `rm $2` must still mean /work/github.
-    CHECK(f.session.Results() ==
-          std::vector<std::optional<core::VaultPath>>{ std::nullopt, P("/work/github"), P("/home/mail") });
-    CHECK_FALSE(f.session.Result(1));
-    CHECK(f.session.ResultGone(1));
-    CHECK(f.session.Result(2) == "/work/github");
-    CHECK_FALSE(f.session.ResultGone(2));
-    CHECK_FALSE(f.session.ResultGone(4)); // never was a result
+    // The others keep their numbers: `rm $1` must still mean /work/github.
+    CHECK_FALSE(f.session.Result(0));
+    CHECK(f.session.ResultGone(0));
+    CHECK(f.session.Result(1) == "/work/github");
+    CHECK(f.session.Result(2) == "/home/mail");
+    CHECK_FALSE(f.session.ResultGone(1));
+    CHECK_FALSE(f.session.ResultGone(3)); // never was a result
 
     // A line that uses a gone result is a usage error saying so; the others still expand.
-    CHECK(Tokenize("cat $2", f.session.LineExpansions()) == std::vector<std::string>{ "cat", "/work/github" });
+    CHECK(Tokenize("cat $1", f.session.LineExpansions()) == std::vector<std::string>{ "cat", "/work/github" });
     try
     {
-        (void)Tokenize("cat $1", f.session.LineExpansions());
+        (void)Tokenize("cat $0", f.session.LineExpansions());
         FAIL("expected an error");
     }
     catch (const sdk::Error& e)
     {
-        CHECK(std::string(e.what()) == "result $1 is gone");
+        CHECK(std::string(e.what()) == "result $0 is gone");
         CHECK(e.Code() == sdk::ExitCode::Usage);
+    }
+}
+
+TEST_CASE("results are $0 to $9, and a new list replaces only the slots it fills")
+{
+    SessionFixture f;
+    std::vector<core::VaultPath> paths;
+    for (int i = 0; i < 12; ++i)
+    {
+        paths.push_back(P("/p" + std::to_string(i)));
+    }
+    f.session.SetResults(paths);
+    CHECK(f.session.Result(0) == "/p0");
+    CHECK(f.session.Result(9) == "/p9");
+    CHECK_FALSE(f.session.Result(10)); // only ten are kept
+
+    // Four values: $0 to $3 change, $4 to $9 stay.
+    const std::vector<std::string_view> values{ "pw0", "pw1", "pw2", "pw3" };
+    f.session.SetValueResults(values);
+    CHECK(f.session.Result(0) == "pw0");
+    REQUIRE(f.session.ResultValue(3));
+    CHECK(f.session.ResultValue(3)->View() == "pw3");
+    CHECK_FALSE(f.session.ResultPath(3));
+    CHECK(f.session.ResultPath(4) == P("/p4"));
+    CHECK_FALSE(f.session.ResultValue(4));
+
+    // An empty list changes nothing; two paths replace two values.
+    f.session.SetResults({});
+    CHECK(f.session.Result(0) == "pw0");
+    f.session.SetResults({ P("/a"), P("/b") });
+    CHECK(f.session.Result(1) == "/b");
+    CHECK(f.session.Result(2) == "pw2");
+
+    // The completer never sees a value; the tokenizer does.
+    CHECK(Tokenize("echo $2", f.session.LineExpansions()) == std::vector<std::string>{ "echo", "pw2" });
+    CHECK_THROWS_AS((void)Tokenize("echo $2", f.session.LineExpansions(false)), sdk::Error);
+
+    f.session.ClearResults();
+    for (std::size_t n = 0; n < sdk::kResultCount; ++n)
+    {
+        CHECK_FALSE(f.session.Result(n));
     }
 }
 
@@ -259,8 +299,8 @@ TEST_CASE("RevalidatePaths checks the paths against the vault in memory, for the
     grant.vault->GetVault().Remove(P("/work"), true);
     CHECK(f.session.RevalidatePaths());
     CHECK(f.session.Cwd() == core::VaultPath());
-    CHECK(f.session.ResultGone(1));
-    CHECK(f.session.Result(2) == "/home/mail");
+    CHECK(f.session.ResultGone(0));
+    CHECK(f.session.Result(1) == "/home/mail");
     CHECK_FALSE(f.session.RevalidatePaths()); // nothing moves twice
 }
 
@@ -311,11 +351,13 @@ TEST_CASE("Lock wipes the vault and the results but keeps the current group")
     (void)f.session.Ensure(sdk::Access::Read, 0);
     f.session.SetCwd(P("/work"));
     f.session.SetResults({ P("/work/github") });
+    const std::vector<std::string_view> values{ "secret" };
+    f.session.SetValueResults(values);
 
     f.session.Lock();
     CHECK_FALSE(f.session.IsUnlocked());
     CHECK(f.session.VaultView() == nullptr);
-    CHECK(f.session.Results().empty());
+    CHECK_FALSE(f.session.Result(0)); // values too: they may be passwords
     CHECK(f.session.Cwd() == P("/work"));
 
     (void)f.session.Ensure(sdk::Access::Read, 0);
@@ -388,8 +430,7 @@ TEST_CASE("the session's paths, scope and results")
     CHECK(f.session.Scope() == P("/work/github"));
 
     f.session.SetResults({ P("/a"), P("/b c") });
-    CHECK(f.session.Result(1) == "/a");
-    CHECK(f.session.Result(2) == "/b c");
-    CHECK_FALSE(f.session.Result(0));
-    CHECK_FALSE(f.session.Result(3));
+    CHECK(f.session.Result(0) == "/a");
+    CHECK(f.session.Result(1) == "/b c");
+    CHECK_FALSE(f.session.Result(2));
 }

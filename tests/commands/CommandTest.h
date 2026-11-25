@@ -1,0 +1,154 @@
+/**
+ * @file CommandTest.h
+ * @brief A real shell in-process, with the bundled plugins of the build tree: what each plugin's tests run against.
+ */
+
+#pragma once
+
+#include "shell/ShellTest.h"
+
+#include "console/FakeTerminal.h"
+
+#include "DispatchMode.h"
+#include "SessionImpl.h"
+#include "Shell.h"
+
+#include <pash/core/Vault.h>
+#include <pash/sdk/ExitCode.h>
+
+#include <doctest/doctest.h>
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace pash::shell::test
+{
+
+/**
+ * @brief How a CommandFixture's console looks.
+ */
+struct CommandOptions
+{
+    bool outIsTerminal = false;             ///< Out() is the terminal: output is laid out for a person.
+    std::uint16_t columns = 80;             ///< The terminal's width.
+    std::vector<std::string> globalOptions; ///< More options before the command, e.g. `--color always`.
+};
+
+/**
+ * @brief The profile alice (password "password1") with a vault filled by the test, in a shell that loads the bundled
+ * plugins and has a fake clipboard. Its passwords come from a scripted, explicit source, as with --password-stdin.
+ */
+struct CommandFixture
+{
+    explicit CommandFixture(const std::function<void(core::Vault&)>& fill = {}, CommandOptions options = {})
+        : fake({ options.columns, 50 }, false, true, options.outIsTerminal),
+          shell(fake.console, clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR))
+    {
+        home.CreateProfile("alice", "password1", fill);
+        std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--color", "never" };
+        args.insert(args.end(), options.globalOptions.begin(), options.globalOptions.end());
+        std::vector<char*> argv;
+        for (std::string& arg : args)
+        {
+            argv.push_back(arg.data());
+        }
+        argv.push_back(nullptr);
+        REQUIRE_FALSE(shell.Initialize(static_cast<int>(args.size()), argv.data()));
+        // One-shot dispatches forget the key, so each one that unlocks takes a password.
+        source = &AddScripted(shell.Unlock(), std::vector<std::string>(100, "password1"), true);
+    }
+
+    /**
+     * @brief Run a command as `pash COMMAND ARGS...` would.
+     */
+    sdk::ExitCode Run(std::vector<std::string> args)
+    {
+        shell.GetSession().SetInteractive(false);
+        return shell.GetDispatcher().Dispatch(args, DispatchMode::OneShot());
+    }
+
+    /**
+     * @brief Run a command as a line of the interactive shell.
+     */
+    sdk::ExitCode Repl(std::vector<std::string> args)
+    {
+        shell.GetSession().SetInteractive(true);
+        return shell.GetDispatcher().Dispatch(args, DispatchMode::Repl());
+    }
+
+    /**
+     * @brief Run a command as a line of a nested shell scoped to an entry, as `edit` opens it.
+     */
+    sdk::ExitCode Nested(const core::VaultPath& scope, std::vector<std::string> args)
+    {
+        SessionImpl& session = shell.GetSession();
+        session.SetInteractive(true);
+        session.SetScope(scope);
+        const sdk::ExitCode code =
+            shell.GetDispatcher().Dispatch(args, DispatchMode::Nested(sdk::CommandFlag::EntryScoped));
+        session.SetScope(std::nullopt);
+        return code;
+    }
+
+    std::string Out() const
+    {
+        return fake.out.str();
+    }
+
+    std::string Err() const
+    {
+        return fake.err.str();
+    }
+
+    void ClearOutput()
+    {
+        fake.out.str({});
+        fake.err.str({});
+    }
+
+    /// The vault as saved on disk.
+    core::Vault OnDisk() const
+    {
+        const core::VaultStore store = home.profiles.StoreFor("alice");
+        const core::FileLock lock = store.Lock(core::LockMode::Shared, kShortLockTimeout);
+        core::UnlockedVault vault = store.Open(lock, algo::SecureString("password1"));
+        return vault.GetVault();
+    }
+
+    ClipboardFixture clipboard;
+    TestHome home;
+    console::test::FakeConsole fake;
+    Shell shell;
+    ScriptedSource* source = nullptr;
+};
+
+/**
+ * @brief A small vault most command tests share.
+ * @code
+ * /home/mail          user=me, pin=1234 (sensitive)
+ * /work/github        user=tony, password=hunter2 (sensitive), notes=two lines
+ * /work/gitlab        user=tony
+ * /work/my entry      url=https://example.com
+ * /work/old/          (empty group)
+ * @endcode
+ */
+inline void FillVault(core::Vault& v)
+{
+    v.CreateEntry(core::VaultPath::Parse("/home/mail"));
+    v.SetField(core::VaultPath::Parse("/home/mail"), "user", "me");
+    v.SetField(core::VaultPath::Parse("/home/mail"), "pin", "1234");
+    v.CreateEntry(core::VaultPath::Parse("/work/github"));
+    v.SetField(core::VaultPath::Parse("/work/github"), "user", "tony");
+    v.SetField(core::VaultPath::Parse("/work/github"), "password", "hunter2");
+    v.SetField(core::VaultPath::Parse("/work/github"), "notes", "line one\nline two");
+    v.CreateEntry(core::VaultPath::Parse("/work/gitlab"));
+    v.SetField(core::VaultPath::Parse("/work/gitlab"), "user", "tony");
+    v.CreateEntry(core::VaultPath::Parse("/work/my entry"));
+    v.SetField(core::VaultPath::Parse("/work/my entry"), "url", "https://example.com");
+    v.CreateGroup(core::VaultPath::Parse("/work/old"));
+}
+
+} // namespace pash::shell::test

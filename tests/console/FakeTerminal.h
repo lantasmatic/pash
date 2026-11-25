@@ -214,16 +214,21 @@ private:
  */
 struct FakeConsole
 {
-    explicit FakeConsole(TerminalSize size = { 40, 10 }, bool errIsTerminal = true, bool withTerminal = true)
-        : console(out, err, Options(errIsTerminal), Opener(size, withTerminal, terminal))
+    /**
+     * @param outIsTerminal Whether Out() counts as the terminal (it is still a string stream), as when a user runs
+     * pash without a pipe: commands then lay their output out for a person.
+     */
+    explicit FakeConsole(TerminalSize size = { 40, 10 }, bool errIsTerminal = true, bool withTerminal = true,
+                         bool outIsTerminal = false)
+        : console(out, err, Options(errIsTerminal, outIsTerminal), Opener(size, withTerminal, terminal))
     {
     }
 
-    static ConsoleOptions Options(bool errIsTerminal)
+    static ConsoleOptions Options(bool errIsTerminal, bool outIsTerminal = false)
     {
         ConsoleOptions options;
         options.interactive = true;
-        options.outIsTerminal = false;
+        options.outIsTerminal = outIsTerminal;
         options.errIsTerminal = errIsTerminal;
         options.unicode = true;
         return options;
