@@ -1247,8 +1247,9 @@ lines of the prompt before its last are written once, above the frame.
   console::SecretSinkFor sink(password);
   console::ReadSecret(ctx.GetConsole(), "Master password: ", sink);
   ```
-- **Hidden prompts** show nothing by default, so even the length stays hidden; a mask character
-  can be chosen. In them:
+- **Hidden prompts** show a `*` for each character typed, so the user sees the keys arrive; the
+  mask can be another character, or none at all, which hides even the length (`SecretOptions`).
+  In them:
   - Backspace, and Ctrl+Backspace too, removes one character, and Ctrl-U removes everything.
   - There is no history, undo or completion.
   - A paste must be one line.

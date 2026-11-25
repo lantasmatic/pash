@@ -24,7 +24,7 @@ straight into a buffer the caller owns:
 ```cpp
 algo::SecureString password;
 console::SecretSinkFor sink(password);
-console::ReadSecret(console, "Master password: ", sink);       // shows nothing while typing
+console::ReadSecret(console, "Master password: ", sink);       // a * for each character typed
 
 if (console::Confirm(console, "Delete /work/github?"))          // y, n, or Enter for the default
 {

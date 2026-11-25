@@ -38,9 +38,9 @@ struct PromptOptions
  */
 struct SecretOptions
 {
-    /// Shown for each character typed, for example U'*'. 0 (the default) shows nothing, as sudo and ssh do,
+    /// Shown for each character typed, so the user sees that the keys arrive. 0 shows nothing, as sudo and ssh do,
     /// which does not reveal the length either.
-    char32_t mask = 0;
+    char32_t mask = U'*';
 
     std::optional<std::chrono::milliseconds> timeout; ///< As PromptOptions::timeout.
     bool transient = false;                           ///< As PromptOptions::transient.
