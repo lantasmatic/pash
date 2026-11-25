@@ -82,11 +82,24 @@ PASH_SDK_API void PrintResults(Context& ctx, std::span<const core::Node* const> 
 PASH_SDK_API void PrintValues(Context& ctx, std::span<const std::string_view> values);
 
 /**
- * @brief Show an entry: its path, then its fields with their names aligned.
- * @details Sensitive values are masked (console::Mask()) unless `show`. A value of several lines continues below
- * itself, indented.
+ * @brief Settings of PrintEntry().
  */
-PASH_SDK_API void PrintEntry(Context& ctx, const core::Entry& entry, bool show);
+struct EntryView
+{
+    bool show = false;    ///< Show sensitive values rather than masking them (`cat --show`).
+    bool results = false; ///< Keep the first ten values as `$0`..`$9`, in the interactive shell only (`cat.results`).
+};
+
+/**
+ * @brief Show an entry: its path, then its fields with their names aligned, then its note after a blank line.
+ * @details
+ * - On a terminal each field starts with its position, which is how commands address it: `cat github 1`. With
+ *   `view.results`, the first ten values also become `$0`..`$9` (Session::SetValueResults()), and the position shows
+ *   as "$N". A pipe gets no positions.
+ * - Sensitive values are masked (console::Mask()) unless `view.show`. The note is never masked.
+ * - A value of several lines continues below itself, indented.
+ */
+PASH_SDK_API void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view = {});
 
 } // namespace ui
 

@@ -10,6 +10,7 @@
 #include "pash/core/Export.h"
 
 #include <cstddef>
+#include <optional>
 #include <string_view>
 
 namespace pash::core
@@ -34,14 +35,15 @@ PASH_CORE_API bool IsValidUtf8(std::string_view text) noexcept;
 PASH_CORE_API void ValidateNodeName(std::string_view name);
 
 /**
- * @brief Check a field name: not empty, valid UTF-8, no control characters, and not of the form "#N" (a '#' followed
- * only by digits), which is how fields are addressed by position.
+ * @brief Check a field name: not empty, valid UTF-8, no control characters, and not made only of digits, which is how
+ * fields are addressed by position.
  * @throws InvalidName Naming the rule that was broken.
  */
 PASH_CORE_API void ValidateFieldName(std::string_view name);
 
 /**
- * @brief Check a field value: valid UTF-8, and no control characters except tab, line feed and carriage return.
+ * @brief Check a field value or an entry's note: valid UTF-8, and no control characters except tab, line feed and
+ * carriage return.
  * @details Values may be empty. Binary data does not belong in fields; attachments go to `archive`.
  * @throws InvalidValue Naming the rule that was broken, but never quoting the value.
  */
@@ -55,8 +57,14 @@ PASH_CORE_API void ValidateFieldValue(std::string_view value);
 PASH_CORE_API bool GuessSensitive(std::string_view fieldName) noexcept;
 
 /**
- * @brief Whether the text is a positional field selector "#N" (a '#' followed by one or more digits).
+ * @brief Whether the text is a positional field selector: one or more ASCII digits, the position counting from 0.
  */
 PASH_CORE_API bool IsFieldIndexSelector(std::string_view text) noexcept;
+
+/**
+ * @brief The position a selector names, counting from 0.
+ * @return Nothing if the text is not made only of digits, or the number does not fit.
+ */
+PASH_CORE_API std::optional<std::size_t> ParseFieldIndex(std::string_view text) noexcept;
 
 } // namespace pash::core

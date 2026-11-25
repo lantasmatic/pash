@@ -166,12 +166,19 @@ private:
         std::set<std::string> used;
         for (LegacyField& field : fields)
         {
-            std::string name = field.key;
+            std::string base = field.key;
+            if (IsFieldIndexSelector(base))
+            {
+                base = "#" + base;
+                _result.notes.push_back("renamed field " + Quote(field.key) + " in " + Quote(path) + " to " +
+                                        Quote(base) + ": a number addresses a field by position");
+            }
+            std::string name = base;
             if (used.contains(name))
             {
                 for (std::size_t n = 2;; ++n)
                 {
-                    name = field.key + " (" + std::to_string(n) + ")";
+                    name = base + " (" + std::to_string(n) + ")";
                     if (!used.contains(name))
                     {
                         break;

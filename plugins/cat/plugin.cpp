@@ -22,11 +22,14 @@ public:
 
     void Define(sdk::ArgSpec& spec) const override
     {
-        spec.Positional("entry", "Entry to show (inside 'edit': its entry)").Kind(sdk::ValueKind::Entry);
-        spec.Positional("fields", "Print only these values, one per line and as they are, for scripts")
+        spec.Positional("entry", "Entry to show (in a nested shell: its entry)").Kind(sdk::ValueKind::Entry);
+        spec.Positional("fields",
+                        "Print only these values, one per line and as they are, for scripts. A field is named, or "
+                        "given by its position from 0")
             .Kind(sdk::ValueKind::Field)
             .Many();
         spec.Flag("show", "-s,--show", "Show sensitive values too");
+        spec.Flag("note", "-n,--note", "Print only the note, as it is").Excludes("fields");
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
@@ -34,10 +37,21 @@ public:
         const core::VaultPath path = sdk::arg::EntryOrScope(ctx, args, "entry");
         const core::Entry& entry = ctx.GetVault().GetEntry(path);
         const bool show = args.Flag("show");
+        console::Console& console = ctx.GetConsole();
+        std::ostream& out = console.Out();
+        if (args.Flag("note"))
+        {
+            const std::string& note = entry.Note();
+            if (!note.empty())
+            {
+                out << (console.OutIsTerminal() ? console::EscapeControls(note, true) : note) << '\n';
+            }
+            return sdk::ExitCode::Ok;
+        }
         const std::vector<std::string>& selectors = args.All("fields");
         if (selectors.empty())
         {
-            sdk::ui::PrintEntry(ctx, entry, show);
+            sdk::ui::PrintEntry(ctx, entry, { .show = show, .results = false });
             return sdk::ExitCode::Ok;
         }
 
@@ -54,8 +68,6 @@ public:
             }
             fields.push_back(&field);
         }
-        console::Console& console = ctx.GetConsole();
-        std::ostream& out = console.Out();
         for (const core::Field* field : fields)
         {
             // As they are for a pipe; on a terminal, no value may drive it.
@@ -67,7 +79,7 @@ public:
 private:
     sdk::CommandInfo _info{
         .name = "cat",
-        .summary = "Show an entry's fields, sensitive ones masked unless --show",
+        .summary = "Show an entry's fields and note, sensitive values masked unless --show",
         .category = std::string(sdk::category::Entries),
         .aliases = {},
         .access = sdk::Access::Read,
@@ -80,7 +92,7 @@ class CatPlugin final : public sdk::Plugin
 public:
     sdk::PluginInfo Info() const override
     {
-        return { "cat", PASH_VERSION, "Show the fields of an entry" };
+        return { "cat", PASH_VERSION, "Show the fields and the note of an entry" };
     }
 
     void Register(sdk::Registrar& registrar) override

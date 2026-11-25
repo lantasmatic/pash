@@ -31,6 +31,17 @@ TEST_CASE("find -a also looks in field names and in values that are not sensitiv
     CHECK(f.Run({ "find", "tony" }) == sdk::ExitCode::Error); // without -a, names only
 }
 
+TEST_CASE("find -a also looks in notes")
+{
+    CommandFixture f([](core::Vault& v) {
+        FillVault(v);
+        v.SetNote(core::VaultPath::Parse("/work/gitlab"), "Recovery codes\nare in the SAFE");
+    });
+    CHECK(f.Run({ "find", "-a", "safe" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "/work/gitlab\n");
+    CHECK(f.Run({ "find", "safe" }) == sdk::ExitCode::Error);
+}
+
 TEST_CASE("find -r takes a regular expression")
 {
     CommandFixture f(FillVault);

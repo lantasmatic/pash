@@ -60,10 +60,13 @@ bool Matches(const core::Node& node, const Matcher& match, bool fields)
     {
         return false;
     }
-    // Sensitive values never: find must not tell, one guess at a time, what a password is.
-    return std::any_of(entry->Fields().begin(), entry->Fields().end(), [&](const core::Field& field) {
-        return match(field.name) || (!field.sensitive && match(field.value));
-    });
+    // Sensitive values never: find must not tell, one guess at a time, what a password is. The note is never
+    // sensitive.
+    return std::any_of(entry->Fields().begin(), entry->Fields().end(),
+                       [&](const core::Field& field) {
+                           return match(field.name) || (!field.sensitive && match(field.value));
+                       }) ||
+           (!entry->Note().empty() && match(entry->Note()));
 }
 
 class FindCommand final : public sdk::Command
@@ -79,7 +82,7 @@ public:
         spec.Positional("group", "Group to search (default: the current one)").Kind(sdk::ValueKind::Group);
         spec.Positional("pattern", "What to look for in names, in any case").Required().Placeholder("PATTERN");
         spec.Flag("regex", "-r,--regex", "PATTERN is a regular expression (ECMAScript), still in any case");
-        spec.Flag("all", "-a,--all", "Also look in field names, and in values that are not sensitive");
+        spec.Flag("all", "-a,--all", "Also look in field names, in values that are not sensitive, and in notes");
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override

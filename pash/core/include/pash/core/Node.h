@@ -249,13 +249,14 @@ private:
 };
 
 /**
- * @brief A password item: an ordered list of fields with unique names. PassBashPro called it an Item.
+ * @brief A password item: an ordered list of fields with unique names, and an optional note. PassBashPro called it an
+ * Item.
  */
 class PASH_CORE_API Entry final : public Node
 {
 public:
     /**
-     * @brief Wipes the field values on a best-effort basis.
+     * @brief Wipes the field values and the note on a best-effort basis.
      */
     ~Entry() override;
 
@@ -274,7 +275,7 @@ public:
 
     /**
      * @brief The 0-based index of a field.
-     * @param selector A field name, or "#N" for the N-th field counting from 1, as users see it.
+     * @param selector A field name, or a number for the field at that position, counting from 0 as users see it.
      * @return The index, or nothing if there is no such field.
      */
     std::optional<std::size_t> IndexOf(std::string_view selector) const noexcept;
@@ -290,12 +291,21 @@ public:
      */
     const Field& GetField(std::string_view selector) const;
 
+    /**
+     * @brief Free text of any number of lines, never masked and never addressed as a field. Empty if there is none.
+     */
+    const std::string& Note() const noexcept
+    {
+        return _note;
+    }
+
 private:
     friend struct detail::NodeAccess;
 
     explicit Entry(std::string name) noexcept;
 
     std::vector<Field> _fields;
+    std::string _note;
 };
 
 inline const Group* Node::AsGroup() const noexcept

@@ -40,7 +40,7 @@ enum : std::uint32_t
     Destructive = 1u << 2,   ///< Confirm on a terminal, otherwise require --yes.
     Reauth = 1u << 3,        ///< Always re-enter the master password.
     ModifiesFiles = 1u << 4, ///< At Profile level, take the exclusive lock.
-    EntryScoped = 1u << 5,   ///< Offered inside the nested `edit` scope.
+    EntryScoped = 1u << 5,   ///< Offered in a nested shell scoped to an entry (Services::RunNested()).
     Hidden = 1u << 6,        ///< Not listed by `help`.
 };
 } // namespace CommandFlag

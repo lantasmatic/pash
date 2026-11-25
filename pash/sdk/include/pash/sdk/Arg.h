@@ -22,8 +22,8 @@ namespace arg
 
 /**
  * @brief The entry an EntryScoped command works on (ARCHITECTURE.md §5.7).
- * @details The optional positional `name`, resolved against the current group, or else the entry of the nested
- * `edit` scope. So inside `edit /work/github`, `set password` means `set /work/github password`.
+ * @details The optional positional `name`, resolved against the current group, or else the entry a nested shell is
+ * scoped to. So in a shell scoped to /work/github, `cat password` means `cat /work/github password`.
  * @param name The name of an optional positional, declared with `.Kind(sdk::ValueKind::Entry)`.
  * @throws sdk::Error With ExitCode::Usage if neither is given.
  * @throws core::InvalidName If the given path is not valid.

@@ -106,6 +106,22 @@ TEST_CASE("duplicate keys, which PassBashPro allowed, are renamed and reported")
     CHECK(result.notes[0] == "renamed a second field 'pw' in '/i' to 'pw (2)'");
 }
 
+TEST_CASE("keys that are numbers, which now address fields by position, are renamed and reported")
+{
+    const auto result = ParsePlainXml(Item(R"xml(<Entry key="1" value="a" weight="1"/>
+                                              <Entry key="#1" value="b" weight="2"/>
+                                              <Entry key="2" value="c" weight="3"/>)xml"));
+    const core::Entry& entry = result.vault.GetEntry(P("/i"));
+    REQUIRE(entry.FieldCount() == 3);
+    CHECK(entry.Fields()[0].name == "#1");
+    CHECK(entry.Fields()[0].value == "a");
+    CHECK(entry.Fields()[1].name == "#1 (2)");
+    CHECK(entry.Fields()[2].name == "#2");
+    REQUIRE(result.notes.size() == 3);
+    CHECK(result.notes[0] == "renamed field '1' in '/i' to '#1': a number addresses a field by position");
+    CHECK(result.notes[1] == "renamed a second field '#1' in '/i' to '#1 (2)'");
+}
+
 TEST_CASE("anything the mapping cannot represent is rejected with its path")
 {
     CHECK(ParseError("<Group name=\".\">").find("not a PassBashPro dump: the XML is malformed") != std::string::npos);
@@ -126,7 +142,8 @@ TEST_CASE("anything the mapping cannot represent is rejected with its path")
           "line 1: duplicate name 'x' in '/'");
     CHECK(ParseError("<Group name=\".\"><Item name=\"a/b\"/></Group>") ==
           "line 1: invalid name 'a/b': it must not contain '/', in '/'");
-    CHECK(ParseError(Item("<Entry key=\"#1\" value=\"v\"/>")).find("invalid field name '#1'") != std::string::npos);
+    CHECK(ParseError(Item("<Entry key=\"\" value=\"v\"/>")).find("a field name must not be empty") !=
+          std::string::npos);
     // Text from a non-UTF-8 console code page ("测试" in GBK).
     CHECK(ParseError(Item("<Entry key=\"k\" value=\"\xB2\xE2\xCA\xD4\"/>")) ==
           "line 1: field 'k' in '/i': the value is not valid UTF-8");

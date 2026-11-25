@@ -81,7 +81,7 @@ struct CommandFixture
     }
 
     /**
-     * @brief Run a command as a line of a nested shell scoped to an entry, as `edit` opens it.
+     * @brief Run a command as a line of a nested shell scoped to an entry (Services::RunNested()).
      */
     sdk::ExitCode Nested(const core::VaultPath& scope, std::vector<std::string> args)
     {

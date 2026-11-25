@@ -510,6 +510,58 @@ void Vault::SetSensitive(const VaultPath& entry, std::string_view selector, bool
     ++_revision;
 }
 
+void Vault::ReplaceFields(const VaultPath& entry, std::vector<Field> fields)
+{
+    struct Wiper
+    {
+        std::vector<Field>& fields;
+
+        ~Wiper()
+        {
+            for (Field& field : fields)
+            {
+                detail::WipeString(field.value);
+            }
+        }
+    } wipe{ fields }; // after the swap below it wipes the old fields
+
+    Entry& target = NodeAccess::Mutable(GetEntry(entry));
+    for (std::size_t i = 0; i < fields.size(); ++i)
+    {
+        ValidateFieldName(fields[i].name);
+        ValidateFieldValue(fields[i].value);
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            if (fields[j].name == fields[i].name)
+            {
+                throw AlreadyExists("field " + Quote(fields[i].name) + " is given twice");
+            }
+        }
+    }
+    std::vector<Field>& current = NodeAccess::Fields(target);
+    if (current == fields)
+    {
+        return;
+    }
+    current.swap(fields);
+    ++_revision;
+}
+
+void Vault::SetNote(const VaultPath& entry, std::string note)
+{
+    const detail::StringWiper wipeNote(note);
+    Entry& target = NodeAccess::Mutable(GetEntry(entry));
+    ValidateFieldValue(note);
+    std::string& current = NodeAccess::Note(target);
+    if (current == note)
+    {
+        return;
+    }
+    detail::WipeString(current);
+    current = std::move(note);
+    ++_revision;
+}
+
 // ---- bulk ----------------------------------------------------------------------------------------------------------
 
 void Vault::Merge(const Vault& source, const VaultPath& into)

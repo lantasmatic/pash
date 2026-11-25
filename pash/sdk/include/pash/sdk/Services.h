@@ -52,11 +52,11 @@ public:
 };
 
 /**
- * @brief A nested shell scoped to one entry, as `edit` opens it (ARCHITECTURE.md §5.7).
+ * @brief A nested shell scoped to one entry, for plugins that want one (ARCHITECTURE.md §5.7).
  */
 struct NestedShellSpec
 {
-    /// Shown before each line, e.g. "edit /work/github> ". Plain text: the host escapes control characters.
+    /// Shown before each line, e.g. "notes /work/github> ". Plain text: the host escapes control characters.
     std::string prompt;
 
     /// The entry the nested commands work on when they are given none (sdk::arg::EntryOrScope()).

@@ -1,3 +1,3 @@
 # extensions - cat
 
-Show the fields of an entry, sensitive ones masked unless `--show`: `cat [ENTRY] [FIELD...] [-s]`. With fields, only their values are printed, one per line, for scripts.
+Show an entry: `cat [ENTRY] [FIELD...] [-s] [-n]`. The fields come first, sensitive values masked unless `--show`, then the note. On a terminal each field shows its position, counting from 0, which addresses it like its name does: `cat github 1`. With fields, only their values are printed, one per line, for scripts; `--note` prints only the note.

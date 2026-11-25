@@ -39,7 +39,7 @@ enum class ValueKind : std::uint8_t
     Group,   ///< A vault group (GROUP).
     Entry,   ///< A vault entry (ENTRY).
     Path,    ///< A vault group or entry (PATH).
-    Field,   ///< A field name or #index (FIELD).
+    Field,   ///< A field name, or its position from 0 (FIELD).
     Profile, ///< A profile name (PROFILE).
     File,    ///< A file on disk (FILE).
 };

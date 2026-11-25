@@ -60,7 +60,8 @@ public:
     virtual core::VaultPath Resolve(std::string_view userPath) const = 0;
 
     /**
-     * @brief The entry of the nested `edit` scope (ARCHITECTURE.md §5.7), or nothing outside one.
+     * @brief The entry a nested shell is scoped to (Services::RunNested(), ARCHITECTURE.md §5.7), or nothing outside
+     * one.
      */
     virtual std::optional<core::VaultPath> Scope() const = 0;
 

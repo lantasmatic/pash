@@ -31,10 +31,12 @@ TEST_CASE("a transaction rolls back unless committed")
         CHECK_FALSE(transaction.Changed());
         vault.CreateEntry(P("/b"));
         vault.SetField(P("/a"), "password", "new");
+        vault.SetNote(P("/a"), "a note");
         CHECK(transaction.Changed());
     }
     CHECK(vault.Find(P("/b")) == nullptr);
     CHECK(vault.GetField(P("/a"), "password").value == "old");
+    CHECK(vault.GetEntry(P("/a")).Note().empty());
 
     {
         Transaction transaction(vault);
