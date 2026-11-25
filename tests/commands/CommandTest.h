@@ -19,7 +19,9 @@
 #include <doctest/doctest.h>
 
 #include <cstdint>
+#include <deque>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,6 +41,29 @@ struct CommandOptions
 };
 
 /**
+ * @brief Standard input as commands read it (`--stdin`): lines a test adds before running a command.
+ */
+struct ScriptedInput
+{
+    std::shared_ptr<std::deque<std::string>> lines = std::make_shared<std::deque<std::string>>();
+
+    ShellHooks Into(ShellHooks hooks) const
+    {
+        hooks.input = [lines = lines](console::SecretSink& out) {
+            out.Clear();
+            if (lines->empty())
+            {
+                return false;
+            }
+            out.Append(lines->front());
+            lines->pop_front();
+            return true;
+        };
+        return hooks;
+    }
+};
+
+/**
  * @brief The profile alice (password "password1") with a vault filled by the test, in a shell that loads the bundled
  * plugins and has a fake clipboard. Its passwords come from a scripted, explicit source, as with --password-stdin.
  */
@@ -46,7 +71,7 @@ struct CommandFixture
 {
     explicit CommandFixture(const std::function<void(core::Vault&)>& fill = {}, CommandOptions options = {})
         : fake({ options.columns, 50 }, false, options.terminal, options.outIsTerminal),
-          shell(fake.console, clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR))
+          shell(fake.console, input.Into(clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR)))
     {
         home.CreateProfile("alice", "password1", fill);
         std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--color", "never" };
@@ -126,6 +151,7 @@ struct CommandFixture
     }
 
     ClipboardFixture clipboard;
+    ScriptedInput input;
     TestHome home;
     console::test::FakeConsole fake;
     Shell shell;

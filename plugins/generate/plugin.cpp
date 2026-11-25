@@ -1,17 +1,16 @@
 // generate: random passwords from the operating system's random source (ARCHITECTURE.md §12.2).
 
-#include <pash/algo/Random.h>
+#include <pash/algo/Password.h>
 #include <pash/algo/SecureString.h>
-#include <pash/algo/Wipe.h>
 #include <pash/console/Style.h>
+#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -19,57 +18,45 @@ namespace
 
 using namespace pash;
 
-constexpr std::string_view kUpper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-constexpr std::string_view kLower = "abcdefghijklmnopqrstuvwxyz";
-constexpr std::string_view kDigits = "0123456789";
-// Printable ASCII punctuation, without the quotes, the backslash and the backquote that trip up shells and
-// configuration files when a password is pasted into one.
-constexpr std::string_view kSymbols = "!#$%&()*+,-./:;<=>?@[]^_{|}~";
-// Characters that are easy to mistake for one another, in some fonts.
-constexpr std::string_view kAmbiguous = "0Oo1lI|";
+/**
+ * @brief The entry and field of `--set [ENTRY] FIELD`: with one value, the entry is the scope's.
+ */
+std::pair<core::VaultPath, std::string> SetTarget(sdk::Context& ctx, const std::vector<std::string>& values)
+{
+    sdk::Session& session = ctx.GetSession();
+    if (values.size() == 2)
+    {
+        return { session.Resolve(values[0]), values[1] };
+    }
+    if (const auto scope = session.Scope())
+    {
+        return { *scope, values[0] };
+    }
+    throw sdk::Error(sdk::ExitCode::Usage, "--set needs an ENTRY and a FIELD",
+                     "e.g. generate --set /work/github password");
+}
 
 /**
- * @brief A password of `length` characters drawn uniformly from the classes, holding at least one of each.
- * @details Every character is a byte from the random source, kept only below the largest multiple of the alphabet's
- * size, so there is no modulo bias. A password that misses a class is drawn again as a whole, which keeps the
- * result uniform among those that hold every class.
+ * @brief Store a password in a field, creating the entry if it is missing; its group must exist.
+ * @return The field's name, also when it was given by its position.
  */
-algo::SecureString Generate(std::size_t length, const std::vector<std::string>& classes)
+std::string Store(sdk::Context& ctx, const core::VaultPath& path, const std::string& field,
+                  const algo::SecureString& password)
 {
-    std::string alphabet;
-    for (const std::string& characters : classes)
+    core::Vault& vault = ctx.EditVault();
+    if (!vault.Find(path))
     {
-        alphabet += characters;
-    }
-    const std::size_t limit = 256 - 256 % alphabet.size();
-
-    algo::SecureString password;
-    std::array<std::byte, 64> random{};
-    for (;;)
-    {
-        password.Clear();
-        while (password.Size() < length)
+        try
         {
-            algo::RandomBytes(random);
-            for (const std::byte b : random)
-            {
-                const auto value = static_cast<std::size_t>(b);
-                if (value < limit && password.Size() < length)
-                {
-                    password.Append(alphabet[value % alphabet.size()]);
-                }
-            }
+            vault.CreateEntry(path, false);
         }
-        const std::string_view text = password.View();
-        const bool complete = std::all_of(classes.begin(), classes.end(), [&](const std::string& characters) {
-            return text.find_first_of(characters) != std::string_view::npos;
-        });
-        if (complete)
+        catch (const core::NotFound& e)
         {
-            algo::SecureWipe(random);
-            return password;
+            throw sdk::Error(sdk::ExitCode::Error, e.what(), "create the groups above it with 'mkdir -p'");
         }
     }
+    vault.SetField(path, field, std::string(password.View()), true);
+    return vault.GetEntry(path).GetField(field).name;
 }
 
 class GenerateCommand final : public sdk::Command
@@ -93,62 +80,73 @@ public:
         spec.Flag("no-symbols", "--no-symbols", "No symbols");
         spec.Flag("no-ambiguous", "--no-ambiguous", "Leave out characters that look alike: 0 O o 1 l I |");
         spec.Flag("copy", "-c,--copy", "Copy the password to the clipboard rather than show it").Excludes("count");
+        spec.Option("set", "--set",
+                    "Store the password in FIELD of ENTRY rather than show it, marked sensitive; a missing entry is "
+                    "created. In a nested shell, ENTRY is its entry")
+            .Values(1, 2)
+            .Kind(sdk::ValueKind::Entry)
+            .Placeholder("[ENTRY] FIELD")
+            .Excludes("count");
+    }
+
+    sdk::Access Required(const sdk::Arguments& args) const override
+    {
+        return args.Has("set") ? sdk::Access::Write : sdk::Access::None;
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
     {
-        std::vector<std::string> classes;
-        const auto add = [&](std::string_view characters, const char* off) {
-            if (args.Flag(off))
-            {
-                return;
-            }
-            std::string kept;
-            for (const char c : characters)
-            {
-                if (!args.Flag("no-ambiguous") || kAmbiguous.find(c) == std::string_view::npos)
-                {
-                    kept += c;
-                }
-            }
-            classes.push_back(std::move(kept));
-        };
-        add(kUpper, "no-upper");
-        add(kLower, "no-lower");
-        add(kDigits, "no-digits");
-        add(kSymbols, "no-symbols");
-        if (classes.empty())
+        algo::PasswordPolicy policy;
+        policy.length = static_cast<std::size_t>(args.Integer("length"));
+        policy.upper = !args.Flag("no-upper");
+        policy.lower = !args.Flag("no-lower");
+        policy.digits = !args.Flag("no-digits");
+        policy.symbols = !args.Flag("no-symbols");
+        policy.ambiguous = !args.Flag("no-ambiguous");
+        const std::size_t kinds = algo::PasswordClasses(policy).size();
+        if (kinds == 0)
         {
             throw sdk::Error(sdk::ExitCode::Usage, "no characters are left to choose from",
                              "leave out one of --no-upper, --no-lower, --no-digits and --no-symbols");
         }
-        const auto length = static_cast<std::size_t>(args.Integer("length"));
-        if (length < classes.size())
+        if (policy.length < kinds)
         {
             throw sdk::Error(sdk::ExitCode::Usage,
-                             std::to_string(length) + " characters cannot hold one of each of the " +
-                                 std::to_string(classes.size()) + " kinds",
+                             std::to_string(policy.length) + " characters cannot hold one of each of the " +
+                                 std::to_string(kinds) + " kinds",
                              "give a longer --length");
         }
 
         console::Console& console = ctx.GetConsole();
-        if (args.Flag("copy"))
+        if (args.Has("set") || args.Flag("copy"))
         {
-            const algo::SecureString password = Generate(length, classes);
-            const sdk::ClipboardResult result = ctx.GetServices().GetClipboard().Copy(password.View());
-            console.Err() << console::Styled{ "pash:", console::styles::Hint } << " copied a new password of " << length
-                          << " characters"
-                          << (result.autoClear
-                                  ? "; the clipboard is cleared in " + std::to_string(result.clearAfter.count()) + " s"
-                                  : "; the clipboard will not be cleared automatically")
-                          << '\n';
+            const algo::SecureString password = algo::GeneratePassword(policy);
+            std::string what = "a new password of " + std::to_string(policy.length) + " characters";
+            if (args.Has("set"))
+            {
+                const auto [path, field] = SetTarget(ctx, args.All("set"));
+                const std::string name = Store(ctx, path, field, password);
+                console.Err() << console::Styled{ "pash:", console::styles::Hint } << " stored " << what << " as '"
+                              << console::EscapeControls(name) << "' of " << console::EscapeControls(path.ToString())
+                              << '\n';
+                what = "it";
+            }
+            if (args.Flag("copy"))
+            {
+                const sdk::ClipboardResult result = ctx.GetServices().GetClipboard().Copy(password.View());
+                console.Err() << console::Styled{ "pash:", console::styles::Hint } << " copied " << what
+                              << (result.autoClear ? "; the clipboard is cleared in " +
+                                                         std::to_string(result.clearAfter.count()) + " s"
+                                                   : "; the clipboard will not be cleared automatically")
+                              << '\n';
+            }
             return sdk::ExitCode::Ok;
         }
         std::vector<algo::SecureString> passwords;
         std::vector<std::string_view> views;
         for (std::int64_t i = 0; i < args.Integer("count"); ++i)
         {
-            passwords.push_back(Generate(length, classes));
+            passwords.push_back(algo::GeneratePassword(policy));
         }
         for (const algo::SecureString& password : passwords)
         {
@@ -162,7 +160,7 @@ public:
 private:
     sdk::CommandInfo _info{
         .name = "generate",
-        .summary = "Generate random passwords; the first ten are $0 to $9, to copy with 'clip -r N'",
+        .summary = "Generate random passwords, shown, copied or stored in a field; the first ten shown are $0 to $9",
         .category = std::string(sdk::category::Secrets),
         .aliases = { "gen" },
         .access = sdk::Access::None,

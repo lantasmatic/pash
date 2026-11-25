@@ -477,8 +477,8 @@ void Vault::MoveField(const VaultPath& entry, std::string_view selector, std::si
     std::vector<Field>& fields = NodeAccess::Fields(target);
     if (index >= fields.size())
     {
-        throw InvalidValue("index " + std::to_string(index) + " is out of range: " + Quote(entry) + " has " +
-                           std::to_string(fields.size()) + " fields");
+        throw InvalidValue("position " + std::to_string(index) + " is past the end: " + Quote(entry) + " has " +
+                           std::to_string(fields.size()) + (fields.size() == 1 ? " field" : " fields"));
     }
     if (from == index)
     {

@@ -155,3 +155,41 @@ TEST_CASE("generate --copy and a one-shot run keep no results")
         CHECK(line.size() == 20); // no "$N " tags: one-shot results die with the process
     }
 }
+
+TEST_CASE("generate --set stores the password in a field, marked sensitive, and shows nothing")
+{
+    CommandFixture f(FillVault);
+    CHECK(f.Run({ "generate", "--set", "/work/github", "password", "-l", "16" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().empty());
+    CHECK(f.Err().find("stored a new password of 16 characters as 'password' of /work/github") != std::string::npos);
+    core::Vault vault = f.OnDisk();
+    const core::Field& password = vault.GetField(core::VaultPath::Parse("/work/github"), "password");
+    CHECK(password.value.size() == 16);
+    CHECK(password.value != "hunter2");
+
+    // A new field, marked sensitive whatever its name; a missing entry is created; a position names a field.
+    CHECK(f.Run({ "gen", "--set", "/work/new", "answer" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "gen", "--set", "/work/gitlab", "0" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err().find("as 'user' of /work/gitlab") != std::string::npos);
+    vault = f.OnDisk();
+    CHECK(vault.GetField(core::VaultPath::Parse("/work/new"), "answer").sensitive);
+    CHECK(vault.GetField(core::VaultPath::Parse("/work/gitlab"), "user").sensitive);
+    CHECK(vault.GetField(core::VaultPath::Parse("/work/gitlab"), "user").value.size() == 20);
+
+    CHECK(f.Run({ "gen", "--set", "/nowhere/new", "pw" }) == sdk::ExitCode::Error);
+    CHECK(f.Err().find("mkdir -p") != std::string::npos);
+    CHECK(f.Run({ "gen", "--set", "password" }) == sdk::ExitCode::Usage); // no entry, no scope
+    CHECK(f.Run({ "gen", "--set", "/work/github", "password", "-n", "2" }) == sdk::ExitCode::Usage);
+}
+
+TEST_CASE("generate --set with --copy stores the password and copies it; in a nested shell the entry is the scope")
+{
+    CommandFixture f(FillVault);
+    CHECK(f.Nested(core::VaultPath::Parse("/work/gitlab"), { "gen", "--set", "password", "--copy" }) ==
+          sdk::ExitCode::Ok);
+    const std::string stored(f.OnDisk().GetField(core::VaultPath::Parse("/work/gitlab"), "password").value);
+    REQUIRE(f.clipboard.state->text);
+    CHECK(*f.clipboard.state->text == stored);
+    CHECK(f.Err().find("copied it; the clipboard is cleared in 30 s") != std::string::npos);
+    CHECK_FALSE(f.shell.GetSession().ResultValue(0)); // never shown, so never a result
+}
