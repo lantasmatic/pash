@@ -32,6 +32,7 @@ namespace pash::shell::test
  */
 struct CommandOptions
 {
+    bool terminal = true;                   ///< A controlling terminal exists, for prompts and confirmations.
     bool outIsTerminal = false;             ///< Out() is the terminal: output is laid out for a person.
     std::uint16_t columns = 80;             ///< The terminal's width.
     std::vector<std::string> globalOptions; ///< More options before the command, e.g. `--color always`.
@@ -44,7 +45,7 @@ struct CommandOptions
 struct CommandFixture
 {
     explicit CommandFixture(const std::function<void(core::Vault&)>& fill = {}, CommandOptions options = {})
-        : fake({ options.columns, 50 }, false, true, options.outIsTerminal),
+        : fake({ options.columns, 50 }, false, options.terminal, options.outIsTerminal),
           shell(fake.console, clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR))
     {
         home.CreateProfile("alice", "password1", fill);
@@ -91,6 +92,12 @@ struct CommandFixture
             shell.GetDispatcher().Dispatch(args, DispatchMode::Nested(sdk::CommandFlag::EntryScoped));
         session.SetScope(std::nullopt);
         return code;
+    }
+
+    /// The keys the user will type at the terminal.
+    console::test::FakeTerminal& Keys()
+    {
+        return fake.Fake();
     }
 
     std::string Out() const

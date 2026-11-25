@@ -160,6 +160,15 @@ public:
     VaultPath Move(const VaultPath& source, const VaultPath& targetGroup);
 
     /**
+     * @brief Move a group or an entry to a new path, which may also give it a new name (like `mv a/x b/y`).
+     * @return The new path. Moving a node to where it is changes nothing; within its own group this is Rename().
+     * @throws NotFound If the source or the target's parent is missing. NotAGroup If the target's parent is an entry.
+     * AlreadyExists If something is at the target already. InvalidOperation For the root, for a group moved into its
+     * own subtree, or if the result would nest deeper than kMaxDepth.
+     */
+    VaultPath MoveTo(const VaultPath& source, const VaultPath& target);
+
+    /**
      * @brief Rename a group or an entry in place. Renaming to the current name changes nothing.
      * @throws NotFound, NotAGroup, InvalidName. AlreadyExists If a sibling has that name. InvalidOperation For the
      * root.

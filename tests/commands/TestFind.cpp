@@ -42,7 +42,7 @@ TEST_CASE("find -r takes a regular expression")
 
 TEST_CASE("find numbers its results in the interactive shell, and keeps the old ones when nothing matches")
 {
-    CommandFixture f(FillVault, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     CHECK(f.Repl({ "find", "git" }) == sdk::ExitCode::Ok);
     CHECK(f.Out() == "$0 /work/github\n$1 /work/gitlab\n"); // always one per line: paths are long
     CHECK(f.shell.GetSession().Result(1) == "/work/gitlab");

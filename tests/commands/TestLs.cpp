@@ -24,7 +24,7 @@ TEST_CASE("ls lists a group one per line for a pipe, groups first")
 TEST_CASE("ls on a terminal uses columns, and numbers them in the interactive shell")
 {
     // 30 columns would hold all four on one line.
-    CommandFixture f(FillVault, { .outIsTerminal = true, .columns = 25, .globalOptions = {} });
+    CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 25, .globalOptions = {} });
     CHECK(f.Run({ "ls", "/work" }) == sdk::ExitCode::Ok);
     CHECK(f.Out() == "old/    gitlab\ngithub  my entry\n");
 
@@ -58,7 +58,7 @@ TEST_CASE("ls -l shows each one's kind and size")
                      "entry  1 field   gitlab\n"
                      "entry  1 field   my entry\n");
 
-    CommandFixture terminal(FillVault, { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    CommandFixture terminal(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     CHECK(terminal.Repl({ "ls", "--long", "/" }) == sdk::ExitCode::Ok);
     CHECK(terminal.Out() == "$0  group  1 item   home/\n"
                             "$1  group  4 items  work/\n");
@@ -74,7 +74,7 @@ TEST_CASE("ls numbers only the first ten, $0 to $9")
                 v.CreateEntry(core::VaultPath::Parse("/e" + std::string(i < 10 ? "0" : "") + std::to_string(i)));
             }
         },
-        { .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+        { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     CHECK(f.Repl({ "ls", "-1" }) == sdk::ExitCode::Ok);
     CHECK(f.Out().starts_with("$0 e00\n$1 e01\n"));
     CHECK(f.Out().find("$9 e09\n   e10\n   e11\n") != std::string::npos);

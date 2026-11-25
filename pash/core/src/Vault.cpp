@@ -331,6 +331,48 @@ VaultPath Vault::Move(const VaultPath& source, const VaultPath& targetGroup)
     return result;
 }
 
+VaultPath Vault::MoveTo(const VaultPath& source, const VaultPath& target)
+{
+    if (source.IsRoot())
+    {
+        throw InvalidOperation("cannot move the root group");
+    }
+    if (target.IsRoot())
+    {
+        throw AlreadyExists("'/' already exists");
+    }
+    const Node& node = Get(source);
+    if (target == source)
+    {
+        return source;
+    }
+    const VaultPath targetParent = target.Parent();
+    const Group& to = GetGroup(targetParent);
+    if (node.IsGroup() && source.IsAncestorOf(target))
+    {
+        throw InvalidOperation("cannot move " + Quote(source) + " into itself");
+    }
+    if (to.Child(target.Name()))
+    {
+        throw AlreadyExists(Quote(target) + " already exists");
+    }
+    if (node.Parent() == &to)
+    {
+        Rename(source, target.Name());
+        return target;
+    }
+    CheckDepth(target, targetParent.Depth() + NodeAccess::Height(node));
+
+    std::string name(target.Name());
+    Group& into = NodeAccess::Mutable(to);
+    NodeAccess::ReserveChildren(into, 1); // after this, nothing can throw
+    std::unique_ptr<Node> taken = NodeAccess::TakeChild(NodeAccess::Mutable(*node.Parent()), node);
+    NodeAccess::SetName(*taken, std::move(name));
+    NodeAccess::InsertChild(into, std::move(taken));
+    ++_revision;
+    return target;
+}
+
 void Vault::Rename(const VaultPath& path, std::string_view newName)
 {
     if (path.IsRoot())

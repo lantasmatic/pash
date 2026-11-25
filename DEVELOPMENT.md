@@ -39,6 +39,20 @@ ctest --preset debug -R '^unit-shell-config$' # one file
 ctest --preset debug -j 8                     # in parallel
 ```
 
+The bundled plugins are tested by `tests/commands/Test<Plugin>.cpp` (`unit-commands-ls`, ...)
+through a real shell in-process that loads them from the build tree, so a plugin left out of
+`PASH_PLUGINS` takes its tests with it.
+
+Tests never touch your own data:
+
+- Unit tests use temporary data homes, and a fake clipboard (`ShellHooks` in
+  `pash/shell/src/Shell.h`).
+- Every integration case gets its own `PASH_HOME` under the build tree, and
+  `PASH_CLIPBOARD=none`.
+- Integration tests never reach a terminal prompt, which would wait forever on a machine with a
+  controlling terminal. Passwords come from `--password-stdin`, and destructive steps pass
+  `--yes` or `-f`. The prompts themselves are tested against a fake terminal.
+
 Options:
 
 | Option | Default | Meaning |
@@ -81,6 +95,28 @@ cmake --install build/release --prefix ~/.local
 
 `compile_commands.json` is written to the build directory for editors and clang tools.
 Format code with `clang-format` and the repository's `.clang-format`.
+
+## Trying pash
+
+Use a scratch data home, so your real profiles stay out of it:
+
+```sh
+alias p='build/debug/bin/pash --home /tmp/pash-try'
+printf 'correct horse\n' | p --password-stdin profile create alice
+printf 'correct horse\n' | p --password-stdin mkdir -p /work
+printf 'correct horse\n' | p --password-stdin touch /work/github
+printf 'correct horse\n' | p --password-stdin ls -l /work
+p generate -n 3
+p                                  # the interactive shell, on a terminal
+```
+
+`--password-stdin` reads the master password from the first line of stdin; without it, pash
+asks on the terminal. Fields cannot be written by a bundled command yet: the test plugin's
+`test-write ENTRY FIELD VALUE` can, with `--plugin-dir build/debug/tests/plugins`.
+
+`PASH_CLIPBOARD` chooses the clipboard: `auto` (the default), `none`, or one of `windows`,
+`pbcopy`, `wl-copy`, `xclip`, `xsel` and `osc52`. On WSL, `wl-copy` (package `wl-clipboard`)
+works with WSLg, and its clipboard is the Windows one.
 
 ## Console
 
@@ -130,9 +166,15 @@ pash_add_plugin(ls SOURCES ${ls_sources})
 
 The plugin includes `<pash/sdk/sdk.h>`, implements `pash::sdk::Plugin` and exports it with
 `PASH_EXPORT_PLUGIN(MyPlugin)`. Every subdirectory of `plugins/` with a `CMakeLists.txt` is
-picked up automatically. `plugins/git` is the smallest real example, `tests/plugins/good.cpp`
-uses `sdk::SimpleCommand` with options and subcommands, and ARCHITECTURE.md §9.10 walks through
-a complete plugin.
+picked up automatically. `plugins/echo` is the smallest real example and `plugins/ls` a typical
+one, `tests/plugins/good.cpp` uses `sdk::SimpleCommand` with options and subcommands, and
+ARCHITECTURE.md §9.10 walks through a complete plugin.
+
+Use `sdk::ui` (`<pash/sdk/Ui.h>`) to show vault data the way the other commands do: node
+labels and styles, `PrintResults` for lists that become `$0`–`$9`, `PrintEntry`. It escapes
+everything that comes from the vault. Give the command one of the `sdk::category` headings, so
+`help` lists it with its kind. Test it in `tests/commands/Test<Plugin>.cpp`, with the
+`CommandFixture` of `tests/commands/CommandTest.h`.
 
 A command declares its arguments in `Define(sdk::ArgSpec&)` and reads them in
 `Run(ctx, const sdk::Arguments&)`; the shell does the parsing (ARCHITECTURE.md §9.9):

@@ -335,6 +335,26 @@ add_test(
         -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/VaultCase.cmake"
 )
 
+# The basic commands end to end, with the bundled plugins (and the test plugins, for test-write)
+set(commands_case_plugins cat echo find generate ls mkdir mv rm touch tree)
+set(commands_case_ready TRUE)
+foreach(plugin IN LISTS commands_case_plugins)
+    if(NOT TARGET "pash-plugin-${plugin}")
+        set(commands_case_ready FALSE)
+    endif()
+endforeach()
+if(commands_case_ready)
+    add_test(
+        NAME cli-commands
+        COMMAND
+            "${CMAKE_COMMAND}"
+            "-DPASH=$<TARGET_FILE:pash>"
+            "-DPLUGINS=${PASH_TEST_PLUGIN_DIR}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/commands"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/CommandsCase.cmake"
+    )
+endif()
+
 # Trust check: a world-writable copy of a good plugin is never opened (POSIX only)
 if(PASH_PLATFORM_POSIX)
     add_test(

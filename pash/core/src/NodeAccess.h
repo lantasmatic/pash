@@ -76,6 +76,14 @@ struct NodeAccess
      */
     static void RenameChild(Group& group, const Node& child, std::string name) noexcept;
 
+    /**
+     * @brief Name a node no group holds (taken out with TakeChild()), before it goes into its new group.
+     */
+    static void SetName(Node& orphan, std::string name) noexcept
+    {
+        orphan._name = std::move(name);
+    }
+
     // ---- fields ------------------------------------------------------------------------------------------------
 
     /**
