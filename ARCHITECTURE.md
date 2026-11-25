@@ -1980,7 +1980,9 @@ and adds the ones selected by `PASH_PLUGINS`. An unknown name is a configure err
 | Monocypher (submodule) | A local static PIC C target `monocypher::monocypher` wrapping `src/monocypher.c` (upstream ships no CMake). Currently at a commit just past 4.0.3. |
 
 **Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest fetched the same way as in
-cloader):
+cloader). The unit suites build into one binary, `pash-unit-tests`, and each test file is a
+CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctest's
+`--source-file` filter:
 
 | Suite | Implemented (phases 0 and 1) | Planned |
 |---|---|---|
