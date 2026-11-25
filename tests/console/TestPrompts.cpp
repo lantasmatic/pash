@@ -14,14 +14,14 @@ using namespace pash::console;
 using pash::console::test::FakeConsole;
 using pash::console::test::StringSecret;
 
-TEST_CASE("ReadSecret writes into the sink and shows nothing")
+TEST_CASE("ReadSecret writes into the sink and shows a * for each character, never the secret")
 {
     FakeConsole fake;
     fake.Fake().Type("s3cr\xC3\xA9t").Type("\r");
     StringSecret sink;
     ReadSecret(fake.console, "Password: ", sink);
     CHECK(sink.value == "s3cr\xC3\xA9t");
-    CHECK(fake.Fake().screen.Row(0) == "Password:");
+    CHECK(fake.Fake().screen.Row(0) == "Password: ******");
     CHECK(fake.Fake().output.find("s3cr") == std::string::npos);
     REQUIRE(fake.Fake().rawKinds.size() == 1);
     CHECK(fake.Fake().rawKinds[0] == RawKind::Secret);
@@ -41,15 +41,22 @@ TEST_CASE("In a secret, Backspace removes one whole character, Ctrl-U everything
     CHECK(sink.value == "right");
 }
 
-TEST_CASE("A mask shows one symbol per character")
+TEST_CASE("The mask is one symbol per character, of any kind, or nothing at all")
 {
     FakeConsole fake;
     fake.Fake().Type("ab\xE4\xB8\xAD\r");
     StringSecret sink;
     SecretOptions options;
-    options.mask = U'*';
+    options.mask = U'\u2022';
     ReadSecret(fake.console, "Password: ", sink, options);
-    CHECK(fake.Fake().screen.Row(0) == "Password: ***");
+    CHECK(fake.Fake().screen.Row(0) == "Password: \xE2\x80\xA2\xE2\x80\xA2\xE2\x80\xA2");
+
+    FakeConsole silent;
+    silent.Fake().Type("abc\r");
+    options.mask = 0; // as sudo does: not even the length
+    ReadSecret(silent.console, "Password: ", sink, options);
+    CHECK(sink.value == "abc");
+    CHECK(silent.Fake().screen.Row(0) == "Password:");
 }
 
 TEST_CASE("Ctrl-C and Ctrl-D on empty input clear the sink and throw")
@@ -59,7 +66,7 @@ TEST_CASE("Ctrl-C and Ctrl-D on empty input clear the sink and throw")
     fake.Fake().Type("abc\x03");
     CHECK_THROWS_AS(ReadSecret(fake.console, "Password: ", sink), InterruptedError);
     CHECK(sink.value.empty());
-    CHECK(fake.Fake().screen.Row(0) == "Password: ^C");
+    CHECK(fake.Fake().screen.Row(0) == "Password: ***^C");
 
     fake.Fake().Type("\x04");
     CHECK_THROWS_AS(ReadSecret(fake.console, "Password: ", sink), InterruptedError);
