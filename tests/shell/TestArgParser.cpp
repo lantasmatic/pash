@@ -289,6 +289,13 @@ TEST_CASE("excluded arguments cannot be combined")
 
     CHECK(Parsed(spec, { "--plain" }).Flag("plain"));
     Failed(spec, { "--sensitive", "--plain" });
+
+    // Help leaves the exclusions out; the parser enforces them all the same.
+    spec.Positional("value", "").Excludes("plain");
+    const std::string help = shell::Help(spec, "pash test", "A test command");
+    CHECK(Contains(help, "--sensitive"));
+    CHECK_FALSE(Contains(help, "Excludes"));
+    Failed(spec, { "--plain", "x" });
 }
 
 TEST_CASE("subcommands")
