@@ -8,6 +8,9 @@
 #include <pash/core/Names.h>
 #include <pash/sdk/sdk.h>
 
+#include "Common.h"
+#include "Form.h"
+
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -17,36 +20,10 @@ namespace
 {
 
 using namespace pash;
+using edit::CheckTarget;
+using edit::Quote;
 
 constexpr std::size_t kMaxNote = std::size_t{ 1 } << 20; // a note from standard input
-
-std::string Quote(std::string_view text)
-{
-    return "'" + console::EscapeControls(text) + "'";
-}
-
-/**
- * @brief Where a new field or note goes: the entry, which must be an entry if it exists, or else can be created.
- * @details Checked before any value is asked for, so nothing is typed in vain.
- */
-const core::Entry* CheckTarget(const core::Vault& vault, const core::VaultPath& path)
-{
-    if (const core::Node* node = vault.Find(path))
-    {
-        if (!node->IsEntry())
-        {
-            throw sdk::Error(sdk::ExitCode::Error, Quote(path.ToString()) + " is a group");
-        }
-        return node->AsEntry();
-    }
-    const core::Node* parent = vault.Find(path.Parent());
-    if (!parent || !parent->IsGroup())
-    {
-        throw sdk::Error(sdk::ExitCode::Error, "there is no group " + Quote(path.Parent().ToString()),
-                         "create it with 'mkdir -p'");
-    }
-    return nullptr;
-}
 
 void CreateIfMissing(core::Vault& vault, const core::VaultPath& path)
 {
@@ -67,7 +44,9 @@ public:
     void Define(sdk::ArgSpec& spec) const override
     {
         // All three optional: a required FIELD would take the place of ENTRY. Run() checks the combinations.
-        spec.Positional("entry", "Entry to edit, created if it is missing (in a nested shell: its entry)")
+        spec.Positional("entry",
+                        "Entry to edit, created if it is missing (in a nested shell: its entry). With nothing else, it "
+                        "opens in a form on the terminal")
             .Kind(sdk::ValueKind::Entry);
         spec.Positional("field", "Field to change: its name, or its position from 0. With --note: the note's text")
             .Kind(sdk::ValueKind::Field);
@@ -134,13 +113,12 @@ public:
             return sdk::ExitCode::Ok;
         }
         const auto field = args.Get("field");
+        core::Vault& vault = ctx.EditVault();
         if (!field)
         {
-            throw sdk::Error(sdk::ExitCode::Usage, "name the FIELD to change",
-                             "edit ENTRY FIELD VALUE sets a field; editing on the terminal comes later");
+            return edit::RunForm(ctx, path, CheckTarget(vault, path));
         }
 
-        core::Vault& vault = ctx.EditVault();
         if (args.Flag("delete"))
         {
             vault.RemoveField(path, *field);

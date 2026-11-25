@@ -79,8 +79,14 @@ public:
     std::optional<core::VaultPath> Scope() const override;
     void SetResults(std::vector<core::VaultPath> results) override;
     void SetValueResults(std::span<const std::string_view> values) override;
+    void RequestLock() override;
 
     // ---------- the host's side
+
+    /**
+     * @brief Whether a command asked for the vault to be locked when it ends (RequestLock()); asking again resets it.
+     */
+    bool TakeLockRequest() noexcept;
 
     void SetInteractive(bool interactive) noexcept;
 
@@ -218,6 +224,7 @@ private:
     UnlockChain& _unlock;
     SessionSettings _settings;
     bool _interactive = false;
+    bool _lockRequested = false;
     std::optional<std::string> _current;      ///< The interactive shell's profile.
     std::optional<std::string> _vaultProfile; ///< Whose vault _vault holds.
     std::optional<core::UnlockedVault> _vault;

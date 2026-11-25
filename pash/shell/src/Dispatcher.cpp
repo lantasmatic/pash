@@ -2,6 +2,7 @@
 
 #include "ArgParser.h"
 #include "ContextImpl.h"
+#include "Shell.h"
 #include "Tokenizer.h"
 
 #include <pash/console/Error.h>
@@ -138,6 +139,27 @@ sdk::ExitCode Dispatcher::Dispatch(const std::vector<std::string>& args, Dispatc
         return sdk::ExitCode::Usage;
     }
 
+    const sdk::ExitCode code = Invoke(*entry, args, mode);
+    // A command that waited too long for a key asked for this (Session::RequestLock()). Its lock and its transaction
+    // are gone by now.
+    if (_session.TakeLockRequest())
+    {
+        _session.Lock();
+        if (!_shell || !_shell->Options().quiet)
+        {
+            const std::string after =
+                _shell ? " after " + std::to_string(_shell->Settings().autoLock.count()) + " minutes" : std::string();
+            _console.Err() << console::Styled{ "pash:", console::styles::Hint } << " locked" << after
+                           << " without input\n";
+        }
+    }
+    return code;
+}
+
+sdk::ExitCode Dispatcher::Invoke(const RegisteredCommand& command, const std::vector<std::string>& args,
+                                 DispatchMode mode)
+{
+    const RegisteredCommand* entry = &command;
     // Every call into plugin code happens inside Run(), so this is the boundary of §9.6. Messages are copied out
     // (printed) inside the handlers; nothing thrown by a plugin outlives them.
     try

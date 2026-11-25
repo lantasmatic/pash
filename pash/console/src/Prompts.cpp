@@ -3,6 +3,7 @@
 #include "pash/console/Console.h"
 #include "pash/console/Error.h"
 #include "pash/console/LineEditor.h"
+#include "pash/console/ListView.h"
 #include "pash/console/Secret.h"
 #include "pash/console/Terminal.h"
 #include "pash/console/Text.h"
@@ -123,9 +124,36 @@ bool IsPlainChar(const KeyEvent& key, char32_t c) noexcept
     return key.key == Key::Char && key.modifiers == Modifier::None && key.codepoint == c;
 }
 
+// End a prompt's frame: left on the screen with a suffix, or erased.
+void EndFrame(detail::Renderer& renderer, bool transient, std::string_view suffix = {})
+{
+    if (transient)
+    {
+        renderer.Erase();
+    }
+    else
+    {
+        renderer.Finish(suffix);
+    }
+}
+
+// What a line editor's status means for a prompt that wants a line.
+void CheckRead(ReadStatus status)
+{
+    if (status == ReadStatus::Timeout)
+    {
+        throw TimeoutError();
+    }
+    if (status != ReadStatus::Line)
+    {
+        throw InterruptedError();
+    }
+}
+
 } // namespace
 
-std::string ReadLine(Console& console, std::string_view prompt, std::string_view initial)
+std::string ReadLine(Console& console, std::string_view prompt, std::string_view initial,
+                     const PromptOptions& prompting)
 {
     Terminal& terminal = RequireTerminal(console);
     const detail::StatusPause pause(console);
@@ -138,11 +166,14 @@ std::string ReadLine(Console& console, std::string_view prompt, std::string_view
     ReadOptions options;
     options.initial = initial;
     options.useHistory = false;
+    options.timeout = prompting.timeout;
+    options.transient = prompting.transient;
     ReadResult result = editor.ReadLine(prompt, options);
     if (result.status != ReadStatus::Line)
     {
-        throw InterruptedError();
+        detail::WipeString(result.text);
     }
+    CheckRead(result.status);
     return std::move(result.text);
 }
 
@@ -190,16 +221,21 @@ void ReadSecret(Console& console, std::string_view prompt, SecretSink& out, cons
         draw();
         for (;;)
         {
-            std::optional<KeyEvent> key = terminal.ReadKey(std::nullopt);
+            std::optional<KeyEvent> key = terminal.ReadKey(options.timeout);
             if (!key)
             {
+                if (options.timeout)
+                {
+                    EndFrame(renderer, options.transient);
+                    throw TimeoutError();
+                }
                 continue;
             }
             const detail::ScopedWipe wipeText(key->text);
             switch (key->key)
             {
             case Key::Closed:
-                renderer.Finish();
+                EndFrame(renderer, options.transient);
                 throw InterruptedError();
             case Key::Resize:
                 size = terminal.Size();
@@ -210,7 +246,7 @@ void ReadSecret(Console& console, std::string_view prompt, SecretSink& out, cons
                 renderer.Begin(size, prefix, true);
                 break;
             case Key::Enter:
-                renderer.Finish();
+                EndFrame(renderer, options.transient);
                 return;
             case Key::Backspace:
                 RemoveLastCharacter(out); // both DEL and ^H: one character, never a word
@@ -238,14 +274,14 @@ void ReadSecret(Console& console, std::string_view prompt, SecretSink& out, cons
                 }
                 else if (key->IsCtrl('c'))
                 {
-                    renderer.Finish("^C");
+                    EndFrame(renderer, options.transient, "^C");
                     throw InterruptedError();
                 }
                 else if (key->IsCtrl('d'))
                 {
                     if (out.Empty())
                     {
-                        renderer.Finish();
+                        EndFrame(renderer, options.transient);
                         throw InterruptedError();
                     }
                 }
@@ -306,7 +342,7 @@ void ReadSecretConfirmed(Console& console, std::string_view prompt, std::string_
     }
 }
 
-bool Confirm(Console& console, std::string_view question, bool defaultAnswer)
+bool Confirm(Console& console, std::string_view question, bool defaultAnswer, const PromptOptions& options)
 {
     Terminal& terminal = RequireTerminal(console);
     const detail::StatusPause pause(console);
@@ -351,15 +387,20 @@ bool Confirm(Console& console, std::string_view question, bool defaultAnswer)
     draw({});
     for (;;)
     {
-        const std::optional<KeyEvent> key = terminal.ReadKey(std::nullopt);
+        const std::optional<KeyEvent> key = terminal.ReadKey(options.timeout);
         if (!key)
         {
+            if (options.timeout)
+            {
+                EndFrame(renderer, options.transient);
+                throw TimeoutError();
+            }
             continue;
         }
         std::optional<bool> answer;
         if (key->key == Key::Closed || key->IsCtrl('c') || key->IsCtrl('d'))
         {
-            renderer.Finish(key->IsCtrl('c') ? "^C" : "");
+            EndFrame(renderer, options.transient, key->IsCtrl('c') ? "^C" : "");
             throw InterruptedError();
         }
         if (key->key == Key::Resize)
@@ -383,26 +424,29 @@ bool Confirm(Console& console, std::string_view question, bool defaultAnswer)
         }
         if (answer)
         {
-            draw(*answer ? "yes" : "no");
-            renderer.Finish();
+            if (!options.transient)
+            {
+                draw(*answer ? "yes" : "no");
+            }
+            EndFrame(renderer, options.transient);
             return *answer;
         }
     }
 }
 
 std::size_t Choose(Console& console, std::string_view question, std::span<const std::string> options,
-                   std::size_t initial)
+                   std::size_t initial, const PromptOptions& prompting)
 {
     if (options.empty())
     {
         throw Error("nothing to choose from");
     }
     Terminal& terminal = RequireTerminal(console);
-    const detail::StatusPause pause(console);
     const std::size_t count = options.size();
 
     if (!terminal.SupportsVt())
     {
+        const detail::StatusPause pause(console); // the ListView below pauses on its own
         std::string list = StripEscapes(question) + "\r\n";
         for (std::size_t i = 0; i < count; ++i)
         {
@@ -431,106 +475,67 @@ std::size_t Choose(Console& console, std::string_view question, std::span<const 
         }
     }
 
-    const ColorDepth color = console.TerminalColor();
+    // The question's lines above the options; its last line is also the summary when the menu collapses.
     const auto [prefix, line] = SplitPrompt(question);
-    const std::string marker = console.Unicode() ? "\xE2\x9D\xAF " : "> "; // U+276F
-    const RawMode raw(terminal, RawKind::Editor);
-    detail::Renderer renderer(terminal, color);
-    TerminalSize size = terminal.Size();
-    renderer.Begin(size, prefix, true);
+    ListView view(console);
+    std::vector<ListLine> header;
+    for (std::string_view rest = prefix; !rest.empty();)
+    {
+        const std::size_t newline = rest.find('\n');
+        header.push_back({ { { std::string(rest.substr(0, newline)), {} } }, false });
+        rest.remove_prefix(newline + 1);
+    }
+    header.push_back({ { { std::string(line), {} } }, false });
+    view.SetHeader(std::move(header));
+    std::vector<ListLine> rows;
+    for (const std::string& option : options)
+    {
+        rows.push_back({ { { EscapeControls(option), {} } }, true });
+    }
+    view.SetRows(std::move(rows));
+    view.Select(std::min(initial, count - 1));
 
-    std::size_t selected = std::min(initial, count - 1);
-    std::size_t top = 0;
-    const auto draw = [&] {
-        const std::size_t room = size.rows > 1 ? static_cast<std::size_t>(size.rows) - 1 : 1;
-        const std::size_t visible = std::min(count, room);
-        if (selected < top)
-        {
-            top = selected;
-        }
-        if (selected >= top + visible)
-        {
-            top = selected + 1 - visible;
-        }
-        detail::FrameLayout layout(size.columns, color);
-        layout.AddRaw(line);
-        for (std::size_t i = top; i < top + visible && i < count; ++i)
-        {
-            layout.LineBreak();
-            if (i == selected)
-            {
-                layout.MarkCursor();
-                layout.AddText(marker + EscapeControls(options[i]), styles::Selected, detail::FrameLayout::kUntracked);
-            }
-            else
-            {
-                layout.AddText("  " + EscapeControls(options[i]), {}, detail::FrameLayout::kUntracked);
-            }
-        }
-        renderer.Draw(layout.Finish(), size);
-    };
-
-    draw();
+    const ColorDepth color = console.TerminalColor();
     for (;;)
     {
-        const std::optional<KeyEvent> key = terminal.ReadKey(std::nullopt);
+        const std::optional<KeyEvent> key = view.NextKey(prompting.timeout);
         if (!key)
         {
-            continue;
+            view.Close();
+            throw TimeoutError();
         }
         if (key->key == Key::Closed || key->IsCtrl('c') || key->IsCtrl('d'))
         {
-            renderer.Finish(key->IsCtrl('c') ? "^C" : "");
+            view.Close(prompting.transient || !key->IsCtrl('c') ? std::string() : std::string(line) + " ^C");
             throw InterruptedError();
         }
-        bool accept = false;
-        if (key->key == Key::Resize)
+        std::optional<std::size_t> chosen;
+        if (key->Is(Key::Tab))
         {
-            size = terminal.Size();
-            renderer.Resized(size);
-        }
-        else if (key->key == Key::Up || key->IsCtrl('p') || IsPlainChar(*key, 'k'))
-        {
-            selected = (selected + count - 1) % count;
-        }
-        else if (key->key == Key::Down || key->IsCtrl('n') || IsPlainChar(*key, 'j') || key->Is(Key::Tab))
-        {
-            selected = (selected + 1) % count;
-        }
-        else if (key->key == Key::Home || key->key == Key::PageUp)
-        {
-            selected = 0;
-        }
-        else if (key->key == Key::End || key->key == Key::PageDown)
-        {
-            selected = count - 1;
+            view.Select(view.Selected() + 1 < count ? view.Selected() + 1 : 0);
         }
         else if (key->key == Key::Enter)
         {
-            accept = true;
+            chosen = view.Selected();
         }
         else if (key->key == Key::Char && key->modifiers == Modifier::None && key->codepoint >= '1' &&
                  key->codepoint <= '9' && key->codepoint - '0' <= count)
         {
-            selected = key->codepoint - '1';
-            accept = true;
+            chosen = key->codepoint - '1';
         }
-        if (accept)
+        if (chosen)
         {
             // Collapse the menu to one line: the question and the answer.
-            renderer.Erase();
-            detail::FrameLayout layout(size.columns, color);
-            layout.AddRaw(line);
-            layout.AddText(" " + EscapeControls(options[selected]), styles::Selected, detail::FrameLayout::kUntracked);
-            renderer.Draw(layout.Finish(), size);
-            renderer.Finish();
-            return selected;
+            view.Close(prompting.transient ? std::string()
+                                           : std::string(line) + Paint(" " + EscapeControls(options[*chosen]),
+                                                                       styles::Selected, color));
+            return *chosen;
         }
-        draw();
     }
 }
 
-std::string EditText(Console& console, std::string_view prompt, std::string_view initial)
+std::string EditText(Console& console, std::string_view prompt, std::string_view initial,
+                     const PromptOptions& prompting)
 {
     Terminal& terminal = RequireTerminal(console);
     const detail::StatusPause pause(console);
@@ -557,15 +562,19 @@ std::string EditText(Console& console, std::string_view prompt, std::string_view
     editor.SetColor(console.TerminalColor());
     ReadOptions options;
     options.initial = initial;
+    options.timeout = prompting.timeout;
+    options.transient = prompting.transient;
     ReadResult result = editor.ReadText(prompt, options);
     if (result.status != ReadStatus::Line)
     {
-        throw InterruptedError();
+        detail::WipeString(result.text);
     }
+    CheckRead(result.status);
     return std::move(result.text);
 }
 
-void EditText(Console& console, std::string_view prompt, std::string_view initial, SecretSink& out)
+void EditText(Console& console, std::string_view prompt, std::string_view initial, SecretSink& out,
+              const PromptOptions& prompting)
 {
     Terminal& terminal = RequireTerminal(console);
     const detail::StatusPause pause(console);
@@ -591,11 +600,14 @@ void EditText(Console& console, std::string_view prompt, std::string_view initia
     editor.SetColor(console.TerminalColor());
     ReadOptions options;
     options.initial = initial;
-    if (editor.ReadText(prompt, out, options) != ReadStatus::Line)
+    options.timeout = prompting.timeout;
+    options.transient = prompting.transient;
+    const ReadStatus status = editor.ReadText(prompt, out, options);
+    if (status != ReadStatus::Line)
     {
         out.Clear();
-        throw InterruptedError();
     }
+    CheckRead(status);
 }
 
 } // namespace pash::console

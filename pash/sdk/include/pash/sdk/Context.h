@@ -14,6 +14,7 @@
 #include <pash/console/Console.h>
 #include <pash/core/Vault.h>
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -83,6 +84,13 @@ public:
      * @return The value, or nothing if pash.conf does not set the key.
      */
     virtual std::optional<std::string> Setting(std::string_view key) const = 0;
+
+    /**
+     * @brief How long a command that waits for keys (a form) may wait for the next one: the shell's auto-lock. After
+     * that it should give up, discarding what was not saved, and call Session::RequestLock().
+     * @return Nothing when auto-lock is off.
+     */
+    virtual std::optional<std::chrono::milliseconds> IdleTimeout() const = 0;
 };
 
 } // namespace pash::sdk

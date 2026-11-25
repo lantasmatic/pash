@@ -65,6 +65,11 @@ public:
     void Warn(std::string_view command, std::string_view message) const;
 
 private:
+    /**
+     * @brief Run() inside the boundary of §9.6: everything a command throws becomes a message and an exit code.
+     */
+    sdk::ExitCode Invoke(const RegisteredCommand& command, const std::vector<std::string>& args, DispatchMode mode);
+
     sdk::ExitCode Run(const RegisteredCommand& entry, const std::vector<std::string>& args, DispatchMode mode);
 
     const CommandRegistry& _registry;

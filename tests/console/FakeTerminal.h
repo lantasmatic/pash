@@ -77,6 +77,10 @@ public:
         {
             const std::lock_guard lock(_mutex);
             cursors.push_back({ screen.CursorRow(), screen.CursorColumn() });
+            if (recordScreens)
+            {
+                screens.push_back(screen.Text());
+            }
         }
         if (auto event = _decoder.Next())
         {
@@ -191,6 +195,9 @@ public:
     std::vector<bool> cookedEcho;
     /// Where the cursor was each time a key was read: what the user saw while typing.
     std::vector<std::pair<int, int>> cursors;
+    /// With recordScreens: what the screen showed each time a key was read.
+    std::vector<std::string> screens;
+    bool recordScreens = false;
     int suspends = 0;
     bool vt = true;
     bool canSuspend = false;

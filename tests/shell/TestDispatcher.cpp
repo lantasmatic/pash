@@ -353,6 +353,29 @@ TEST_CASE("one-shot dispatches wipe the session; REPL dispatches keep it")
     CHECK(f.source.requests.size() == 2);
 }
 
+TEST_CASE("a command that asks for the lock gets it once it ends, after its transaction")
+{
+    Fixture f;
+    f.Add("idle", sdk::Access::Write, 0, [](sdk::Context& ctx, const sdk::Arguments&) -> sdk::ExitCode {
+        ctx.EditVault().CreateEntry(P("/half/done"));
+        ctx.GetSession().RequestLock();
+        throw sdk::Error(sdk::ExitCode::Error, "gave up waiting");
+    });
+    f.Add("show", sdk::Access::Read, 0, Returns(sdk::ExitCode::Ok));
+
+    CHECK(f.Run({ "show" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
+    REQUIRE(f.session.IsUnlocked());
+    CHECK(f.Run({ "idle" }, DispatchMode::Repl()) == sdk::ExitCode::Error);
+    CHECK_FALSE(f.session.IsUnlocked());
+    CHECK(Contains(f.Errors(), "pash: idle: gave up waiting"));
+    CHECK(Contains(f.Errors(), "pash: locked without input")); // no shell here to say after how long
+    CHECK(f.OnDisk().Find(P("/half")) == nullptr);
+
+    // The request is used up: the next command unlocks and stays unlocked.
+    CHECK(f.Run({ "show" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
+    CHECK(f.session.IsUnlocked());
+}
+
 TEST_CASE("Reauth asks for the password even when the vault is unlocked")
 {
     Fixture f;
