@@ -7,9 +7,11 @@
 > - the shell (§4, §5, §10): profiles, sessions and the unlock chain, the dispatcher, one-shot
 >   runs, the interactive shell with completion, and the clipboard;
 > - the basic commands (§12): navigation, groups and entries, shell variables, `config`, `clip`
->   and `generate`.
+>   and `generate`;
+> - fields and notes: `edit`, one-shot and as a form on the terminal (§5.7), and plugin
+>   settings in pash.conf (§11.1).
 >
-> Editing fields, `edit`, `git`, import, export and archives are still the blueprint for
+> `git`, import, export and archives are still the blueprint for
 > rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as pash. Code sketches
 > show intent and use the real cloader API. They are not final signatures.
 
@@ -262,10 +264,13 @@ hint: create one with 'pash profile create <name>'
 
 - `cat` masks fields marked sensitive (`******`) unless `--show` is given. This replaces the
   old `more`. `cat ENTRY FIELD` prints the bare value, and a sensitive one needs `--show`:
-  a mask is useless to a script.
-- `find -a` searches field values too, but never sensitive ones, so it cannot confirm a guess.
-- The field commands (designed with `edit`, §15) will ask for a value with hidden, confirmed
-  input when none is given, and read it from stdin with `--stdin`.
+  a mask is useless to a script. The note is never masked: secrets belong in fields.
+- `find -a` searches field values and notes too, but never sensitive values, so it cannot
+  confirm a guess.
+- `edit ENTRY FIELD` with no value asks for one: hidden and twice for a sensitive field. `--stdin`
+  reads it from the next line of standard input instead, so a script never puts a secret in
+  argv. The `edit` form never shows a sensitive value either: Enter asks for a new one, and `v`
+  shows the old one on the alternate screen (§8.6).
 - **The clipboard.**
   - `clip [ENTRY] [FIELD]` (alias `copy`) copies a field, by default the first sensitive one.
     `clip -r N` copies result `$N`, such as a password from `generate`, without it ever being
@@ -282,10 +287,11 @@ hint: create one with 'pash profile create <name>'
   - Clearing copies an empty text. `wl-copy --clear` and `xsel --clear` drop only one side of
     a mirrored clipboard: on WSLg the Windows clipboard puts the text right back.
   - OSC 52 is write-only, so pash cannot tell what it holds later, and never clears it.
-- **Results `$0`–`$9`** hold the paths of the last `ls` or `find`, or the passwords of the
-  last `generate`, as PassBashPro's `$0`–`$9` did. Passwords live in wiped memory, and are
-  wiped by `flush`, `lock`, auto-lock, a profile switch and exit. Completion never expands
-  them, and the history keeps the `$N` that was typed, never what it stood for.
+- **Results `$0`–`$9`** hold the paths of the last `ls` or `find`, the passwords of the last
+  `generate`, or, with `cat.results = true`, the values of the last entry `cat` showed, as
+  PassBashPro's `$0`–`$9` did. Values live in wiped memory, and are wiped by `flush`, `lock`,
+  auto-lock, a profile switch and exit. Completion never expands them, and the history keeps
+  the `$N` that was typed, never what it stood for.
 
 ### 4.7 REPL
 
@@ -301,7 +307,8 @@ hint: create one with 'pash profile create <name>'
 - **History** is kept in memory only, never on disk, because command lines can contain entry
   names and values. Lines starting with a space are not recorded (like bash
   `HISTCONTROL=ignorespace`). `history -c` clears it.
-- **Results `$0`–`$9`:** `ls`, `find` and `generate` keep the first ten items of their lists.
+- **Results `$0`–`$9`:** `ls`, `find` and `generate` keep the first ten items of their lists,
+  and so does `cat ENTRY` for the entry's values when `cat.results = true` (off by default).
   On a terminal the interactive shell shows each one's number; `cat $2` uses result 2. A list
   of N items replaces `$0`–`$N-1` only, so the rest of a longer list stays, and an empty list
   changes nothing. When a result's node is removed or moved, its number becomes a gap, and
@@ -316,7 +323,9 @@ hint: create one with 'pash profile create <name>'
   anything but a digit, a letter, `_` or `{` stays as it is.
 - **Auto-lock:** after `auto-lock` minutes idle (default 10), the REPL wipes the key, the
   decrypted vault and `$0`–`$9`. The line typed so far is kept, and the next vault command
-  prompts again. The current group and the variables stay.
+  prompts again. The current group and the variables stay. A command that waits for keys
+  (the `edit` form) gives up after the same time, saves nothing, and asks for the lock
+  (`Session::RequestLock()`).
 
 ---
 
@@ -333,7 +342,7 @@ its arguments (`Command::Required(args)`, §9.8): for example `gen` needs `None`
 | `None` | nothing | console, services | `help`, `version`, `gen`, `plugins`, `profile list`, `profile create` |
 | `Profile` | a profile is resolved; the vault stays **locked** (no key in memory) | `GetProfile()`: profile directory and encrypted files | `git`, `archive`, `profile info` |
 | `Read` | the vault is unlocked | `GetVault()`: a `const core::Vault&` | `ls`, `cat`, `tree`, `find`, `clip ENTRY`, `export` |
-| `Write` | the vault is unlocked and a transaction is open | `EditVault()`: a `core::Vault&` | `mkdir`, `touch`, `rm`, `mv`, `import`, `gen --set` |
+| `Write` | the vault is unlocked and a transaction is open | `EditVault()`: a `core::Vault&` | `mkdir`, `touch`, `rm`, `mv`, `edit`, `import`, `gen --set` |
 
 Levels are ordered: `None < Profile < Read < Write`. Each one implies the levels below it.
 
@@ -343,10 +352,10 @@ Levels are ordered: `None < Profile < Read < Write`. Each one implies the levels
 |---|---|
 | `Reauth` | Always re-enter the master password, even if already unlocked (`profile passwd`, `profile delete`, plaintext `export`) |
 | `Destructive` | Confirm on a TTY, otherwise require `--yes` |
-| `Interactive` | Needs a TTY (`edit`). Fails with exit code 4 otherwise. |
+| `Interactive` | Needs a TTY: the `edit` form, and `edit ENTRY FIELD` without a value. Fails with exit code 4 otherwise, before any password is asked for. |
 | `ReplOnly` | Meaningless one-shot (`cd`, `exit`, `lock`). Fails with a usage error outside the REPL. |
 | `ModifiesFiles` | At `Profile` level, take the **exclusive** lock (`git`, `archive` writes) |
-| `EntryScoped` | Offered inside the nested `edit` mode (§5.7) |
+| `EntryScoped` | Offered in a nested shell scoped to an entry (§5.7) |
 | `Hidden` | Not listed by `help` |
 
 ### 5.3 The dispatcher
@@ -473,19 +482,63 @@ password. `pash cat /work/github` asks once and exits. The REPL unlocks at the f
 that needs the vault, or at start with `unlock-at-start = true` in `pash.conf`, and keeps the
 key until `lock`, auto-lock or exit.
 
-### 5.7 Nested `edit` mode
+### 5.7 `edit`: one field at a time, or a form
 
-`edit ENTRY` is `Read` + `Interactive`. It doesn't edit anything itself. It asks the host
-for a nested REPL scoped to one entry:
+`edit` (alias `mod`) is a plugin with `Write` access. Every form takes its entry through
+`sdk::arg::EntryOrScope`, creates a missing entry when it sets something (its group must
+exist), and checks everything before it asks for anything.
 
-```cpp
-ctx.GetServices().RunNested({ .prompt = "edit /work/github> ",
-                              .scope  = entryPath,
-                              .filter = sdk::CommandFlag::EntryScoped });
+**One-shot**, for scripts and quick changes. A field is named, or given by its position from 0
+(§6.1):
+
+| Form | Does |
+|---|---|
+| `edit ENTRY FIELD VALUE [-s\|-p]` | Replace the value, or add the field at the end; `-s`/`-p` mark it sensitive or not, otherwise a new field's name decides (§6.1) |
+| `edit ENTRY FIELD [-s\|-p]` | Ask for the value: hidden and twice if sensitive, otherwise starting from the old one. On an existing field, `-s`/`-p` alone only change the mark |
+| `edit ENTRY FIELD --stdin` | The value is the next line of standard input, after `--password-stdin`'s (`Services::ReadInputLine()`) |
+| `edit ENTRY FIELD -d` / `-r NAME` / `-m N` | Delete, rename in place, move to position N |
+| `edit ENTRY -n [TEXT]` | Set the note; `''` removes it. Without TEXT, the text area, or all of standard input with `--stdin` |
+
+`Command::Flags()` adds `Interactive` to the forms that ask, so without a terminal they stop
+with exit code 4 before the master password is asked for.
+
+**The form.** `edit ENTRY` alone shows the entry in a `console::ListView` (§8.5) that the plugin
+drives:
+
+```
+edit /work/github (not saved)
+❯ 0* password  ******
+  1  user      tony
+
+  Recovery codes are in
+  the safe.
+j/k select  J/K move  e edit  a add  d delete  r rename
+s sensitive  g generate  v show  n note  q done  Ctrl-C discard
 ```
 
-- **Commands offered:** only commands flagged `EntryScoped`: today `cat`, `clip` and
-  `generate`, plus `help`, `exit`, `clear` and `flush`; the field commands come with `edit`.
+- **Keys:** `j`/`k` and the arrows select a field, or the note below them; `J`/`K`, Alt or Shift
+  with the arrows move it. `e` or Enter edits, `a` adds after the selection, `d` deletes, `r`
+  renames, `s` toggles sensitive, `g` puts a new password in (`algo::GeneratePassword`), `v`
+  shows a sensitive value (`console::Reveal`), and `n` edits the note.
+- **A draft:** every change is made to a copy of the entry, in wiped memory; a changed field has
+  a `*`. `q` (or Esc) asks Save, Discard or Keep editing; Ctrl-C asks before discarding. Saving
+  writes the whole entry at once (`Vault::ReplaceFields()`, `Vault::SetNote()`) in the command's
+  transaction, so it is all or nothing. A new entry is created only then.
+- **Questions in place:** value and name prompts are transient (`PromptOptions::transient`): the
+  view is erased while one asks, and comes back after it, so the screen holds only the form,
+  and at the end one line, such as "saved /work/github". A refused answer shows on the status
+  line.
+- **The lock:** the command holds the vault for writing while the form is open, so other pash
+  processes wait for `kLockTimeout` and then give up with "the vault is in use". The form does
+  not sit on it forever: after `auto-lock` minutes without a key (`Context::IdleTimeout()`), even
+  in the middle of a question, it saves nothing and calls `Session::RequestLock()`. The
+  dispatcher locks the session once the command's lock and transaction are gone.
+- A terminal without escape sequences cannot draw the form; `edit` says so, and points to the
+  one-shot forms.
+
+**Nested shells** stay an SDK service for plugins (`Services::RunNested()`), though no bundled
+command opens one: a REPL scoped to an entry, offering only the commands flagged `EntryScoped`.
+
 - **Optional `ENTRY`:** those commands take their entry through `sdk::arg::EntryOrScope`, so
   the positional is optional inside the scope. Inside a scope the parser leaves an optional
   leading `ENTRY` positional to the scope, the same rule completion uses, so `cat password`
@@ -493,9 +546,10 @@ ctx.GetServices().RunNested({ .prompt = "edit /work/github> ",
 - **Same machinery:** each nested line goes through the normal dispatcher, so it gets the
   same parsing, permissions, transaction and autosave.
 - **No lock held across the nesting.** The dispatcher releases the outer command's lock
-  before `RunNested`. Each nested line takes its own lock, and the stale check runs as
-  usual. A nested `set` would otherwise wait for an exclusive lock this very process holds as
-  shared, because locks conflict between handles even within one process (§6.7).
+  before `RunNested`, so a command with `Write` access cannot call it. Each nested line takes
+  its own lock, and the stale check runs as usual. A nested write would otherwise wait for an
+  exclusive lock this very process holds as shared, because locks conflict between handles
+  even within one process (§6.7).
 - **`exit` returns to the outer REPL.** It does not quit pash.
 
 ### 5.8 Security posture and hygiene
@@ -557,8 +611,9 @@ class Group final : public Node {   // Children(): groups first, then entries, e
 };
 class Entry final : public Node {   // PassBashPro's <Item>
     std::span<const Field> Fields() const;                         // order is meaningful (replaces `weight`)
-    std::optional<std::size_t> IndexOf(std::string_view selector) const;   // "password" or "#2" (1-based)
+    std::optional<std::size_t> IndexOf(std::string_view selector) const;   // "password", or "2" (from 0)
     const Field* FindField(std::string_view selector) const;   const Field& GetField(std::string_view selector) const;
+    const std::string& Note() const;                               // free text, "" for none
 };
 
 class Vault {                // copyable (deep), movable; nothing is thread-safe
@@ -574,6 +629,8 @@ class Vault {                // copyable (deep), movable; nothing is thread-safe
     void Rename(const VaultPath&, std::string_view newName);
     void SetField(const VaultPath& entry, std::string_view selector, std::string value, std::optional<bool> sensitive = {});
     void RemoveField(…);   void RenameField(…);   void MoveField(…, std::size_t index);   void SetSensitive(…);
+    void ReplaceFields(const VaultPath& entry, std::vector<Field> fields);   // all at once: the edit form
+    void SetNote(const VaultPath& entry, std::string note);                  // "" removes it
     void Merge(const Vault& source, const VaultPath& into);   // for import and import-legacy
     std::uint64_t Revision() const;   // rises on every real change
 };
@@ -587,18 +644,26 @@ class Transaction {          // Transaction(Vault&); Changed(); Commit(); Rollba
 **Viewing and editing.** Commands with `Read` access get `const Vault&` and can reach
 everything through const references. Commands with `Write` access get `Vault&`, and every change
 is a `Vault` method addressed by a `VaultPath` plus, for fields, a selector: a field name or
-`#N`. This single place:
+its position. This single place:
 
 - validates every name and value;
 - leaves the vault untouched when a call throws. The one exception is an allocation failure
   inside `Merge`, which the shell's transaction covers;
 - raises `Revision()` for real changes only, so setting a value that is already there does not
   cause a save;
-- wipes field values on a best-effort basis when they are overwritten or removed, when an
-  entry is destroyed (which covers snapshots, reloads, auto-lock and profile switches), and when
-  an entry's field storage grows.
+- wipes field values and notes on a best-effort basis when they are overwritten or removed, when
+  an entry is destroyed (which covers snapshots, reloads, auto-lock and profile switches), and
+  when an entry's field storage grows.
 
-`#N` counts from 1, as users see it. Every numeric index in the C++ API counts from 0.
+**Positions.** A selector made only of ASCII digits is a field's position, counting from 0 like
+every index in the C++ API and like the results `$0`–`$9`: `cat` shows the positions on a
+terminal, and with `cat.results = true` the value at position 2 is also `$2`. A position names
+only an existing field, so it never creates one. PassBashPro's edit mode addressed fields by an
+id in the same way (§12.3).
+
+**The note.** An entry has one optional note: free text of any number of lines, under the rules
+of a field value. It is not a field: it has no name and no position, is never masked, is never a
+result, and `cat` shows it after the fields and a blank line. `find -a` searches it.
 
 **Rules:**
 
@@ -607,10 +672,10 @@ is a `Vault` method addressed by a `VaultPath` plus, for fields, a selector: a f
   - Group and entry names must not be empty, must not be `.` or `..`, and must not contain `/`.
   - They must be valid UTF-8 and contain no control characters (C0, DEL or C1).
   - Sibling names are unique across groups and entries. Comparison is exact (case-sensitive).
-  - Field names follow the same rules, except that `/` is allowed. They must not look like a
-    `#N` selector.
-  - Field values are valid UTF-8 with no control characters other than tab and line breaks.
-    Binary data belongs in `archive`.
+  - Field names follow the same rules, except that `/` is allowed. They must not be made only
+    of digits, which is a position. Legacy import renames such a key `1` to `#1` and reports it.
+  - Field values and notes are valid UTF-8 with no control characters other than tab and line
+    breaks. Binary data belongs in `archive`.
 - **Depth:** no node's path has more than `kMaxDepth` (64) segments. `CreateGroup`,
   `CreateEntry`, `Move`, `Merge` and the readers all enforce this.
 - **Creating entries:** an entry can be created only inside a group. PassBashPro could create a
@@ -673,6 +738,7 @@ format:
     <entry name="github">
       <field name="username" value="tony"/>
       <field name="password" value="s3cret" sensitive="true"/>
+      <note value="Recovery codes are in&#10;the safe."/>
     </entry>
   </group>
 </pash>
@@ -680,6 +746,8 @@ format:
 
 **`EncodeXml(const Vault&) -> algo::SecureString`** writes it deterministically, in secure memory:
 - children appear in `Children()` order and fields in their order;
+- an entry's note comes after its fields, and only when it has one, so a vault without notes is
+  still read by builds from before notes;
 - `& < > "` are escaped;
 - tab, LF and CR in values are written as character references, so they survive.
 
@@ -693,6 +761,7 @@ duplicate attributes, and cuts a value short at `&#0;`.
 - **It rejects**, with `FormatError` and a line number:
   - DOCTYPE, CDATA, processing instructions and text between elements;
   - unknown elements and attributes, and duplicate attributes;
+  - a second `<note>` in an entry, a `<field>` after it, and a `<note>` without `value`;
   - duplicate names, and names or values the model refuses;
   - nesting deeper than `kMaxDepth`.
 - **Literal whitespace:** as XML requires, a literal tab or line break inside an attribute reads
@@ -905,7 +974,8 @@ Sensitivity is guessed from the field names, the same way as for new fields.
 
 **Duplicate keys** are renamed `key (2)`, `key (3)` and so on, and each rename is noted.
 PassBashPro's `setk` never checked that keys are unique
-(`PassBashPro/src/exec/editor/EditorAux.cpp`). Everything else the model can't represent is
+(`PassBashPro/src/exec/editor/EditorAux.cpp`). A key made only of digits, which pash reads as
+a position, becomes `#1`, also noted. Everything else the model can't represent is
 rejected, and the message names the path and line:
 - an `<Item>` that contains a `<Group>` (the old bug): move it out in PassBashPro and dump again;
 - invalid names or keys;
@@ -998,10 +1068,11 @@ component and links only the thread library, for the spinner.
 | `Style.h` | `Color` (16 colors, 256-color palette, RGB), `Style`, `ColorPolicy`, `ColorDepth`, `ResolveColor`, `Styled` for streams, `Paint` for strings, the shared `styles::*` |
 | `Prompt.h` | PS1 expansion (§8.4) |
 | `LineEditor.h`, `History.h` | The line editor and the multi-line text area (§8.5); in-memory history |
-| `Prompts.h`, `Secret.h` | `ReadLine`, `ReadSecret`, `ReadSecretConfirmed`, `Confirm`, `Choose`, `EditText`; `SecretSink`, `SecretSinkFor`, `Mask`, `Reveal` (§8.6) |
+| `Prompts.h`, `Secret.h` | `ReadLine`, `ReadSecret`, `ReadSecretConfirmed`, `Confirm`, `Choose`, `EditText`, with `PromptOptions` (a timeout, transient); `SecretSink`, `SecretSinkFor`, `Mask`, `Reveal` (§8.6) |
+| `ListView.h` | `ListView`: an inline list with a selection, a header and a footer, for `Choose` and forms (§8.5) |
 | `Progress.h` | `Spinner` and `ProgressBar` (§8.7) |
 | `Table.h` | `Table` (for `cat`) and `PrintTree` (for `tree`): aligned by display width, cells escaped |
-| `Error.h` | `Error`; `InterruptedError` (Ctrl-C at a prompt, exit code 130); `NoTerminalError` (exit code 4) |
+| `Error.h` | `Error`; `InterruptedError` (Ctrl-C at a prompt, exit code 130); `NoTerminalError` (exit code 4); `TimeoutError` (no key within a prompt's timeout) |
 
 `Console`, `LineEditor`, `Spinner` and `ProgressBar` keep their state behind a pointer to an
 implementation, so they can grow without changing the layout plugins see (§9.3).
@@ -1126,6 +1197,23 @@ Substituted values are escaped. Without color the SGR sequences are removed, and
 The editor never keeps a sensitive value it edits: the sink overloads of `ReadLine` and `ReadText`
 put the result into a `SecretSink`, record no history, and mask the value on screen when the read
 ends.
+
+**Prompts for a form.** Every prompt in `Prompts.h` takes `PromptOptions` (`SecretOptions` for the
+hidden ones):
+- a **timeout**: no key for that long throws `TimeoutError`, so a form can follow auto-lock;
+- **transient**: the prompt erases itself when it ends instead of staying in the scrollback, so it
+  can ask where a form was (`ReadOptions::transient` for the line editor). Its prompt is one line.
+
+**`ListView`** is the inline list `Choose` is made of, and forms such as `edit`'s (§5.7):
+- rows, of which one is selected and shown with `❯`, between a header and a footer that always
+  stay in view; a list taller than the window shows the part around the selection;
+- a row may have several lines, and may be one the selection skips, such as a blank line;
+- it moves the selection itself (↑/↓, `k`/`j`, Ctrl-P/N, Home/End, PgUp/PgDn; wrapping around) and
+  follows resizes, and returns every other key to its caller, Alt or Shift with the arrows too;
+- `NextKey(timeout)` returns nothing when the timeout passes; `Suspend()` erases the view so a
+  transient prompt can ask in its place, and the next `NextKey()` draws it again; `Close(line)`
+  leaves one line instead;
+- it draws with the editor's renderer, and needs a terminal with escape sequences.
 
 **Drawing.** What the editor draws is a frame: the prompt's last line followed by the text. The
 lines of the prompt before its last are written once, above the frame.
@@ -1486,7 +1574,7 @@ struct CommandInfo {
 
 struct PluginInfo { std::string name, version, description; };
 
-class PASH_SDK_API ArgSpec;                   // declared arguments: plain data, §9.9
+class PASH_SDK_API ArgSpec;                   // declared arguments and settings: data, §9.9
 class PASH_SDK_API Arguments;                 // parsed and checked values, looked up by name, §9.9
 
 class PASH_SDK_API Command {                  // stateless: serves every dispatch, help render and completion
@@ -1530,9 +1618,10 @@ public:
     virtual const core::VaultPath& PreviousCwd() const = 0;                 // for `cd -`
     virtual void SetCwd(const core::VaultPath& path) = 0;
     virtual core::VaultPath Resolve(std::string_view userPath) const = 0;   // relative to cwd
-    virtual std::optional<core::VaultPath> Scope() const = 0;              // set inside `edit`
+    virtual std::optional<core::VaultPath> Scope() const = 0;              // set in a nested shell
     virtual void SetResults(std::vector<core::VaultPath> results) = 0;      // $0.. (ls, find)
-    virtual void SetValueResults(std::span<const std::string_view> values) = 0;  // $0.. (generate), wiped
+    virtual void SetValueResults(std::span<const std::string_view> values) = 0;  // $0.. (generate, cat), wiped
+    virtual void RequestLock() = 0;                  // lock once this command ends: it gave up waiting for keys
 };
 
 struct ClipboardResult { bool autoClear; std::chrono::seconds clearAfter; };
@@ -1551,6 +1640,8 @@ public:
     virtual ~Services();
     virtual Clipboard& GetClipboard() = 0;
     virtual ExitCode RunNested(const NestedShellSpec& spec) = 0;    // §5.7
+    virtual bool ReadInputLine(console::SecretSink& out) = 0;        // the next line of stdin (--stdin); not a TTY
+    virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;   // the rest of stdin, lines joined
     // RunProcess(...): arrives with `git` (Phase 4); argv vector + cwd, never a shell
 };
 
@@ -1565,7 +1656,12 @@ public:
     virtual const core::Vault& GetVault() = 0;     // needs Read
     virtual core::Vault& EditVault() = 0;          // needs Write (inside the host's transaction)
     virtual bool Confirm(std::string_view question) = 0;   // --yes, or the terminal, or NeedsInteraction
+    virtual std::optional<std::string> Setting(std::string_view key) const = 0;   // "cat.results", as written (§11.1)
+    virtual std::optional<std::chrono::milliseconds> IdleTimeout() const = 0;    // auto-lock, for forms
 };
+
+// Settings.h: ParseBool(text) and BoolSetting(ctx, key, fallback), which warns about a value that is not one;
+// check::Boolean(), check::Integer(min, max), check::OneOf(words): SettingChecks for ArgSpec::Setting().
 
 namespace arg {
 core::VaultPath EntryOrScope(Context& ctx, const Arguments& args, std::string_view name);   // §5.7
@@ -1580,8 +1676,8 @@ std::string ResultTag(Context& ctx, std::size_t index);   // "$0".."$9", or ""
 std::size_t OutputWidth(Context& ctx);
 void PrintResults(Context& ctx, std::span<const core::Node* const> nodes, const ResultOptions& options = {});
 void PrintValues(Context& ctx, std::span<const std::string_view> values);
-void PrintEntry(Context& ctx, const core::Entry& entry, bool show);
-}
+void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view = {});   // {show, results}: positions,
+}                                                     // $N when results, the note below
 
 // Convenience for commands made of plain functions:
 //   SimpleCommand(info, define: void(ArgSpec&), run: ExitCode(Context&, const Arguments&),
@@ -1602,9 +1698,10 @@ parses, and the command receives the checked values. No parser type crosses the 
 boundary, and the SDK and plugins do not compile against CLI11.
 
 - **Declare once.** `Command::Define(sdk::ArgSpec&)` runs once, when the command is
-  registered. The registry keeps the spec, which is host-owned plain data, and checks it with
+  registered. The registry keeps the spec, which is host-owned data, and checks it with
   `ArgSpec::Validate()`. An invalid spec rejects that command with a warning, the same as an
-  invalid name. Parsing, `help` and completion then never call plugin code.
+  invalid name. Parsing, `help` and completion then never call plugin code; only `config`
+  runs a setting's check (below).
 - **What a spec declares:**
 
   | Declaration | Meaning | Read with |
@@ -1613,14 +1710,15 @@ boundary, and the SDK and plugins do not compile against CLI11.
   | `Option(name, "-n,--count", help)` | a switch with one value, or `Values(min, max)` per occurrence; `Repeatable()` accumulates | `Get`, `GetOr`, `Integer`, `All` |
   | `Positional(name, help)` | optional unless `Required()`; `Many()` takes any number | `Get`, `All` |
   | `Rest(name, help)` | everything from the first positional or unknown option on, untouched (`git ARGS...`) | `All` |
-  | `Subcommand(name, help)` | a nested spec (`field rename OLD NEW`); `RequireSubcommand()` | `Subcommand()` |
+  | `Subcommand(name, help)` | a nested spec (`profile rename OLD NEW`); `RequireSubcommand()` | `Subcommand()` |
+  | `Setting(key, help, default, check)` | a setting of pash.conf the command reads, `<plugin>.<name>` (§11.1); help lists it under SETTINGS, `config --keys` too, and `config` runs `check` on a new value | `Context::Setting()` |
 
   The modifiers `Integer(min, max)`, `Choice({...})` and `Default(v)` are checked by the host
   before `Required()` and `Run()` see the values. `Excludes(other)`, `Placeholder("N")` and
   `Hidden()` are also available, and `HideChoices()` keeps a long `Choice()` list out of help
   while it is still checked and completed. `Kind(sdk::ValueKind::Entry)` (`Group`, `Entry`, `Path`,
-  `Field`, `Profile`, `File`, `Command`) tags a value for completion, and it doubles as the
-  placeholder shown in help.
+  `Field`, `Profile`, `File`, `Command`, `Setting`) tags a value for completion, and it doubles as
+  the placeholder shown in help.
 - **The validation rules:**
   - names (`[a-z0-9][a-z0-9-]*`) and switches are unique along every subcommand path, and
     `-h` and `--help` are reserved;
@@ -1628,12 +1726,15 @@ boundary, and the SDK and plugins do not compile against CLI11.
   - the rest stands alone, without positionals or subcommands;
   - a spec with subcommands has no positionals;
   - defaults are valid for their type and are never combined with `Required()`;
-  - exclusions name arguments of the same spec.
+  - exclusions name arguments of the same spec;
+  - settings are declared once, on the command's own spec, and start with its plugin's name,
+    which the registry checks.
 - **Positionals are assigned left to right.** Each one takes as many values as it may while
   leaving enough for the required positionals after it. So `mv a b c` gives `SOURCE...` the
-  values `a b` and `GROUP` the value `c`, and `set pw` fills the required `FIELD`, not the
-  optional `ENTRY`. Options may appear before, between or after positionals, and `--` ends
-  the options.
+  values `a b` and `GROUP` the value `c`. A required positional after an optional one would take
+  its place, which is why `edit [ENTRY] [FIELD] [VALUE]` declares all three optional and checks
+  the combinations itself. Options may appear before, between or after positionals, and `--`
+  ends the options.
 - **Receiving.** `sdk::Arguments` looks values up by the declared names:
   - `Has` counts only values given on the command line, while `Get` and `Integer` fall back to
     the default;
@@ -1750,17 +1851,17 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 | `Shell` | Process hardening (§5.8). Runs the clipboard helper when started as `pash --internal-clear-clipboard`, before anything else. Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. Reloads `pash.conf` after `config` changes it. Tests build it over a fake console with `ShellHooks`: their own bundled plugin directory and clipboard. |
 | `Options` | The global options, as parsed. |
 | `Paths` | Executable directory, `PASH_HOME` resolution (§11.1), bundled plugin directory, and private directories (0700 all the way down). |
-| `Config` | `<PASH_HOME>/pash.conf`: `key = value` lines, `#` comments. Unknown keys and bad values produce warnings. The key table, value checks and in-place edits (keeping every other byte) for the `config` built-in. |
+| `Config` | `<PASH_HOME>/pash.conf`: `key = value` lines, `#` comments. Unknown keys and bad values produce warnings; plugin keys (with a dot) are kept as written. The key table (each key an `sdk::SettingDef` with its check, and where its value goes), value checks and in-place edits (keeping every other byte) for the `config` built-in. |
 | `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`, one `core::VaultStore` per profile directory (§6.5): `profile create` is mkdir (0700), exclusive lock and `Create`; `info` is `Inspect`; `passwd` is `ChangePassword`; `delete` is `Destroy`, unlock, then removing the directory. Recognises PassBashPro profile directories (`config` + `data`) and points to `import-legacy` (§6.8). Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
-| `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, the results `$0`–`$9` (paths, gaps, or values in wiped memory), shell variables, lock handles. Implements `sdk::Session`. |
+| `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, the results `$0`–`$9` (paths, gaps, or values in wiped memory), shell variables, lock handles, and a command's request to lock. Implements `sdk::Session`. |
 | `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
 | `CommandRegistry` | Name and alias lookup, built-in precedence, conflict reporting, the "did you mean" index. Calls `Define` once per command and keeps the validated `sdk::ArgSpec`. |
-| `ArgParser` | Parses a command line against an `sdk::ArgSpec` with CLI11 and renders help from it (§9.9). Besides the root parser in `Shell`, the only user of CLI11. |
+| `ArgParser` | Parses a command line against an `sdk::ArgSpec` with CLI11 and renders help from it, with the command's SETTINGS after it (§9.9). Besides the root parser in `Shell`, the only user of CLI11. |
 | `HelpFormatter` | CLI11's help layout without its "Excludes:" notes, for every help text. |
 | `Tokenizer` | Splits REPL lines like a POSIX shell and expands `$N` and `$NAME` (§4.7); also splits `password-command`, where nothing expands. |
-| `Dispatcher` | The pipeline in §5.3, for a `DispatchMode`: one-shot, REPL or nested. Also builds `ContextImpl` and handles transactions. |
-| `ContextImpl` | Implements `sdk::Context` with access checks. |
-| `ServicesImpl` | Implements `sdk::Services`: the clipboard and nested shells. |
+| `Dispatcher` | The pipeline in §5.3, for a `DispatchMode`: one-shot, REPL or nested. Also builds `ContextImpl`, handles transactions, and locks the session after a command that asked for it. |
+| `ContextImpl` | Implements `sdk::Context` with access checks; plugin settings and the idle timeout come from `Config`. |
+| `ServicesImpl` | Implements `sdk::Services`: the clipboard, standard input (refused when it is a terminal) and nested shells. |
 | `Clipboard` | `ClipboardImpl` over a platform backend, found on first use; the clear request and the `--internal-clear-clipboard` helper (§4.6). |
 | `Repl` | Prompt, `LineEditor`, tokenizer, completion, auto-lock, nested shells. |
 | `Completer` | Tab completion from the cached specs and the vault in memory (§9.9). |
@@ -1807,7 +1908,7 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 |---|---|---|
 | `default-profile` | (none) | Profile used when `-u` and `PASH_USER` are absent |
 | `color` | `auto` | `auto`, `always`, `never` |
-| `auto-lock` | `10` | REPL idle minutes before locking; `0` disables it |
+| `auto-lock` | `10` | REPL idle minutes before locking, and how long the `edit` form waits for a key; `0` disables it |
 | `clipboard-clear` | `30` | Seconds before `clip` and `generate --copy` clear the clipboard; `0` disables it |
 | `password-command` | (none) | Command whose stdout is the master password (§5.4) |
 | `unlock-at-start` | `false` | Ask for the master password when the REPL starts, rather than at the first command that needs it (§5.6) |
@@ -1819,6 +1920,25 @@ number, never an error. The `config` built-in shows and changes these keys (`con
 describes them), keeping every other line of the file byte for byte. A running REPL applies
 `color`, `auto-lock` and `clipboard-clear` at once; the other keys take effect at the next
 start.
+
+**Plugin settings.** A key with a dot belongs to a plugin: `<plugin>.<name> = value`, such as
+`cat.results = true`.
+- pash keeps these lines as they are written, without a warning, and plugins read them with
+  `Context::Setting()`, which reaches only keys with a dot. They apply at once, since a plugin
+  reads its setting when it runs.
+- A command declares the settings it reads with `ArgSpec::Setting(key, help, default, check)`
+  (§9.9). Its help lists them under SETTINGS, `config --keys` describes them after pash's own,
+  and `config` lists them with their values and completes their keys.
+- `config` runs the declared check on a value before it writes it (`config cat.results maybe`:
+  "cat.results must be true or false"); a key nothing declares takes any value of one line.
+  pash never checks what pash.conf already holds, since plugins load after it is read: the
+  plugin checks what it reads (`sdk::BoolSetting()` warns and uses the default).
+- pash's own keys are described the same way, as one table of `sdk::SettingDef`s with their
+  checks, so `config` handles both alike.
+
+| Plugin setting | Default | Meaning |
+|---|---|---|
+| `cat.results` | `false` | In the interactive shell, `cat ENTRY` keeps the first ten values as `$0`–`$9`, sensitive ones too, so `clip -r 1` copies the second |
 
 ### 11.2 Install and build layout
 
@@ -1875,7 +1995,7 @@ Unix, `plugins` on Windows.
 | `help [CMD]` (h) | None, EntryScoped | §4.3 |
 | `version` (ver) | None | Also `pash -V` |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
-| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf` (§11.1) |
+| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
 | `passwd [--rehash]` | None | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
 | `cd [GROUP\|-]` | Read, ReplOnly | No argument: the root. `-`: the previous group, which it prints. |
@@ -1883,7 +2003,7 @@ Unix, `plugins` on Windows.
 | `clip [ENTRY] [FIELD]` (copy), `clip -r N`, `clip --text TEXT`, `clip --clear` | None, Read for a field; EntryScoped | The clipboard, cleared after `clipboard-clear` seconds (§4.6) |
 | `set [NAME [VALUE]]` / `unset NAME...` | None, ReplOnly | Shell variables (§4.7) |
 | `flush` (fl) | None, ReplOnly, EntryScoped | Forgets `$0`–`$9` |
-| `exit [CODE]` (quit, q) | None, ReplOnly, EntryScoped | Leaves the REPL, or the nested `edit` scope |
+| `exit [CODE]` (quit, q) | None, ReplOnly, EntryScoped | Leaves the REPL, or a nested shell |
 | `clear` (cls) | None, ReplOnly, EntryScoped | Clears the scrollback too, which may show secrets |
 | `history [-c]` | None, ReplOnly | |
 | `lock` / `unlock` | None / Read, ReplOnly | Wipe the key now, or unlock now |
@@ -1896,14 +2016,15 @@ Implemented:
 |---|---|---|---|
 | `ls` (l) | Read | | `ls [PATH] [-l] [-1]`: columns on a terminal, one per line into a pipe, `-l` adds kind and size; an entry lists itself; results `$0`–`$9` |
 | `tree` | Read | | `tree [GROUP] [-L N] [-g]` (`-g`: groups only), with the count of groups and entries shown |
-| `find` (f) | Read | | `find [GROUP] PATTERN [-r] [-a]`: names in any case; `-r`: a regular expression; `-a`: also field names and values that are not sensitive; full paths; results `$0`–`$9` |
-| `cat` | Read | EntryScoped | `cat [ENTRY] [FIELD...] [-s\|--show]` (replaces `more`): the fields, or the bare values of the ones named |
+| `find` (f) | Read | | `find [GROUP] PATTERN [-r] [-a]`: names in any case; `-r`: a regular expression; `-a`: also field names, values that are not sensitive, and notes; full paths; results `$0`–`$9` |
+| `cat` | Read | EntryScoped | `cat [ENTRY] [FIELD...] [-s\|--show] [-n\|--note]` (replaces `more`): the fields with their positions on a terminal, then the note; or the bare values of the fields named (by name or position), or the bare note. With `cat.results = true`, the values become `$0`–`$9` in the interactive shell (§11.1) |
+| `edit` (mod) | Write | EntryScoped; Interactive for the form and for a value it asks for | `edit ENTRY FIELD [VALUE]` with `-s`/`-p`, `--stdin`, `-d`, `-r NAME`, `-m N`; `edit ENTRY -n [TEXT]` for the note; `edit ENTRY` alone, the form (§5.7). A missing entry is created. |
 | `touch` | Write | | `touch [-p] ENTRY...`: an entry that exists stays as it is; `-p` creates the groups above |
 | `mkdir` | Write | | `mkdir [-p] GROUP...` |
 | `mv` (move, rename) | Write | | `mv SOURCE... DEST`: into a group that exists, keeping the names; or, for one source, to a new path, which also renames (`Vault::MoveTo`). Never replaces anything. A DEST typed with a trailing `/` must be a group. |
 | `rm` (remove) | Write | Destructive unless `-f` | `rm [-r] [-f] PATH...`: a group needs `-r`, even an empty one; `-f` skips the question and paths that do not exist; `rm /` refused |
 | `echo` | None | | `echo [-n] [TEXT...]` |
-| `generate` (gen) | None | EntryScoped | `generate [-l N] [-n N] [--no-upper] [--no-lower] [--no-digits] [--no-symbols] [--no-ambiguous] [-c\|--copy]`, from the OS random source without bias, with every kind of character asked for; results `$0`–`$9`; `--copy` shows nothing |
+| `generate` (gen) | None; Write with `--set` | EntryScoped | `generate [-l N] [-n N] [--no-upper] [--no-lower] [--no-digits] [--no-symbols] [--no-ambiguous] [-c\|--copy] [--set [ENTRY] FIELD]`, from the OS random source without bias (`algo::GeneratePassword`), with every kind of character asked for; results `$0`–`$9`; `--copy` shows nothing; `--set` stores the password in a field, marked sensitive, and shows nothing |
 
 A command given several paths is all or nothing: if one fails, the transaction rolls back the
 whole command.
@@ -1912,9 +2033,6 @@ Planned:
 
 | Plugin | Access | Flags | Synopsis |
 |---|---|---|---|
-| field commands | Write | EntryScoped | Set, rename, move and mark fields, designed with `edit`. With no value, a hidden prompt; `--stdin` reads it. The names `set` and `unset` now belong to shell variables (§4.7). |
-| `edit` (mod) | Read | Interactive | `edit ENTRY` opens the nested scope (§5.7); creates the entry if it is missing, after confirmation |
-| `generate --set [ENTRY] FIELD` | Write | | Comes with the field commands |
 | `git` | Profile | ModifiesFiles | `git ARGS...` runs real `git` in the profile directory, argv passed as-is. `git init` also writes `.gitignore` and `.gitattributes`. A skeleton exists. |
 | `export` | Read | (plaintext: Reauth, Destructive) | `export FILE` (encrypted copy) / `export --plain FILE` (XML, with warning) |
 | `import` | Write | Destructive | `import FILE` (pash.db or pash's plain XML), merged or replacing |
@@ -1945,7 +2063,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `clear`, `cls` | built-in | |
 | `version`, `ver` | built-in | |
 | `exit`, `quit`, `q` | built-in | |
-| `edit`, `mod` | `edit` plugin plus the field commands | Designed in the next phase |
+| `edit`, `mod` | `edit` (mod) | One-shot forms for scripts, and a form on the terminal in place of the edit mode, saved all at once (§5.7). A missing entry is created when it is saved. |
 | `help`, `h` | built-in | Generated from the command specs, not from `manual/*.txt` |
 | `remaster` | `passwd`, `profile passwd` | Hidden and confirmed input, and atomic |
 | `profile`, `branch` | `profile list/create/delete` | No passwords in argv |
@@ -1957,22 +2075,30 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `flush`, `fl` | `flush` (fl) | Forgets `$0`–`$9`, which may hold passwords from `generate`; `history -c` forgets the history |
 | `git` | `git` plugin | No `system()`; argv is passed straight through; no lost edits. `git destroy` is dropped (remove `.git` manually). |
 | `tea`, `encrypt` | dropped | Legacy ECB file encryption |
-| `generate`, `gen` | `generate` (gen) | The OS random source, without bias, instead of `rand()`; the passwords become `$0`–`$9` as before; `--copy`, and `--set` with the field commands |
+| `generate`, `gen` | `generate` (gen) | The OS random source, without bias, instead of `rand()`; the passwords become `$0`–`$9` as before; `--copy`, and `--set [ENTRY] FIELD` |
 | `archive`, `arv` | `archive` | |
 | `pash` | dropped | The banner moves into `version` |
 | `order` (incl. `66`/`99`) | dropped | Dumped the vault as plaintext. Use `export --plain`, which requires reauthentication. PassBashPro's own `order 66` is how data leaves PassBashPro: its dump is the input of `import-legacy` (§6.8). |
 
-**Editor** (the `editor` table). The new commands work one-shot and inside `edit`:
+**Editor** (the `editor` table). Edit mode is gone: its commands are `edit`'s one-shot forms,
+and the form's keys. Fields are addressed by name or by their position from 0, PassBashPro's
+"id"; the position is their order, which replaces `weight`.
 
-| PassBashPro (`edit` mode) | pash |
-|---|---|
-| `see`, `s` | `cat` |
-| `more` | `cat --show` |
-| `set`, `st`, `setk`, `sk`, `setv`, `sv`, `setw`, `sw`, `unset`, `ust` | the field commands, designed with `edit`; fields are addressed by name or `#index` |
-| `generate`, `gen` | `generate`, and `generate --set FIELD` with the field commands |
-| `clear`, `cls`, `c`; `help`, `h`; `exit`, `quit`, `q` | the built-ins of the same names |
+| PassBashPro (`edit` mode) | pash, one-shot | the form |
+|---|---|---|
+| `see`, `s` | `cat` | what it shows |
+| `more` | `cat --show` | `v` on a sensitive field |
+| `set KEY\|VALUE[\|WEIGHT]`, `st` | `edit ENTRY KEY VALUE` (a new field goes last) | `a` |
+| `setk ID\|KEY`, `sk` | `edit ENTRY ID -r KEY` | `r` |
+| `setv ID\|VALUE`, `sv` | `edit ENTRY ID VALUE` | `e`, Enter |
+| `setw ID\|WEIGHT`, `sw` | `edit ENTRY ID -m POSITION` | `J`, `K` |
+| `unset ID`, `ust` | `edit ENTRY ID -d` | `d` |
+| `generate`, `gen` | `generate --set ENTRY FIELD` | `g` |
+| `clear`, `cls`, `c`; `help`, `h`; `exit`, `quit`, `q` | the built-ins of the same names | `q` leaves |
 
-Arguments are no longer split on `|`. Normal shell quoting applies.
+Arguments are no longer split on `|`. Normal shell quoting applies. New: a note per entry
+(`edit ENTRY -n`, `n` in the form), sensitivity marks (`-s`, `-p`; `s`), and nothing is written
+until the form is saved.
 
 **Hidden table:** `unk` and `edit_unk` are replaced by the dispatcher's
 "unknown command / did you mean" path. `order` is dropped (see above).
@@ -1984,7 +2110,7 @@ Arguments are no longer split on `|`. Normal shell quoting applies.
 | `start` | `Shell::Run` |
 | `login` | profile resolution plus the unlock chain (§5.3, §5.4) |
 | `host` | `Repl` |
-| `editor` | the nested `edit` scope (§5.7) |
+| `editor` | the `edit` form (§5.7) |
 | `profile`, `remaster`, `checkout`, `save`, `import`, `export`, `git`, `archive` | the commands above |
 
 **Other behaviour changes:**
@@ -2105,13 +2231,13 @@ CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctes
 
 | Suite | Implemented | Planned |
 |---|---|---|
-| `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`) | |
-| `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key renames and rejections | |
-| `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, terminals without escape sequences and no terminal at all; `Reveal` in the alternate screen; the spinner and the progress bar | |
-| `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run, `Required(args)` and `Flags(args)`; `HideChoices()`; `arg::EntryOrScope`; the `ui` labels; errors caught by base type | |
-| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands; the pass-through rest; help text. Paths and the data home; `pash.conf` parsing, warnings, the key table and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write); the built-ins; the REPL through a fake terminal (lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
-| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, results, `clip -r`, `flush`). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
-| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
+| `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`); generated passwords (length, every kind of character, policies, no look-alikes, refused policies) | |
+| `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key and number-key renames and rejections; positions as selectors, `ReplaceFields`, notes in the model, the codec and transactions | |
+| `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, transient prompts and timeouts, terminals without escape sequences and no terminal at all; `ListView` (drawing, selection keys, skipped lines, windows of long lists, resizes, timeouts, suspending, closing); `Reveal` in the alternate screen; the spinner and the progress bar | |
+| `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run, `Required(args)` and `Flags(args)`; `HideChoices()`; declared settings and their keys; `ParseBool`, `BoolSetting` and the usual checks; `arg::EntryOrScope`; the `ui` labels; errors caught by base type | |
+| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command); reading standard input for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
+| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip -r`, `flush`). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
+| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk, `edit` with `--stdin` after `--password-stdin`, positions, notes, `generate --set`, and a plugin setting through `config`. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
 
 The suites also pass, with no reports on any loading, rejection or unload path, under
 `PASH_SANITIZERS`:
@@ -2159,7 +2285,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 | **1: algo + core** (done on Linux) | algo: secure memory, Argon2id, XChaCha20-Poly1305. core: model, `VaultPath`, transactions, codec, container v1, `VaultStore`, atomic save, lock, PassBashPro XML reader | `algo` and `core` tests green. Met on Linux (GCC, Clang with ASan and UBSan); the Windows and macOS file and lock code is covered only by CI. |
 | **2: console** (done on Linux) | Terminal (POSIX and Windows), key decoding, colors and styled output, PS1, line editor and multi-line text area, prompts and hidden input, spinner and progress bar, tables and trees; `--color` in the shell | The fake-terminal tests are green, and the REPL demo works on all three operating systems. Met on Linux (GCC; Clang with ASan, UBSan and TSan), where the demo was also driven through a pseudo-terminal, under bash job control included; macOS and Windows are covered only by CI. |
 | **3: sdk + shell** (done on Linux) | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL with lazy unlock and completion, nested shells, clipboard and its clearing helper, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass. Met on Linux (GCC, and Clang, both also with ASan and UBSan), with the REPL also driven through a pseudo-terminal. |
-| **4: plugins** (under way) | 1. navigation and nodes: done. `ls`, `tree`, `find`, `cat`, `touch`, `mkdir`, `mv`, `rm` and `echo` are plugins; `cd`, `pwd`, `set`, `unset`, `flush` and `config` are built-ins; `rename` is `mv`<br>2. fields and `edit`: next, designed together<br>3. `generate`, and `clip` (a built-in): done; `generate --set` comes with the fields<br>4. `git`<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
+| **4: plugins** (under way) | 1. navigation and nodes: done. `ls`, `tree`, `find`, `cat`, `touch`, `mkdir`, `mv`, `rm` and `echo` are plugins; `cd`, `pwd`, `set`, `unset`, `flush` and `config` are built-ins; `rename` is `mv`<br>2. fields and `edit`: done. Positions from 0, a note per entry, `edit` one-shot and as a form (§5.7), plugin settings (`cat.results`)<br>3. `generate`, and `clip` (a built-in): done, `generate --set` too<br>4. `git`: next<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
 | **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
 
 ---

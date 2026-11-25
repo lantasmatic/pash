@@ -1,11 +1,11 @@
 # The basic commands end to end, run one-shot through the real pash with the bundled plugins (ARCHITECTURE.md §12):
-# groups and entries are created, listed, searched, shown, moved and removed, and the vault on disk follows.
+# groups and entries are created, filled, listed, searched, shown, moved and removed, and the vault on disk follows.
 #
-#   cmake -DPASH=<exe> -DPLUGINS=<test plugin dir> -DWORK_DIR=<scratch dir> -P CommandsCase.cmake
+#   cmake -DPASH=<exe> -DWORK_DIR=<scratch dir> -P CommandsCase.cmake
 #
-# The test plugins are loaded too, for test-write: no bundled command writes fields yet. Passwords always come from
-# --password-stdin, and destructive steps pass --yes or -f: a developer's machine has a controlling terminal, and a
-# prompt on it would wait forever. The prompts themselves are covered by the unit tests.
+# Passwords always come from --password-stdin, values that would be asked for from --stdin, and destructive steps pass
+# --yes or -f: a developer's machine has a controlling terminal, and a prompt on it would wait forever. The prompts and
+# the edit form are covered by the unit tests.
 cmake_minimum_required(VERSION 3.21)
 
 set(home "${WORK_DIR}/home")
@@ -24,7 +24,7 @@ function(step description)
     cmake_parse_arguments(PARSE_ARGV 1 s "" "CODE;STDIN;STDOUT;STDERR;NOT_STDOUT;NOT_STDERR" "ARGS")
     file(WRITE "${WORK_DIR}/stdin" "${s_STDIN}")
     execute_process(
-        COMMAND "${PASH}" --plugin-dir "${PLUGINS}" -q ${s_ARGS}
+        COMMAND "${PASH}" -q ${s_ARGS}
         INPUT_FILE "${WORK_DIR}/stdin"
         RESULT_VARIABLE code
         OUTPUT_VARIABLE out
@@ -65,8 +65,9 @@ step("create a profile" CODE 0 STDIN "${in}" ARGS --password-stdin profile creat
 step("mkdir needs -p for parents" CODE 1 STDIN "${in}" STDERR "add -p" ARGS --password-stdin mkdir /work/old)
 step("mkdir -p" CODE 0 STDIN "${in}" ARGS --password-stdin mkdir -p /work/old /home)
 step("touch" CODE 0 STDIN "${in}" ARGS --password-stdin touch /work/github /work/gitlab /home/mail)
-step("fill a field" CODE 0 STDIN "${in}" ARGS --password-stdin test-write /work/github user tony)
-step("fill a sensitive field" CODE 0 STDIN "${in}" ARGS --password-stdin test-write /work/github password hunter2)
+step("set a field" CODE 0 STDIN "${in}" NOT_STDOUT "." ARGS --password-stdin edit /work/github user tony)
+step("a sensitive value from stdin, after the master password" CODE 0 STDIN "${pw}\nhunter2\n"
+     ARGS --password-stdin edit /work/github password --stdin)
 
 # ---------- looking
 step("ls: one per line into a pipe, groups first, no numbers" CODE 0 STDIN "${in}" STDOUT "^home/\nwork/\n$"
@@ -85,6 +86,39 @@ step("cat of a sensitive FIELD needs --show" CODE 1 STDIN "${in}" STDERR "'passw
      ARGS --password-stdin cat /work/github password)
 step("cat --show" CODE 0 STDIN "${in}" STDOUT "^hunter2\n$" ARGS --password-stdin cat --show /work/github password)
 
+# ---------- fields, positions and the note
+step("a new field goes last" CODE 0 STDIN "${in}" ARGS --password-stdin edit /work/github url https://github.com)
+step("a position from 0 names a field" CODE 0 STDIN "${in}" STDOUT "^tony\nhttps://github.com\n$"
+     ARGS --password-stdin cat /work/github 0 2)
+step("a position past the end" CODE 1 STDIN "${in}" STDERR "no field '3' in '/work/github'"
+     ARGS --password-stdin cat /work/github 3)
+step("move a field" CODE 0 STDIN "${in}" ARGS --password-stdin edit /work/github url -m 0)
+step("rename a field" CODE 0 STDIN "${in}" ARGS --password-stdin edit /work/github url -r link)
+step("the new order" CODE 0 STDIN "${in}" STDOUT "^https://github.com\ntony\n$"
+     ARGS --password-stdin cat /work/github link 1)
+step("delete a field" CODE 0 STDIN "${in}" ARGS --password-stdin edit /work/github 0 -d)
+step("the note, from all of stdin" CODE 0 STDIN "${pw}\nRecovery codes\nare in the safe\n"
+     ARGS --password-stdin edit /work/github -n --stdin)
+step("cat shows the note below the fields" CODE 0 STDIN "${in}"
+     STDOUT "^/work/github\n  user      tony\n  password  \\*+\n\n  Recovery codes\n  are in the safe\n$"
+     ARGS --password-stdin cat /work/github)
+step("cat --note is the bare note" CODE 0 STDIN "${in}" STDOUT "^Recovery codes\nare in the safe\n$"
+     ARGS --password-stdin cat --note /work/github)
+step("find -a looks in notes" CODE 0 STDIN "${in}" STDOUT "^/work/github\n$" ARGS --password-stdin find -a SAFE)
+step("edit creates a missing entry" CODE 0 STDIN "${in}" ARGS --password-stdin edit /home/bank pin 1234)
+step("but not its group" CODE 1 STDIN "${in}" STDERR "there is no group '/nowhere'"
+     ARGS --password-stdin edit /nowhere/x user me)
+step("generate --set stores a password" CODE 0 STDIN "${in}" NOT_STDOUT "."
+     STDERR "stored a new password of 12 characters as 'api-key' of /work/github"
+     ARGS --password-stdin generate --set /work/github api-key -l 12)
+string(REPEAT "[^\n]" 12 any12)
+step("it is there, and sensitive" CODE 0 STDIN "${in}" STDOUT "^${any12}\n$"
+     ARGS --password-stdin cat --show /work/github api-key)
+step("asking for a value needs a terminal" CODE 4 STDIN "${in}" STDERR "needs a terminal"
+     ARGS --password-stdin edit /work/github user)
+step("so does the form" CODE 4 STDIN "${in}" STDERR "needs a terminal" ARGS --password-stdin edit /work/github)
+step("options that clash" CODE 2 STDIN "${in}" STDERR "excludes" ARGS --password-stdin edit /work/github user x -d)
+
 # ---------- moving and removing
 step("mv renames" CODE 0 STDIN "${in}" ARGS --password-stdin mv /work/github /work/gh)
 step("mv moves into a group" CODE 0 STDIN "${in}" ARGS --password-stdin mv /work/gitlab /home)
@@ -93,7 +127,8 @@ step("the moves are on disk" CODE 0 STDIN "${in}" STDOUT "^/work/gh\n$" ARGS --p
 step("rm needs -r for a group" CODE 1 STDIN "${in}" STDERR "add -r" ARGS --password-stdin rm -f /work/old)
 step("rm -f" CODE 0 STDIN "${in}" ARGS --password-stdin rm -f /work/gh /missing)
 step("rm --yes -r" CODE 0 STDIN "${in}" ARGS -y --password-stdin rm -r /work)
-step("what is left" CODE 0 STDIN "${in}" STDOUT "^/\n└── home/\n    ├── gitlab\n    └── mail\n" ARGS --password-stdin tree)
+step("what is left" CODE 0 STDIN "${in}" STDOUT "^/\n└── home/\n    ├── bank\n    ├── gitlab\n    └── mail\n"
+     ARGS --password-stdin tree)
 
 # ---------- no password needed
 # CMake's regular expressions have no {n}.
@@ -104,6 +139,11 @@ step("generate -n" CODE 0 STDOUT "^${letters8}\n${letters8}\n$" ARGS generate -n
 step("echo" CODE 0 STDOUT "^hello world\n$" ARGS echo hello world)
 step("config set" CODE 0 ARGS config clipboard-clear 5)
 step("config get" CODE 0 STDOUT "^5\n$" ARGS config clipboard-clear)
+step("a plugin's setting, as its command declares it" CODE 0 STDOUT "cat.results = false\n    true or false"
+     ARGS config --keys)
+step("checked by the plugin" CODE 2 STDERR "cat.results must be true or false" ARGS config cat.results maybe)
+step("and set" CODE 0 ARGS config cat.results true)
+step("and read back" CODE 0 STDOUT "^true\n$" ARGS config cat.results)
 step("no clipboard in tests" CODE 1 STDERR "no clipboard is available" ARGS clip --text x)
 step("interactive-only commands say so" CODE 2 STDERR "only available in the interactive shell" ARGS cd /home)
 
