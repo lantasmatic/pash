@@ -40,15 +40,15 @@ enum class WalkAction : std::uint8_t
  * - **Viewing:** everything is reachable through const references (Root(), Get…(), Walk()). Commands with `Read`
  *   access get a `const Vault&`.
  * - **Editing:** every change is a method here, addressed by a VaultPath plus, for fields, a selector (a field name or
- *   "#N", see Entry::IndexOf()). Each one validates first and changes nothing when it throws, except that an allocation
- *   failure in Merge() can leave it partly done; the shell's Transaction covers that. Every real change raises
+ *   its position, see Entry::IndexOf()). Each one validates first and changes nothing when it throws, except that an
+ * allocation failure in Merge() can leave it partly done; the shell's Transaction covers that. Every real change raises
  *   Revision(); setting what is already there changes nothing.
  * - **References:** a `const Node&` stays valid until that node or one of its ancestors is removed, or the vault is
  *   assigned to or destroyed. A group's Children() range is invalidated by any insertion, removal or rename in that
  *   group. Field pointers and spans are invalidated by any change to that entry's fields. Never change the vault while
  *   iterating over it.
- * - **Secrets:** field values are wiped on a best-effort basis when they are overwritten or removed and when entries
- *   are destroyed. Copies a caller made are out of reach.
+ * - **Secrets:** field values and notes are wiped on a best-effort basis when they are overwritten or removed and when
+ *   entries are destroyed. Copies a caller made are out of reach.
  * - Nothing here is thread-safe.
  */
 class PASH_CORE_API Vault
@@ -180,11 +180,11 @@ public:
 
     /**
      * @brief Set a field's value, creating the field at the end if a name is given and there is no such field.
-     * @param selector A field name, or "#N" for an existing field.
+     * @param selector A field name, or the position of an existing field.
      * @param value The new value. Wiped after use whatever happens.
      * @param sensitive For a new field, nothing means GuessSensitive(); for an existing field, nothing keeps its flag.
-     * @throws NotFound If the entry is missing, or "#N" names no field. NotAGroup, NotAnEntry. InvalidName For a bad
-     * new field name. InvalidValue For a bad value.
+     * @throws NotFound If the entry is missing, or a position names no field. NotAGroup, NotAnEntry. InvalidName For a
+     * bad new field name. InvalidValue For a bad value.
      */
     void SetField(const VaultPath& entry, std::string_view selector, std::string value,
                   std::optional<bool> sensitive = std::nullopt);
@@ -211,6 +211,22 @@ public:
      * @throws NotFound, NotAGroup, NotAnEntry
      */
     void SetSensitive(const VaultPath& entry, std::string_view selector, bool sensitive);
+
+    /**
+     * @brief Replace all of an entry's fields at once, in the given order: what the `edit` form saves.
+     * @param fields The new fields. Their values are wiped after use whatever happens.
+     * @details Everything is checked first: the names (valid and unique) and the values. Giving the fields the entry
+     * already has changes nothing.
+     * @throws NotFound, NotAGroup, NotAnEntry, InvalidName, InvalidValue. AlreadyExists If two fields share a name.
+     */
+    void ReplaceFields(const VaultPath& entry, std::vector<Field> fields);
+
+    /**
+     * @brief Set an entry's note; an empty one removes it.
+     * @param note The new note, under the rules of a field value. Wiped after use whatever happens.
+     * @throws NotFound, NotAGroup, NotAnEntry, InvalidValue
+     */
+    void SetNote(const VaultPath& entry, std::string note);
 
     // ---- bulk ------------------------------------------------------------------------------------------------------
 

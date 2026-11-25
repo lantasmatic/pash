@@ -27,7 +27,7 @@ ClipCommand::ClipCommand()
 
 void ClipCommand::Define(sdk::ArgSpec& spec) const
 {
-    spec.Positional("entry", "Entry to copy from (inside 'edit': its entry)").Kind(sdk::ValueKind::Entry);
+    spec.Positional("entry", "Entry to copy from (in a nested shell: its entry)").Kind(sdk::ValueKind::Entry);
     spec.Positional("field", "Field to copy (default: the first sensitive field)").Kind(sdk::ValueKind::Field);
     spec.Option("result", "-r,--result", "Copy result $N, such as a password from 'generate'")
         .Integer(0, static_cast<std::int64_t>(sdk::kResultCount) - 1)

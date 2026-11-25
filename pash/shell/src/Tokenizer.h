@@ -51,7 +51,7 @@ bool IsVariableName(std::string_view text) noexcept;
  *   whatever it contains, so a path with spaces is never split.
  * - `\$` is a literal dollar, and so is a `$` followed by anything else (`$`, `$-`, `$/`).
  * - `''` and `""` make an empty word.
- * - `#` has no special meaning: field selectors look like `#2`.
+ * - `#` has no special meaning, so a field may be called `#2`.
  * @param expansions How to expand `$`. Without lookups everything is literal (used to split `password-command`).
  * @throws sdk::Error With ExitCode::Usage for an unterminated quote, a trailing backslash, an unknown `$N` or
  * `$NAME`, or a malformed `${...}`. Errors a lookup throws pass through.

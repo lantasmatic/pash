@@ -26,7 +26,7 @@ core::VaultPath EntryOrScope(Context& ctx, const Arguments& args, std::string_vi
     {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
-    throw Error(ExitCode::Usage, "missing " + placeholder, "name an entry, or run the command inside 'edit'");
+    throw Error(ExitCode::Usage, "missing " + placeholder, "name an entry");
 }
 
 } // namespace pash::sdk::arg

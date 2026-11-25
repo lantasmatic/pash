@@ -7,7 +7,6 @@
 #include "Text.h"
 
 #include <algorithm>
-#include <limits>
 #include <utility>
 
 namespace pash::core
@@ -89,26 +88,19 @@ Entry::~Entry()
     {
         detail::WipeString(field.value);
     }
+    detail::WipeString(_note);
 }
 
 std::optional<std::size_t> Entry::IndexOf(std::string_view selector) const noexcept
 {
     if (IsFieldIndexSelector(selector))
     {
-        std::size_t position = 0;
-        for (const char digit : selector.substr(1))
-        {
-            if (position > (std::numeric_limits<std::size_t>::max() - 9) / 10)
-            {
-                return std::nullopt;
-            }
-            position = position * 10 + static_cast<std::size_t>(digit - '0');
-        }
-        if (position == 0 || position > _fields.size())
+        const std::optional<std::size_t> position = ParseFieldIndex(selector);
+        if (!position || *position >= _fields.size())
         {
             return std::nullopt;
         }
-        return position - 1;
+        return position;
     }
 
     const auto field =
@@ -246,6 +238,7 @@ std::unique_ptr<Node> NodeAccess::Clone(const Node& node)
     const Entry& entry = *node.AsEntry();
     std::unique_ptr<Entry> copy = NewEntry(entry.Name());
     copy->_fields = entry._fields;
+    copy->_note = entry._note;
     return copy;
 }
 

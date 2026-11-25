@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 
 namespace pash::core
 {
@@ -130,8 +131,7 @@ void ValidateFieldName(std::string_view name)
     }
     if (IsFieldIndexSelector(name))
     {
-        throw InvalidName("invalid field name " + detail::Quote(name) +
-                          ": '#' followed by digits addresses a field by position");
+        throw InvalidName("invalid field name " + detail::Quote(name) + ": a number addresses a field by position");
     }
     CheckText(name, "field name");
 }
@@ -165,8 +165,25 @@ bool GuessSensitive(std::string_view fieldName) noexcept
 
 bool IsFieldIndexSelector(std::string_view text) noexcept
 {
-    return text.size() >= 2 && text.front() == '#' &&
-           std::all_of(text.begin() + 1, text.end(), [](char c) { return c >= '0' && c <= '9'; });
+    return !text.empty() && std::all_of(text.begin(), text.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+std::optional<std::size_t> ParseFieldIndex(std::string_view text) noexcept
+{
+    if (!IsFieldIndexSelector(text))
+    {
+        return std::nullopt;
+    }
+    std::size_t position = 0;
+    for (const char digit : text)
+    {
+        if (position > (std::numeric_limits<std::size_t>::max() - 9) / 10)
+        {
+            return std::nullopt;
+        }
+        position = position * 10 + static_cast<std::size_t>(digit - '0');
+    }
+    return position;
 }
 
 namespace detail

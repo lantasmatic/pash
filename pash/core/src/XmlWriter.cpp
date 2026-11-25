@@ -73,7 +73,7 @@ void WriteEntry(algo::SecureString& out, const Entry& entry, std::size_t depth)
     Indent(out, depth);
     out.Append("<entry");
     AppendAttribute(out, "name", entry.Name());
-    if (entry.FieldCount() == 0)
+    if (entry.FieldCount() == 0 && entry.Note().empty())
     {
         out.Append("/>\n");
         return;
@@ -89,6 +89,13 @@ void WriteEntry(algo::SecureString& out, const Entry& entry, std::size_t depth)
         {
             out.Append(" sensitive=\"true\"");
         }
+        out.Append("/>\n");
+    }
+    if (!entry.Note().empty()) // written only when there is one, so older readers still open vaults without notes
+    {
+        Indent(out, depth + 1);
+        out.Append("<note");
+        AppendAttribute(out, "value", entry.Note());
         out.Append("/>\n");
     }
     Indent(out, depth);

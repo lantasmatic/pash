@@ -69,6 +69,7 @@ enum class Element : std::uint8_t
     Group,
     Entry,
     Field,
+    Note,
 };
 
 struct Frame
@@ -76,6 +77,7 @@ struct Frame
     Element element;
     std::string_view tagName;
     VaultPath path;
+    bool noteSeen = false; // for an entry: its note came, so nothing may follow
 };
 
 bool IsSpace(char c) noexcept
@@ -218,6 +220,10 @@ private:
             case Element::Entry:
                 if (tag.name == "field")
                 {
+                    if (parent.noteSeen)
+                    {
+                        Fail("<field> after <note>: the note comes last", tag.line);
+                    }
                     ReadField(vault, tag, parent.path);
                     if (!tag.selfClosing)
                     {
@@ -225,9 +231,25 @@ private:
                     }
                     break;
                 }
+                if (tag.name == "note")
+                {
+                    if (parent.noteSeen)
+                    {
+                        Fail("an entry has at most one <note>", tag.line);
+                    }
+                    open.back().noteSeen = true;
+                    ReadNote(vault, tag, parent.path);
+                    if (!tag.selfClosing)
+                    {
+                        open.push_back({ Element::Note, "note", parent.path });
+                    }
+                    break;
+                }
                 Fail("unexpected <" + Printable(tag.name) + "> in <entry>", tag.line);
             case Element::Field:
                 Fail("<field> cannot contain elements", tag.line);
+            case Element::Note:
+                Fail("<note> cannot contain elements", tag.line);
             }
         }
     }
@@ -283,7 +305,7 @@ private:
         }
         try
         {
-            // Validate first: a "#N" name would otherwise address an existing field.
+            // Validate first: a number would otherwise address an existing field.
             ValidateFieldName(name->value);
             if (vault.GetEntry(entry).FindField(name->value))
             {
@@ -294,6 +316,24 @@ private:
         catch (const FormatError&)
         {
             throw;
+        }
+        catch (const Error& e)
+        {
+            Fail(e.what(), tag.line);
+        }
+    }
+
+    void ReadNote(Vault& vault, Tag& tag, const VaultPath& entry)
+    {
+        CheckAttributes(tag, { "value" });
+        Attribute* value = tag.Find("value");
+        if (!value)
+        {
+            Fail("<note> needs a value attribute", tag.line);
+        }
+        try
+        {
+            vault.SetNote(entry, std::move(value->value));
         }
         catch (const Error& e)
         {

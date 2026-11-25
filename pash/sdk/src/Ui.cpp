@@ -122,17 +122,57 @@ void PrintValues(Context& ctx, std::span<const std::string_view> values)
     }
 }
 
-void PrintEntry(Context& ctx, const core::Entry& entry, bool show)
+namespace
 {
-    std::ostream& out = ctx.GetConsole().Out();
+
+/**
+ * @brief Write an escaped value whose lines after the first start at `indent`.
+ */
+void PrintLines(std::ostream& out, std::string_view value, std::string_view indent)
+{
+    for (bool first = true;; first = false)
+    {
+        const std::size_t end = value.find('\n');
+        out << (first ? "" : indent) << value.substr(0, end) << '\n';
+        if (end == std::string_view::npos)
+        {
+            break;
+        }
+        value.remove_prefix(end + 1);
+    }
+}
+
+} // namespace
+
+void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
+{
+    console::Console& console = ctx.GetConsole();
+    std::ostream& out = console.Out();
     const console::ColorDepth depth = console::ColorOf(out);
     out << console::Paint(PathLabel(entry), console::styles::Entry, depth) << '\n';
 
     const std::span<const core::Field> fields = entry.Fields();
-    if (fields.empty())
+    const bool stored = view.results && ctx.GetSession().IsInteractive() && !fields.empty();
+    if (stored)
     {
-        out << "  " << console::Paint("(no fields)", console::styles::Muted, depth) << '\n';
-        return;
+        std::vector<std::string_view> values;
+        for (std::size_t i = 0; i < fields.size() && i < kResultCount; ++i)
+        {
+            values.push_back(fields[i].value);
+        }
+        ctx.GetSession().SetValueResults(values);
+    }
+
+    // The position column, for a person at a terminal only.
+    std::vector<std::string> tags;
+    std::size_t tagWidth = 0;
+    if (console.OutIsTerminal())
+    {
+        for (std::size_t i = 0; i < fields.size(); ++i)
+        {
+            tags.push_back((stored && i < kResultCount ? "$" : "") + std::to_string(i));
+            tagWidth = std::max(tagWidth, tags.back().size());
+        }
     }
     std::size_t nameWidth = 0;
     std::vector<std::string> names;
@@ -141,12 +181,24 @@ void PrintEntry(Context& ctx, const core::Entry& entry, bool show)
         names.push_back(console::EscapeControls(field.name));
         nameWidth = std::max(nameWidth, console::DisplayWidth(names.back()));
     }
-    const std::string indent(2 + nameWidth + 2, ' ');
+    const std::string tagSpace = tagWidth > 0 ? std::string(tagWidth + 2, ' ') : std::string();
+    const std::string indent = "  " + tagSpace + std::string(nameWidth + 2, ' ');
+
+    if (fields.empty())
+    {
+        out << "  " << console::Paint("(no fields)", console::styles::Muted, depth) << '\n';
+    }
     for (std::size_t i = 0; i < fields.size(); ++i)
     {
         const core::Field& field = fields[i];
-        out << "  " << console::Paint(names[i], console::styles::Field, depth);
-        const bool masked = field.sensitive && !show;
+        out << "  ";
+        if (tagWidth > 0)
+        {
+            out << std::string(tagWidth - tags[i].size(), ' ') << console::Paint(tags[i], console::styles::Muted, depth)
+                << "  ";
+        }
+        out << console::Paint(names[i], console::styles::Field, depth);
+        const bool masked = field.sensitive && !view.show;
         const std::string value =
             masked ? std::string(console::Mask(field.value)) : console::EscapeControls(field.value, true);
         if (value.empty())
@@ -160,12 +212,19 @@ void PrintEntry(Context& ctx, const core::Entry& entry, bool show)
             out << console::Paint(value, console::styles::Sensitive, depth) << '\n';
             continue;
         }
-        // Each line of a long value under the one before it.
-        std::string_view rest = value;
-        for (bool first = true;; first = false)
+        PrintLines(out, value, indent);
+    }
+    // The note is free text below the fields, not one of them.
+    if (const std::string_view note = entry.Note(); !note.empty())
+    {
+        out << '\n';
+        const std::string text = console::EscapeControls(note, true);
+        std::string_view rest = text;
+        for (;;)
         {
             const std::size_t end = rest.find('\n');
-            out << (first ? "" : indent) << rest.substr(0, end) << '\n';
+            const std::string_view line = rest.substr(0, end);
+            out << (line.empty() ? "" : "  ") << line << '\n';
             if (end == std::string_view::npos)
             {
                 break;

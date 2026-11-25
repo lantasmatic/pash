@@ -44,6 +44,11 @@ struct NodeAccess
         return entry._fields;
     }
 
+    static std::string& Note(Entry& entry) noexcept
+    {
+        return entry._note;
+    }
+
     static Group& Root(Vault& vault) noexcept
     {
         return vault._root;

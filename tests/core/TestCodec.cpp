@@ -79,6 +79,38 @@ TEST_CASE("the encoding is deterministic and matches the documented format")
     CHECK(DecodeXml(Encode(Vault())).Root().Empty());
 }
 
+TEST_CASE("a note comes after the fields, and only when there is one")
+{
+    Vault vault;
+    vault.CreateEntry(P("/both"));
+    vault.SetField(P("/both"), "user", "tony");
+    vault.SetNote(P("/both"), "Recovery codes:\n\t1234 & <5678>\r\n");
+    vault.CreateEntry(P("/only"));
+    vault.SetNote(P("/only"), "just a note");
+
+    const std::string expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                                 "<pash version=\"1\">\n"
+                                 "  <entry name=\"both\">\n"
+                                 "    <field name=\"user\" value=\"tony\"/>\n"
+                                 "    <note value=\"Recovery codes:&#10;&#9;1234 &amp; &lt;5678&gt;&#13;&#10;\"/>\n"
+                                 "  </entry>\n"
+                                 "  <entry name=\"only\">\n"
+                                 "    <note value=\"just a note\"/>\n"
+                                 "  </entry>\n"
+                                 "</pash>\n";
+    CHECK(Encode(vault) == expected);
+    const Vault decoded = DecodeXml(expected);
+    CHECK(decoded.GetEntry(P("/both")).Note() == "Recovery codes:\n\t1234 & <5678>\r\n");
+    CHECK(decoded.GetEntry(P("/only")).Note() == "just a note");
+    CHECK(decoded.GetEntry(P("/only")).FieldCount() == 0);
+    CHECK(Encode(decoded) == expected);
+
+    // An empty note is no note, and is not written back.
+    const Vault empty = DecodeXml(Doc("<entry name=\"e\"><note value=\"\"></note></entry>"));
+    CHECK(empty.GetEntry(P("/e")).Note().empty());
+    CHECK(Encode(empty).find("<note") == std::string::npos);
+}
+
 TEST_CASE("every value the model accepts survives a round trip")
 {
     const std::vector<std::string> values = {
@@ -169,8 +201,20 @@ TEST_CASE("the reader rejects everything outside the format, with a line number"
         { Doc("<entry name=\"e\"><field value=\"v\"/></entry>"), "line 1: <field> needs a name attribute" },
         { Doc("<entry name=\"e\"><field name=\"a\"/><field name=\"a\"/></entry>"),
           "line 1: duplicate field 'a' in '/e'" },
-        { Doc("<entry name=\"e\"><field name=\"#1\" value=\"v\"/></entry>"),
-          "line 1: invalid field name '#1': '#' followed by digits addresses a field by position" },
+        { Doc("<entry name=\"e\"><field name=\"1\" value=\"v\"/></entry>"),
+          "line 1: invalid field name '1': a number addresses a field by position" },
+        { Doc("<entry name=\"e\"><note/></entry>"), "line 1: <note> needs a value attribute" },
+        { Doc("<entry name=\"e\"><note value=\"a\" sensitive=\"true\"/></entry>"),
+          "line 1: unknown attribute 'sensitive' on <note>" },
+        { Doc("<entry name=\"e\"><note value=\"a\"/><note value=\"b\"/></entry>"),
+          "line 1: an entry has at most one <note>" },
+        { Doc("<entry name=\"e\"><note value=\"a\"/><field name=\"f\"/></entry>"),
+          "line 1: <field> after <note>: the note comes last" },
+        { Doc("<entry name=\"e\"><note value=\"a\"><field name=\"f\"/></note></entry>"),
+          "line 1: <note> cannot contain elements" },
+        { Doc("<entry name=\"e\"><note value=\"\x01\"/></entry>"),
+          "line 1: the value contains a control character other than tab or a line break" },
+        { Doc("<group name=\"g\"><note value=\"a\"/></group>"), "line 1: unexpected <note> in <group>" },
         { Doc("<entry name=\"e\"><field name=\"f\" sensitive=\"yes\"/></entry>"),
           "line 1: sensitive must be \"true\" or \"false\"" },
         { Doc("<entry name=\"e\"><field name=\"f\"><field name=\"g\"/></field></entry>"),

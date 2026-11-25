@@ -243,7 +243,7 @@ TEST_CASE("renaming re-sorts and keeps the subtree")
     CHECK_THROWS_AS(vault.Rename(P("/missing"), "x"), core::NotFound);
 }
 
-TEST_CASE("fields are set, addressed by name or #N, and keep their order")
+TEST_CASE("fields are set, addressed by name or position, and keep their order")
 {
     Vault vault;
     const VaultPath github = P("/work/github");
@@ -259,24 +259,25 @@ TEST_CASE("fields are set, addressed by name or #N, and keep their order")
     CHECK(entry.GetField("note").sensitive);           // explicit
 
     vault.SetField(github, "username", "anthony");
-    CHECK(entry.GetField("#1").value == "anthony");
-    CHECK_FALSE(entry.GetField("#1").sensitive); // kept
+    CHECK(entry.GetField("0").value == "anthony");
+    CHECK_FALSE(entry.GetField("0").sensitive); // kept
 
-    vault.SetField(github, "#2", "n3w");
+    vault.SetField(github, "1", "n3w");
     CHECK(vault.GetField(github, "password").value == "n3w");
     CHECK(vault.GetField(github, "password").sensitive);
     vault.SetField(github, "password", "n3w", false);
     CHECK_FALSE(vault.GetField(github, "password").sensitive);
 
     CHECK(entry.IndexOf("note") == 2u);
-    CHECK(entry.IndexOf("#3") == 2u);
-    CHECK_FALSE(entry.IndexOf("#4"));
+    CHECK(entry.IndexOf("2") == 2u);
+    CHECK(entry.IndexOf("02") == 2u);
+    CHECK_FALSE(entry.IndexOf("3"));
     CHECK_FALSE(entry.IndexOf("#0"));
-    CHECK_FALSE(entry.IndexOf("#99999999999999999999999999"));
+    CHECK_FALSE(entry.IndexOf("99999999999999999999999999"));
     CHECK(entry.FindField("missing") == nullptr);
     CHECK_THROWS_WITH_AS(entry.GetField("missing"), "no field 'missing' in '/work/github'", core::NotFound);
 
-    CHECK_THROWS_AS(vault.SetField(github, "#9", "x"), core::NotFound);
+    CHECK_THROWS_WITH_AS(vault.SetField(github, "9", "x"), "no field '9' in '/work/github'", core::NotFound);
     CHECK_THROWS_AS(vault.SetField(github, "", "x"), core::InvalidName);
     CHECK_THROWS_AS(vault.SetField(github, "bad", "nul\x01"), core::InvalidValue);
     CHECK_THROWS_AS(vault.SetField(P("/work"), "x", "y"), core::NotAnEntry);
@@ -295,7 +296,7 @@ TEST_CASE("fields are removed, renamed, moved and marked")
     }
     const Entry& entry = vault.GetEntry(e);
 
-    vault.RemoveField(e, "#1");
+    vault.RemoveField(e, "0");
     CHECK(FieldNames(entry) == std::vector<std::string>{ "b", "c", "d" });
     CHECK(entry.GetField("b").value == "value of b");
     CHECK_THROWS_AS(vault.RemoveField(e, "a"), core::NotFound);
@@ -305,11 +306,11 @@ TEST_CASE("fields are removed, renamed, moved and marked")
     CHECK(entry.GetField("pin").value == "value of c");
     CHECK_FALSE(entry.GetField("pin").sensitive); // renaming does not guess again
     CHECK_THROWS_WITH_AS(vault.RenameField(e, "pin", "b"), "field 'b' already exists in '/e'", core::AlreadyExists);
-    CHECK_THROWS_AS(vault.RenameField(e, "pin", "#3"), core::InvalidName);
+    CHECK_THROWS_AS(vault.RenameField(e, "pin", "3"), core::InvalidName);
 
     vault.MoveField(e, "d", 0);
     CHECK(FieldNames(entry) == std::vector<std::string>{ "d", "b", "pin" });
-    vault.MoveField(e, "#1", 2);
+    vault.MoveField(e, "0", 2);
     CHECK(FieldNames(entry) == std::vector<std::string>{ "b", "pin", "d" });
     CHECK(entry.GetField("d").value == "value of d");
     CHECK_THROWS_AS(vault.MoveField(e, "d", 3), core::InvalidValue);
@@ -317,6 +318,69 @@ TEST_CASE("fields are removed, renamed, moved and marked")
     vault.SetSensitive(e, "b", true);
     CHECK(entry.GetField("b").sensitive);
     CHECK_THROWS_AS(vault.SetSensitive(e, "zzz", true), core::NotFound);
+}
+
+TEST_CASE("all fields are replaced at once, or none")
+{
+    Vault vault;
+    const VaultPath e = P("/e");
+    vault.CreateEntry(e);
+    vault.SetField(e, "user", "tony");
+    vault.SetField(e, "password", "s3cret");
+    const Entry& entry = vault.GetEntry(e);
+
+    const auto revision = vault.Revision();
+    vault.ReplaceFields(e, { { "user", "tony", false }, { "password", "s3cret", true } });
+    CHECK(vault.Revision() == revision); // the same fields
+
+    vault.ReplaceFields(e, { { "pin", "1234", false }, { "user", "anthony", false }, { "url", "x", true } });
+    CHECK(vault.Revision() != revision);
+    CHECK(FieldNames(entry) == std::vector<std::string>{ "pin", "user", "url" });
+    CHECK_FALSE(entry.GetField("pin").sensitive); // as given, never guessed
+    CHECK(entry.GetField("url").sensitive);
+    CHECK(entry.GetField("user").value == "anthony");
+
+    const std::vector<std::string> before = FieldNames(entry);
+    CHECK_THROWS_WITH_AS(vault.ReplaceFields(e, { { "a", "1", false }, { "a", "2", false } }),
+                         "field 'a' is given twice", core::AlreadyExists);
+    CHECK_THROWS_AS(vault.ReplaceFields(e, { { "a", "1", false }, { "3", "2", false } }), core::InvalidName);
+    CHECK_THROWS_AS(vault.ReplaceFields(e, { { "a", "nul\x01", false } }), core::InvalidValue);
+    CHECK_THROWS_AS(vault.ReplaceFields(P("/missing"), {}), core::NotFound);
+    CHECK(FieldNames(entry) == before);
+
+    vault.ReplaceFields(e, {});
+    CHECK(entry.FieldCount() == 0);
+}
+
+TEST_CASE("an entry has an optional note of any number of lines")
+{
+    Vault vault;
+    const VaultPath e = P("/e");
+    vault.CreateEntry(e);
+    const Entry& entry = vault.GetEntry(e);
+    CHECK(entry.Note().empty());
+
+    auto revision = vault.Revision();
+    vault.SetNote(e, "Recovery codes are in\nthe safe.\r\n\tAsk Bob.");
+    CHECK(entry.Note() == "Recovery codes are in\nthe safe.\r\n\tAsk Bob.");
+    CHECK(vault.Revision() != revision);
+    revision = vault.Revision();
+    vault.SetNote(e, "Recovery codes are in\nthe safe.\r\n\tAsk Bob.");
+    CHECK(vault.Revision() == revision);
+
+    CHECK_THROWS_AS(vault.SetNote(e, "esc\x1b[31m"), core::InvalidValue);
+    CHECK_THROWS_AS(vault.SetNote(e, "\xFF"), core::InvalidValue);
+    CHECK_THROWS_AS(vault.SetNote(P("/missing"), "x"), core::NotFound);
+    CHECK_THROWS_AS(vault.SetNote(VaultPath(), "x"), core::NotAnEntry);
+    CHECK(entry.Note().starts_with("Recovery"));
+
+    // Copies keep it: transactions and merges go through them.
+    Vault copy = vault;
+    CHECK(copy.GetEntry(e).Note() == entry.Note());
+
+    vault.SetNote(e, "");
+    CHECK(entry.Note().empty());
+    CHECK(copy.GetEntry(e).Note().starts_with("Recovery"));
 }
 
 TEST_CASE("the revision counts real changes only")

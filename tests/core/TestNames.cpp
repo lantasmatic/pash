@@ -42,7 +42,7 @@ TEST_CASE("node names")
     CHECK_NOTHROW(ValidateNodeName("github"));
     CHECK_NOTHROW(ValidateNodeName("my bank (old)"));
     CHECK_NOTHROW(ValidateNodeName("caf\xC3\xA9"));
-    CHECK_NOTHROW(ValidateNodeName("#1")); // only field names reserve "#N"
+    CHECK_NOTHROW(ValidateNodeName("1")); // only field names reserve numbers
     CHECK_NOTHROW(ValidateNodeName("..."));
 
     CHECK_THROWS_WITH_AS(ValidateNodeName(""), "a name must not be empty", InvalidName);
@@ -59,27 +59,37 @@ TEST_CASE("node names")
                          "invalid name 'bad\\x1b[31m': it contains a control character", InvalidName);
 }
 
-TEST_CASE("field names reserve the #N selector form")
+TEST_CASE("field names reserve numbers, which address fields by position")
 {
     using core::ValidateFieldName;
     CHECK_NOTHROW(ValidateFieldName("password"));
     CHECK_NOTHROW(ValidateFieldName("a/b"));
     CHECK_NOTHROW(ValidateFieldName("#notes"));
     CHECK_NOTHROW(ValidateFieldName("#"));
-    CHECK_NOTHROW(ValidateFieldName("#1a"));
+    CHECK_NOTHROW(ValidateFieldName("#1"));
+    CHECK_NOTHROW(ValidateFieldName("2fa"));
+    CHECK_NOTHROW(ValidateFieldName("1 "));
+    CHECK_NOTHROW(ValidateFieldName("-1"));
 
     CHECK_THROWS_AS(ValidateFieldName(""), InvalidName);
-    CHECK_THROWS_AS(ValidateFieldName("#1"), InvalidName);
-    CHECK_THROWS_AS(ValidateFieldName("#007"), InvalidName);
+    CHECK_THROWS_WITH_AS(ValidateFieldName("1"), "invalid field name '1': a number addresses a field by position",
+                         InvalidName);
+    CHECK_THROWS_AS(ValidateFieldName("007"), InvalidName);
     CHECK_THROWS_AS(ValidateFieldName("tab\t"), InvalidName);
     CHECK_THROWS_AS(ValidateFieldName("\xFF"), InvalidName);
 
-    CHECK(core::IsFieldIndexSelector("#1"));
-    CHECK(core::IsFieldIndexSelector("#007"));
-    CHECK_FALSE(core::IsFieldIndexSelector("#"));
-    CHECK_FALSE(core::IsFieldIndexSelector("#a"));
-    CHECK_FALSE(core::IsFieldIndexSelector("1"));
-    CHECK_FALSE(core::IsFieldIndexSelector("#1a"));
+    CHECK(core::IsFieldIndexSelector("0"));
+    CHECK(core::IsFieldIndexSelector("007"));
+    CHECK_FALSE(core::IsFieldIndexSelector(""));
+    CHECK_FALSE(core::IsFieldIndexSelector("#1"));
+    CHECK_FALSE(core::IsFieldIndexSelector("1a"));
+    CHECK_FALSE(core::IsFieldIndexSelector("-1"));
+    CHECK_FALSE(core::IsFieldIndexSelector("\xD9\xA1")); // ARABIC-INDIC DIGIT ONE is not ASCII
+
+    CHECK(core::ParseFieldIndex("0") == 0u);
+    CHECK(core::ParseFieldIndex("007") == 7u);
+    CHECK_FALSE(core::ParseFieldIndex("x"));
+    CHECK_FALSE(core::ParseFieldIndex("99999999999999999999999999"));
 }
 
 TEST_CASE("field values allow line breaks and tabs but no other controls, and are never quoted")
