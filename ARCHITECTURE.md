@@ -269,8 +269,9 @@ hint: create one with 'pash profile create <name>'
   confirm a guess.
 - `edit ENTRY FIELD` with no value asks for one: hidden and twice for a sensitive field. `--stdin`
   reads it from the next line of standard input instead, so a script never puts a secret in
-  argv. The `edit` form never shows a sensitive value either: Enter asks for a new one, and `v`
-  shows the old one on the alternate screen (§8.6).
+  argv. The `edit` form never shows a sensitive value either: Enter asks for a new one, hidden and
+  only once, since the form asks before it saves anything, and `v` shows the old one on the
+  alternate screen (§8.6).
 - **The clipboard.**
   - `clip [ENTRY] [FIELD]` (alias `copy`) copies a field, by default the first sensitive one.
     `clip -r N` copies result `$N`, such as a password from `generate`, without it ever being
@@ -517,9 +518,11 @@ s sensitive  g generate  v show  n note  q done  Ctrl-C discard
 ```
 
 - **Keys:** `j`/`k` and the arrows select a field, or the note below them; `J`/`K`, Alt or Shift
-  with the arrows move it. `e` or Enter edits, `a` adds after the selection, `d` deletes, `r`
-  renames, `s` toggles sensitive, `g` puts a new password in (`algo::GeneratePassword`), `v`
-  shows a sensitive value (`console::Reveal`), and `n` edits the note.
+  with the arrows move it. `e` or Enter edits (a sensitive value hidden, and asked once: unlike a
+  one-shot `edit`, nothing is saved before the form asks), `a` adds after the selection, `d`
+  deletes, `r` renames, `s` toggles sensitive, `g` puts a new password in
+  (`algo::GeneratePassword`), `v` shows a sensitive value (`console::Reveal`), and `n` edits the
+  note.
 - **A draft:** every change is made to a copy of the entry, in wiped memory; a changed field has
   a `*`. `q` (or Esc) asks Save, Discard or Keep editing; Ctrl-C asks before discarding. Saving
   writes the whole entry at once (`Vault::ReplaceFields()`, `Vault::SetNote()`) in the command's
