@@ -1,8 +1,8 @@
 # console
 
 Terminal input and output for PassBash: the controlling terminal and its keys, colors, a
-bash-like line editor and multi-line text area, prompts and hidden input, PS1 prompts, a
-spinner and a progress bar, tables and trees. It runs on Linux, macOS and Windows, and
+bash-like line editor and multi-line text area, prompts and hidden input, inline lists for menus
+and forms, PS1 prompts, a spinner and a progress bar, tables and trees. It runs on Linux, macOS and Windows, and
 depends on no other pash component.
 
 See [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-console-terminal-io) for the design.
@@ -36,6 +36,25 @@ const std::string notes = console::EditText(console, "notes: ", current); // mul
 
 Ctrl-C at a prompt throws `console::InterruptedError` (exit code 130), and a prompt without a
 terminal throws `console::NoTerminalError` (exit code 4); the dispatcher reports both.
+
+A form is a `console::ListView`: rows to move through, between a header and a footer that stay in
+view. It moves the selection itself and returns every other key; its prompts are transient, so
+they ask in its place and leave nothing behind, and a timeout ends both:
+
+```cpp
+console::ListView view(console);
+view.SetHeader({ { { { "edit /work/github", console::styles::Entry } }, false } });
+view.SetRows(rows);                          // console::ListLine: styled spans; a blank one, not selectable
+while (const auto key = view.NextKey(timeout))
+{
+    if (key->Is(console::Key::Enter))
+    {
+        view.Suspend();                      // erased while the prompt asks
+        const std::string value = console::ReadLine(console, "url: ", old, { .timeout = timeout, .transient = true });
+    }
+}
+view.Close("saved /work/github");           // one line left on the screen
+```
 
 Long work shows progress on stderr when it is a terminal:
 

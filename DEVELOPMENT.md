@@ -104,15 +104,17 @@ Use a scratch data home, so your real profiles stay out of it:
 alias p='build/debug/bin/pash --home /tmp/pash-try'
 printf 'correct horse\n' | p --password-stdin profile create alice
 printf 'correct horse\n' | p --password-stdin mkdir -p /work
-printf 'correct horse\n' | p --password-stdin touch /work/github
-printf 'correct horse\n' | p --password-stdin ls -l /work
+printf 'correct horse\n' | p --password-stdin edit /work/github user tony
+printf 'correct horse\ns3cret\n' | p --password-stdin edit /work/github password --stdin
+printf 'correct horse\n' | p --password-stdin generate --set /work/github api-key
+printf 'correct horse\n' | p --password-stdin cat /work/github
 p generate -n 3
+p edit /work/github                # the form, on a terminal
 p                                  # the interactive shell, on a terminal
 ```
 
 `--password-stdin` reads the master password from the first line of stdin; without it, pash
-asks on the terminal. Fields cannot be written by a bundled command yet: the test plugin's
-`test-write ENTRY FIELD VALUE` can, with `--plugin-dir build/debug/tests/plugins`.
+asks on the terminal. `edit --stdin` reads the value from the line after it.
 
 `PASH_CLIPBOARD` chooses the clipboard: `auto` (the default), `none`, or one of `windows`,
 `pbcopy`, `wl-copy`, `xclip`, `xsel` and `osc52`. On WSL, `wl-copy` (package `wl-clipboard`)
@@ -174,7 +176,22 @@ Use `sdk::ui` (`<pash/sdk/Ui.h>`) to show vault data the way the other commands 
 labels and styles, `PrintResults` for lists that become `$0`–`$9`, `PrintEntry`. It escapes
 everything that comes from the vault. Give the command one of the `sdk::category` headings, so
 `help` lists it with its kind. Test it in `tests/commands/Test<Plugin>.cpp`, with the
-`CommandFixture` of `tests/commands/CommandTest.h`.
+`CommandFixture` of `tests/commands/CommandTest.h`: its `Keys()` script the terminal (with
+`recordScreens`, it keeps what the screen showed before each key), and `input` feeds `--stdin`.
+
+A plugin's settings live in `pash.conf` as `<plugin>.<name> = value`. Declare the ones a
+command reads in `Define()`, so its help and `config --keys` describe them and `config` checks
+new values; read them in `Run()`:
+
+```cpp
+spec.Setting("cat.results", "true or false: keep the values as $0 to $9", "false", sdk::check::Boolean());
+// ...
+const bool results = sdk::BoolSetting(ctx, "cat.results", false); // or ctx.Setting(key) for any text
+```
+
+For keys and forms, `console::ListView` (`<pash/console/ListView.h>`) draws a list the user moves
+through, and the prompts of `<pash/console/Prompts.h>` take `PromptOptions` to ask in its place
+(`transient`) and to give up after `ctx.IdleTimeout()`; `plugins/edit/Form.cpp` uses both.
 
 A command declares its arguments in `Define(sdk::ArgSpec&)` and reads them in
 `Run(ctx, const sdk::Arguments&)`; the shell does the parsing (ARCHITECTURE.md §9.9):
