@@ -67,7 +67,7 @@ TEST_CASE("the home is absolute and normalised")
     CHECK(home.directory == std::filesystem::current_path() / "relative" / "home");
 }
 
-#if defined(PASH_PLATFORM_LINUX)
+#ifdef PASH_PLATFORM_LINUX
 TEST_CASE("the Linux default follows the XDG base directories")
 {
     const DataHome xdg = ResolveHome(std::nullopt, Environment({ { "XDG_DATA_HOME", "/data" }, { "HOME", "/u" } }), {});
@@ -81,7 +81,7 @@ TEST_CASE("the Linux default follows the XDG base directories")
 }
 #endif
 
-#if defined(PASH_PLATFORM_MACOS)
+#ifdef PASH_PLATFORM_MACOS
 TEST_CASE("the macOS default is in Application Support")
 {
     CHECK(ResolveHome(std::nullopt, Environment({ { "HOME", "/Users/u" } }), {}).directory ==

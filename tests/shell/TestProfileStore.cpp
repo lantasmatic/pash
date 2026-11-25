@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 #include <sys/stat.h>
 #endif
 
@@ -66,7 +66,7 @@ TEST_CASE("CreateDirectory makes private directories, and List finds them sorted
     CHECK(home.profiles.NameList() == "alice, bob");
     CHECK(home.profiles.Find("alice")->state == ProfileState::Empty);
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
     struct stat info = {};
     REQUIRE(stat(bob.c_str(), &info) == 0);
     CHECK((info.st_mode & 0777) == 0700);

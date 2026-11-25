@@ -5,7 +5,6 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -122,7 +121,7 @@ TEST_CASE("LoadConfig reads a file, and a missing file is not a problem")
     CHECK_FALSE(LoadConfig(dir / "pash.conf", warnings).color);
     CHECK(warnings.empty());
 
-    std::ofstream(dir / "pash.conf") << "color = always\nnope = 1\n";
+    pash::tests::WriteFile(dir / "pash.conf", "color = always\nnope = 1\n");
     const Config config = LoadConfig(dir / "pash.conf", warnings);
     CHECK(config.color == "always");
     REQUIRE(warnings.size() == 1);
@@ -211,6 +210,6 @@ TEST_CASE("ReadConfigText: nothing for a missing file, the text otherwise")
 {
     pash::tests::TempDir dir;
     CHECK_FALSE(ReadConfigText(dir / "pash.conf"));
-    std::ofstream(dir / "pash.conf") << "color = never\r\n";
+    pash::tests::WriteFile(dir / "pash.conf", "color = never\r\n");
     CHECK(ReadConfigText(dir / "pash.conf") == "color = never\r\n");
 }

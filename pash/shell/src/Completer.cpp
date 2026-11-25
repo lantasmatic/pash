@@ -391,7 +391,12 @@ console::Completion Completer::Complete(std::string_view line, std::size_t curso
                 break;
             }
             case sdk::ValueKind::File: {
+#ifdef PASH_PLATFORM_WINDOWS
+                // Windows paths also use '\' (typed quoted, or as "\\"): split there too.
+                const std::size_t slash = current.find_last_of("/\\");
+#else
                 const std::size_t slash = current.rfind('/');
+#endif
                 const std::string directory = slash == std::string::npos ? std::string() : current.substr(0, slash + 1);
                 const std::string leaf = current.substr(directory.size());
                 std::error_code error;

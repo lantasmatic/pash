@@ -3,6 +3,7 @@
 #include "CommandRegistry.h"
 #include "Completer.h"
 #include "SessionImpl.h"
+#include "Tokenizer.h"
 
 #include "console/FakeTerminal.h"
 
@@ -297,12 +298,20 @@ TEST_CASE("profiles, commands and files complete by kind")
     std::ofstream(f.home.dir / "dump.xml") << "x";
     std::filesystem::create_directory(f.home.dir / "sub");
     std::ofstream(f.home.dir / ".hidden") << "x";
-    const std::string base = f.home.dir.Path().string() + "/";
+    // '/' separates on every platform; a native Windows path would need its backslashes escaped.
+    const std::string base = f.home.dir.Path().generic_string() + "/";
     CHECK(f.Texts("import " + base + "d") == Texts{ base + "dump.xml" });
     CHECK(f.Texts("import " + base + "s") == Texts{ base + "sub/" });
     const Texts all = f.Texts("import " + base);
     CHECK(std::find(all.begin(), all.end(), base + ".hidden") == all.end());
     CHECK(f.Texts("import " + base + ".h") == Texts{ base + ".hidden" });
+
+#ifdef PASH_PLATFORM_WINDOWS
+    // A native path, quoted or with its backslashes escaped, completes too, and comes back escaped.
+    const std::string native = f.home.dir.Path().string() + "\\";
+    CHECK(f.Texts("import '" + native + "d") == Texts{ QuoteWord(native + "dump.xml") });
+    CHECK(f.Texts("import " + QuoteWord(native + "s")) == Texts{ QuoteWord(native + "sub/") });
+#endif
 }
 
 TEST_CASE("the rest of a pass-through command is left alone")

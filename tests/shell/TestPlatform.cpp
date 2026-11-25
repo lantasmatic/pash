@@ -10,7 +10,7 @@
 #include <filesystem>
 #include <string>
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -45,7 +45,7 @@ TEST_CASE("CreatePrivateDirectory creates once, then reports that it exists")
     CHECK(platform::CreatePrivateDirectory(dir / "private"));
     CHECK_FALSE(platform::CreatePrivateDirectory(dir / "private"));
     CHECK_THROWS_AS(platform::CreatePrivateDirectory(dir / "missing" / "child"), core::IoError);
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
     struct stat info = {};
     REQUIRE(stat((dir / "private").c_str(), &info) == 0);
     CHECK((info.st_mode & 0777) == 0700);
@@ -57,7 +57,7 @@ TEST_CASE("HostName does not throw")
     CHECK_NOTHROW((void)platform::HostName());
 }
 
-#if defined(PASH_PLATFORM_POSIX)
+#ifdef PASH_PLATFORM_POSIX
 
 TEST_CASE("Spawn captures stdout and returns the exit status")
 {

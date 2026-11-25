@@ -24,7 +24,7 @@ include(GNUInstallDirs)
 #   PASH_PLATFORM_MACOS     macOS
 #   PASH_PLATFORM_LINUX     Linux
 #   PASH_PLATFORM_POSIX     macOS and Linux: the code in src/posix/
-# Exactly one of the first three is set. Sources test them with `#if defined(PASH_PLATFORM_...)`,
+# Exactly one of the first three is set. Sources test them with `#ifdef PASH_PLATFORM_...`,
 # never with compiler macros such as _WIN32, __APPLE__ or __linux__. Feature tests (MADV_DONTDUMP,
 # F_FULLFSYNC) and compiler tests (MSVC, _MSC_VER) are not platform tests and stay as they are.
 set(PASH_PLATFORM_WINDOWS OFF)
