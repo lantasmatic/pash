@@ -187,9 +187,14 @@ private:
         _renderer.Draw(_frame, _size, viewport);
     }
 
-    // Leave the frame on screen, complete (or masked), and move to the next line.
+    // Leave the frame on screen, complete (or masked), and move to the next line; or erase it, if transient.
     void End(std::string_view suffix)
     {
+        if (_options.transient)
+        {
+            _renderer.Erase();
+            return;
+        }
         _searching = false;
         _showHint = false;
         _masked = _sensitive;

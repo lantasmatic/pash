@@ -7,7 +7,9 @@
 
 #include "pash/console/Export.h"
 
+#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -19,6 +21,19 @@ class Console;
 class SecretSink;
 
 /**
+ * @brief Settings every prompt takes.
+ */
+struct PromptOptions
+{
+    /// Give up after this long without a key, with TimeoutError: a form that times out like the shell's auto-lock.
+    std::optional<std::chrono::milliseconds> timeout;
+
+    /// Erase the prompt when it ends, rather than leave it on the screen: for prompts asked in place of a form
+    /// (ListView::Suspend()). The prompt must be one line.
+    bool transient = false;
+};
+
+/**
  * @brief Settings of a hidden prompt.
  */
 struct SecretOptions
@@ -26,6 +41,9 @@ struct SecretOptions
     /// Shown for each character typed, for example U'*'. 0 (the default) shows nothing, as sudo and ssh do,
     /// which does not reveal the length either.
     char32_t mask = 0;
+
+    std::optional<std::chrono::milliseconds> timeout; ///< As PromptOptions::timeout.
+    bool transient = false;                           ///< As PromptOptions::transient.
 };
 
 /*
@@ -35,7 +53,9 @@ struct SecretOptions
  * - hides an active spinner or progress bar while it asks;
  * - throws NoTerminalError if there is no controlling terminal, and InterruptedError when the user presses
  *   Ctrl-C (or Ctrl-D on empty input), after clearing every sink it wrote to;
- * - on a terminal without escape sequences (TERM=dumb), reads a plain line instead, with echo off for secrets.
+ * - throws TimeoutError after its timeout without a key, if it has one;
+ * - on a terminal without escape sequences (TERM=dumb), reads a plain line instead, with echo off for secrets (and
+ *   neither times out nor erases itself).
  *
  * Prompt and question texts are written as they are, colors included: escape untrusted parts (entry names) with
  * EscapeControls().
@@ -44,7 +64,8 @@ struct SecretOptions
 /**
  * @brief Read a line, starting from `initial` so an existing value can be edited.
  */
-PASH_CONSOLE_API std::string ReadLine(Console& console, std::string_view prompt, std::string_view initial = {});
+PASH_CONSOLE_API std::string ReadLine(Console& console, std::string_view prompt, std::string_view initial = {},
+                                      const PromptOptions& options = {});
 
 /**
  * @brief Read a secret without showing it. What is typed goes straight into `out`.
@@ -66,7 +87,8 @@ PASH_CONSOLE_API void ReadSecretConfirmed(Console& console, std::string_view pro
 /**
  * @brief Ask a yes-or-no question, answered with a single key: y, n, or Enter for the default.
  */
-PASH_CONSOLE_API bool Confirm(Console& console, std::string_view question, bool defaultAnswer = false);
+PASH_CONSOLE_API bool Confirm(Console& console, std::string_view question, bool defaultAnswer = false,
+                              const PromptOptions& options = {});
 
 /**
  * @brief Choose one of several options with the arrow keys and Enter, or a digit.
@@ -74,17 +96,19 @@ PASH_CONSOLE_API bool Confirm(Console& console, std::string_view question, bool 
  * @throws Error If there are no options.
  */
 PASH_CONSOLE_API std::size_t Choose(Console& console, std::string_view question, std::span<const std::string> options,
-                                    std::size_t initial = 0);
+                                    std::size_t initial = 0, const PromptOptions& prompt = {});
 
 /**
  * @brief Edit text of several lines in the multi-line area (LineEditor::ReadText()).
  */
-PASH_CONSOLE_API std::string EditText(Console& console, std::string_view prompt, std::string_view initial = {});
+PASH_CONSOLE_API std::string EditText(Console& console, std::string_view prompt, std::string_view initial = {},
+                                      const PromptOptions& options = {});
 
 /**
  * @brief Edit a sensitive text of several lines in view; the result goes into `out` and the value on screen is
  * masked when editing ends.
  */
-PASH_CONSOLE_API void EditText(Console& console, std::string_view prompt, std::string_view initial, SecretSink& out);
+PASH_CONSOLE_API void EditText(Console& console, std::string_view prompt, std::string_view initial, SecretSink& out,
+                               const PromptOptions& options = {});
 
 } // namespace pash::console

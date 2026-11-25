@@ -82,6 +82,7 @@ struct ReadOptions
     bool useHistory = true;                           ///< ReadLine: browse and record history.
     std::string_view continuation;                    ///< ReadText: prompt of the lines after the first.
     std::optional<std::string_view> hint;             ///< ReadText: the line below the text; "" for none.
+    bool transient = false; ///< Erase the prompt and the text when the read ends, rather than leave them on the screen.
 };
 
 /**

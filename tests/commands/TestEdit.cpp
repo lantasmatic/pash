@@ -1,6 +1,8 @@
 #include "CommandTest.h"
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace pash;
@@ -205,4 +207,234 @@ TEST_CASE("edit needs an entry, and in a nested shell takes its scope's")
     const core::Vault vault = f.OnDisk();
     CHECK(vault.GetField(P("/work/gitlab"), "url").value == "https://gitlab.com");
     CHECK(vault.GetEntry(P("/work/gitlab")).Note() == "a note");
+}
+
+// ---------- the form
+
+namespace
+{
+
+// Keys, each as one read of the terminal.
+constexpr std::string_view kDown = "\x1b[B";
+constexpr std::string_view kAltUp = "\x1b[1;3A";
+constexpr std::string_view kEnd = "\x1b[F";
+constexpr std::string_view kCtrlC = "\x03";
+constexpr std::string_view kCtrlD = "\x04";
+constexpr std::string_view kCtrlU = "\x15";
+
+void WithNote(core::Vault& v)
+{
+    FillVault(v);
+    v.SetNote(P("/work/github"), "Recovery codes are in\nthe safe.");
+}
+
+} // namespace
+
+TEST_CASE("edit ENTRY shows a form: the fields as cat shows them, then the note, then the keys")
+{
+    CommandFixture f(WithNote);
+    f.Keys().recordScreens = true;
+    f.Keys().Type("q");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    REQUIRE(f.Keys().screens.size() == 1);
+    CHECK(f.Keys().screens[0] == "edit /work/github\n"
+                                 "\xE2\x9D\xAF 0  user      tony\n"
+                                 "  1  password  ******\n"
+                                 "  2  notes     line one\n"
+                                 "               line two\n"
+                                 "\n"
+                                 "  Recovery codes are in\n"
+                                 "  the safe.\n"
+                                 "j/k select  J/K move  e edit  a add  d delete  r rename\n"
+                                 "s sensitive  g generate  v show  n note  q done  Ctrl-C discard");
+    // Leaving without changes: only a line is left.
+    CHECK(f.Keys().screen.Text() == "nothing changed in /work/github");
+    CHECK(f.Keys().output.find("hunter2") == std::string::npos);
+}
+
+TEST_CASE("in the form, Alt+Up, Shift+Down, K and J move a field; saving keeps the new order")
+{
+    CommandFixture f(WithNote);
+    f.Keys().recordScreens = true;
+    // Select the password, move it up; select the notes, move them up twice; then save.
+    f.Keys().Type("j").Type(kAltUp).Type(kEnd).Type("\x1b[A").Type("K").Type("K").Type("J").Type("\x1b[1;2A");
+    f.Keys().Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(Names(f.OnDisk().GetEntry(P("/work/github"))) == Strings{ "notes", "password", "user" });
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).Note() == "Recovery codes are in\nthe safe.");
+    CHECK(f.Keys().screen.Text() == "saved /work/github");
+
+    // What the user saw after the first move: a mark on the moved field, and a header that says so.
+    const std::string& moved = f.Keys().screens[2];
+    CHECK(moved.starts_with("edit /work/github (not saved)\n\xE2\x9D\xAF 0* password  ******\n  1  user      tony\n"));
+    // The save question, in place of the form.
+    CHECK(f.Keys().screens.end()[-1].starts_with("Save the changes to /work/github?\n\xE2\x9D\xAF Save"));
+}
+
+TEST_CASE("in the form, Enter edits a value: in view from the old one, or hidden and twice if sensitive")
+{
+    CommandFixture f(WithNote);
+    f.Keys().Type("\r").Type("ny\r");                                // user: "tony" + "ny"
+    f.Keys().Type("j").Type("\r").Type("s3cret\r").Type("s3cret\r"); // password
+    f.Keys().Type("j").Type("e").Type("\r3").Type(kCtrlD);           // notes, several lines
+    f.Keys().Type(kEnd).Type("\r").Type("\rAsk Bob.").Type(kCtrlD);  // the note
+    f.Keys().Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    const core::Vault vault = f.OnDisk();
+    const core::Entry& github = vault.GetEntry(P("/work/github"));
+    CHECK(github.GetField("user").value == "tonyny");
+    CHECK(github.GetField("password").value == "s3cret");
+    CHECK(github.GetField("password").sensitive);
+    CHECK(github.GetField("notes").value == "line one\nline two\n3");
+    CHECK(github.Note() == "Recovery codes are in\nthe safe.\nAsk Bob.");
+    // Neither the old password nor the new one was ever on the screen.
+    CHECK(f.Keys().output.find("hunter2") == std::string::npos);
+    CHECK(f.Keys().output.find("s3cret") == std::string::npos);
+    // The prompts were asked in place of the form, and left nothing behind.
+    CHECK(f.Keys().screen.Text() == "saved /work/github");
+}
+
+TEST_CASE("in the form, a adds, r renames, s marks, g generates and d deletes")
+{
+    CommandFixture f(FillVault);
+    f.Keys().Type("a").Type("url\r").Type("https://github.com\r"); // after user: position 1
+    f.Keys().Type("r").Type(kCtrlU).Type("link\r");
+    f.Keys().Type("s");
+    f.Keys().Type("j").Type("g");                                   // the password, new
+    f.Keys().Type("j").Type("d");                                   // the notes, gone
+    f.Keys().Type("a").Type("pin\r").Type("0000\r").Type("0000\r"); // sensitive by its name: hidden, twice
+    f.Keys().Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+
+    const core::Vault vault = f.OnDisk();
+    const core::Entry& github = vault.GetEntry(P("/work/github"));
+    CHECK(Names(github) == Strings{ "user", "link", "password", "pin" });
+    CHECK(github.GetField("link").value == "https://github.com");
+    CHECK(github.GetField("link").sensitive);
+    CHECK(github.GetField("password").value.size() == 20);
+    CHECK(github.GetField("password").value != "hunter2");
+    CHECK(github.GetField("pin").value == "0000");
+    CHECK(github.GetField("pin").sensitive);
+    CHECK(f.Keys().output.find(github.GetField("password").value) == std::string::npos);
+}
+
+TEST_CASE("the form says what went wrong on its status line, and goes on")
+{
+    CommandFixture f(FillVault);
+    f.Keys().recordScreens = true;
+    f.Keys().Type("r").Type(kCtrlU).Type("password\r");        // taken
+    f.Keys().Type("a").Type("7\r");                            // a number
+    f.Keys().Type("j").Type("\r").Type("one\r").Type("two\r"); // the entries differ
+    f.Keys().Type("j").Type("v");                              // notes: not sensitive
+    f.Keys().Type("q");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    const std::vector<std::string>& screens = f.Keys().screens;
+    const auto shown = [&](std::string_view text) {
+        return std::any_of(screens.begin(), screens.end(),
+                           [&](const std::string& screen) { return screen.find(text) != std::string::npos; });
+    };
+    CHECK(shown("'password' is there already"));
+    CHECK(shown("invalid field name '7': a number addresses a field by position"));
+    CHECK(shown("the two entries do not match"));
+    CHECK(shown("'notes' is not sensitive: it is shown already"));
+    CHECK(f.Keys().screen.Text() == "nothing changed in /work/github");
+    CHECK(f.OnDisk().GetField(P("/work/github"), "password").value == "hunter2");
+}
+
+TEST_CASE("v shows a sensitive value apart from the form, until a key is pressed")
+{
+    CommandFixture f(FillVault);
+    f.Keys().Type("j").Type("v").Type("x").Type("q");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Keys().output.find("hunter2") != std::string::npos); // shown, on the alternate screen
+    CHECK(f.Keys().screen.Text() == "nothing changed in /work/github");
+    CHECK_FALSE(f.Keys().screen.AltScreen());
+}
+
+TEST_CASE("leaving the form with changes asks: save, discard, or keep editing")
+{
+    CommandFixture f(FillVault);
+    // Discard.
+    f.Keys().Type("d").Type("q").Type(std::string(kDown)).Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Keys().screen.Text().ends_with("nothing saved to /work/github"));
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 3);
+
+    // Keep editing, then save.
+    f.Keys().Type("d").Type("q").Type(std::string(kDown)).Type(std::string(kDown)).Type("\r").Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
+
+    // Ctrl-C asks before throwing changes away; Escape leaves like q.
+    f.Keys().Type("d").Type(kCtrlC).Type("n").Type(kCtrlC).Type("y");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Interrupted);
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
+    f.Keys().Type("\x1b");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+
+    // A terminal that goes away discards the changes.
+    f.Keys().Type("d");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Interrupted);
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
+}
+
+TEST_CASE("the form makes a missing entry, and only if it is saved")
+{
+    CommandFixture f(FillVault);
+    f.Keys().recordScreens = true;
+    f.Keys().Type("q");
+    CHECK(f.Repl({ "edit", "/work/new" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(f.OnDisk().Find(P("/work/new")));
+    CHECK(f.Keys().screens[0] == "edit /work/new (new entry)\n"
+                                 "  (no fields: a adds one)\n"
+                                 "\n"
+                                 "\xE2\x9D\xAF (no note: n writes one)\n"
+                                 "j/k select  J/K move  e edit  a add  d delete  r rename\n"
+                                 "s sensitive  g generate  v show  n note  q done  Ctrl-C discard");
+
+    f.Keys().Type("a").Type("user\r").Type("me\r").Type("n").Type("hello").Type(kCtrlD).Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/new" }) == sdk::ExitCode::Ok);
+    const core::Vault vault = f.OnDisk();
+    CHECK(vault.GetField(P("/work/new"), "user").value == "me");
+    CHECK(vault.GetEntry(P("/work/new")).Note() == "hello");
+
+    CHECK(f.Repl({ "edit", "/nowhere/new" }) == sdk::ExitCode::Error); // its group must exist
+    CHECK(f.Repl({ "edit", "/work" }) == sdk::ExitCode::Error);        // a group
+}
+
+TEST_CASE("after auto-lock minutes without a key, the form gives up, saves nothing, and the vault locks")
+{
+    CommandFixture f(FillVault);
+    SessionImpl& session = f.shell.GetSession();
+    f.Keys().Type("d").Timeout();
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK(f.Err().find("nothing was typed for 10 minutes, so nothing was saved") != std::string::npos);
+    CHECK(f.Err().find("pash: locked after 10 minutes without input") != std::string::npos);
+    CHECK_FALSE(session.IsUnlocked());
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 3);
+    CHECK(f.Keys().screen.Text().empty());
+
+    // Also while a question is open.
+    f.ClearOutput();
+    f.Keys().Type("a").Type("ur").Timeout();
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK_FALSE(session.IsUnlocked());
+
+    // Without auto-lock, the form waits.
+    CHECK(f.Run({ "config", "auto-lock", "0" }) == sdk::ExitCode::Ok);
+    f.Keys().Type("d").Timeout().Type("q").Type("\r");
+    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
+}
+
+TEST_CASE("the form needs a terminal that can draw it")
+{
+    CommandFixture none(FillVault, { .terminal = false, .outIsTerminal = false, .columns = 80, .globalOptions = {} });
+    CHECK(none.Run({ "edit", "/work/github" }) == sdk::ExitCode::NeedsInteraction);
+
+    CommandFixture dumb(FillVault);
+    dumb.Keys().vt = false;
+    CHECK(dumb.Run({ "edit", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK(dumb.Err().find("this terminal cannot show the form") != std::string::npos);
+    CHECK(dumb.Err().find("edit ENTRY FIELD VALUE") != std::string::npos);
 }

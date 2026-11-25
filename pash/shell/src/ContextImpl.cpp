@@ -103,6 +103,15 @@ std::optional<std::string> ContextImpl::Setting(std::string_view key) const
     return found == values.end() ? std::nullopt : std::optional<std::string>(found->second);
 }
 
+std::optional<std::chrono::milliseconds> ContextImpl::IdleTimeout() const
+{
+    if (!_shell || _shell->Settings().autoLock.count() == 0)
+    {
+        return std::nullopt;
+    }
+    return std::chrono::duration_cast<std::chrono::milliseconds>(_shell->Settings().autoLock);
+}
+
 Shell& ContextImpl::GetShell() const
 {
     if (!_shell)

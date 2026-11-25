@@ -102,6 +102,16 @@ void SessionImpl::SetResults(std::vector<core::VaultPath> results)
     }
 }
 
+void SessionImpl::RequestLock()
+{
+    _lockRequested = true;
+}
+
+bool SessionImpl::TakeLockRequest() noexcept
+{
+    return std::exchange(_lockRequested, false);
+}
+
 void SessionImpl::SetValueResults(std::span<const std::string_view> values)
 {
     for (std::size_t i = 0; i < std::min(values.size(), _results.size()); ++i)

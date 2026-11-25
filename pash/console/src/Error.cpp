@@ -28,4 +28,10 @@ NoTerminalError::NoTerminalError(const std::string& reason)
 
 NoTerminalError::~NoTerminalError() = default;
 
+TimeoutError::TimeoutError() : Error("nothing was typed for too long")
+{
+}
+
+TimeoutError::~TimeoutError() = default;
+
 } // namespace pash::console

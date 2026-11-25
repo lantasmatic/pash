@@ -11,6 +11,7 @@
 #include <pash/sdk/Context.h>
 #include <pash/sdk/Error.h>
 
+#include <chrono>
 #include <deque>
 #include <functional>
 #include <map>
@@ -73,6 +74,13 @@ public:
     void SetValueResults(std::span<const std::string_view> given) override
     {
         values.assign(given.begin(), given.end());
+    }
+
+    bool lockRequested = false;
+
+    void RequestLock() override
+    {
+        lockRequested = true;
     }
 };
 
@@ -139,6 +147,7 @@ public:
     core::Vault vault;
     bool yes = false;
     std::map<std::string, std::string, std::less<>> settings; ///< The plugin settings of pash.conf.
+    std::optional<std::chrono::milliseconds> idleTimeout;     ///< Auto-lock, as IdleTimeout() reports it.
 
     Access Granted() const override
     {
@@ -191,6 +200,11 @@ public:
     {
         const auto found = settings.find(key);
         return found == settings.end() ? std::nullopt : std::optional<std::string>(found->second);
+    }
+
+    std::optional<std::chrono::milliseconds> IdleTimeout() const override
+    {
+        return idleTimeout;
     }
 
     std::string Output() const

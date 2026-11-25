@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <chrono>
 #include <string>
 
 using namespace pash::console;
@@ -245,4 +246,59 @@ TEST_CASE("Prompts hide a progress bar while they ask")
     CHECK(output.rfind("Saving", question) == std::string::npos); // erased before the question
     CHECK(output.find("Saving", question) != std::string::npos);  // drawn again after the answer
     bar.Finish();
+}
+
+TEST_CASE("A transient prompt leaves nothing on the screen")
+{
+    FakeConsole fake;
+    PromptOptions transient;
+    transient.transient = true;
+    fake.Fake().Type("x\r");
+    CHECK(ReadLine(fake.console, "Name: ", "", transient) == "x");
+    CHECK(fake.Fake().screen.Text().empty());
+
+    StringSecret secret;
+    SecretOptions hidden;
+    hidden.transient = true;
+    fake.Fake().Type("pw\r");
+    ReadSecret(fake.console, "Password: ", secret, hidden);
+    CHECK(secret.value == "pw");
+    CHECK(fake.Fake().screen.Text().empty());
+
+    fake.Fake().Type("y");
+    CHECK(Confirm(fake.console, "Sure?", false, transient));
+    fake.Fake().Type("\r");
+    const std::array<std::string, 2> options{ "one", "two" };
+    CHECK(Choose(fake.console, "Which?", options, 1, transient) == 1);
+    fake.Fake().Type("text").Type("\x04");
+    CHECK(EditText(fake.console, "Note: ", "", transient) == "text");
+    CHECK(fake.Fake().screen.Text().empty());
+
+    fake.Fake().Type("\x03");
+    CHECK_THROWS_AS(ReadLine(fake.console, "Name: ", "", transient), InterruptedError);
+    CHECK(fake.Fake().screen.Text().empty());
+}
+
+TEST_CASE("A prompt with a timeout gives up when nothing is typed")
+{
+    FakeConsole fake;
+    PromptOptions soon;
+    soon.timeout = std::chrono::milliseconds(10);
+    fake.Fake().Type("half").Timeout();
+    CHECK_THROWS_AS(ReadLine(fake.console, "Name: ", "", soon), TimeoutError);
+
+    StringSecret secret;
+    SecretOptions hidden;
+    hidden.timeout = std::chrono::milliseconds(10);
+    fake.Fake().Type("pw").Timeout();
+    CHECK_THROWS_AS(ReadSecret(fake.console, "Password: ", secret, hidden), TimeoutError);
+    CHECK(secret.value.empty()); // cleared
+
+    fake.Fake().Timeout();
+    CHECK_THROWS_AS(Confirm(fake.console, "Sure?", false, soon), TimeoutError);
+    const std::array<std::string, 2> options{ "one", "two" };
+    fake.Fake().Timeout();
+    CHECK_THROWS_AS(Choose(fake.console, "Which?", options, 0, soon), TimeoutError);
+    fake.Fake().Timeout();
+    CHECK_THROWS_AS(EditText(fake.console, "Note: ", "", soon), TimeoutError);
 }

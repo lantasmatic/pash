@@ -53,4 +53,15 @@ public:
     ~NoTerminalError() override;
 };
 
+/**
+ * @brief Nothing was typed at a prompt for as long as it was allowed to wait (PromptOptions::timeout).
+ * @details Every secret sink the prompt wrote to has been cleared.
+ */
+class PASH_CONSOLE_API TimeoutError : public Error
+{
+public:
+    TimeoutError();
+    ~TimeoutError() override;
+};
+
 } // namespace pash::console

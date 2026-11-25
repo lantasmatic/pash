@@ -77,6 +77,13 @@ public:
      * @details The session copies them into wiped memory, and wipes them on `flush`, `lock`, auto-lock and exit.
      */
     virtual void SetValueResults(std::span<const std::string_view> values) = 0;
+
+    /**
+     * @brief Lock the vault when this command ends, as auto-lock does at the prompt: for a command that gave up
+     * waiting for a key (Context::IdleTimeout()). The host locks once the command's own lock and transaction are
+     * gone, so the command should end without changes.
+     */
+    virtual void RequestLock() = 0;
 };
 
 } // namespace pash::sdk

@@ -54,6 +54,8 @@ public:
 
     std::optional<std::string> Setting(std::string_view key) const override;
 
+    std::optional<std::chrono::milliseconds> IdleTimeout() const override;
+
     // ---------- for host code (the built-ins); plugins never see these
 
     /**
