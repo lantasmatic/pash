@@ -1,7 +1,7 @@
 /**
  * @file Services.h
- * @brief Host services commands can use: the clipboard, standard input and nested shells (ARCHITECTURE.md §9.8).
- * @note Services::RunProcess() (for `git`) arrives with the plugins that need it, in roadmap phase 4.
+ * @brief Host services commands can use: the clipboard, standard input, other programs and nested shells
+ * (ARCHITECTURE.md §9.8).
  */
 
 #pragma once
@@ -15,8 +15,12 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace pash::console
 {
@@ -55,6 +59,51 @@ public:
      * @throws sdk::Error If no clipboard is available.
      */
     virtual void Clear() = 0;
+};
+
+/**
+ * @brief Where a program's output goes.
+ */
+enum class ProcessStream : std::uint8_t
+{
+    Null,    ///< Nowhere: the null device.
+    Inherit, ///< pash's own stream, so the user sees it.
+    Capture, ///< Into ProcessResult::output. Standard output only.
+};
+
+/**
+ * @brief A program for Services::RunProcess().
+ */
+struct ProcessSpec
+{
+    /// The program and its arguments, passed as they are: never through a shell, so nothing in them is expanded. The
+    /// program is an absolute path, or a bare name looked up in PATH, whose empty and relative entries (the current
+    /// directory) are skipped. A relative path such as `bin/git` is refused. There is no working directory to give:
+    /// the program runs in pash's, so pass the directory as an argument (`git -C DIR`).
+    std::vector<std::string> argv;
+
+    /// Variables added to, or replacing those of, pash's environment.
+    std::vector<std::pair<std::string, std::string>> environment;
+
+    /// Variables of pash's environment the program does not get. Applied before `environment`.
+    std::vector<std::string> unsetEnvironment;
+
+    ProcessStream stdoutMode = ProcessStream::Null;
+    ProcessStream stderrMode = ProcessStream::Inherit; ///< Null or Inherit.
+
+    /// Captured output beyond this is dropped, and ProcessResult::outputTruncated says so.
+    std::size_t maxOutput = std::size_t{ 1 } << 20;
+};
+
+/**
+ * @brief How a program ended.
+ */
+struct ProcessResult
+{
+    int exitCode = -1;            ///< Its exit status; 128 + the signal number if a signal ended it (POSIX).
+    bool interrupted = false;     ///< Whether the user pressed Ctrl-C (or Ctrl-\) while it ran.
+    bool outputTruncated = false; ///< Whether captured output went past ProcessSpec::maxOutput.
+    std::string output;           ///< Its standard output, with ProcessStream::Capture. Not wiped: nothing secret.
 };
 
 /**
@@ -97,6 +146,22 @@ public:
      * longer than `limit` bytes.
      */
     virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;
+
+    /**
+     * @brief Look a program up the way RunProcess() does, so a command can say what to install or configure.
+     * @return Its path, or nothing if there is none, or it is a relative path such as `bin/git`.
+     */
+    virtual std::optional<std::filesystem::path> FindProgram(std::string_view name) = 0;
+
+    /**
+     * @brief Run a program in the foreground and wait for it (ProcessSpec).
+     * @details Standard input is the null device: a program that asks something, such as git for a password, opens
+     * the terminal itself. Ctrl-C reaches the program, which usually stops, but not pash: ProcessResult::interrupted
+     * says that it came, and the command should then return ExitCode::Interrupted. pash's own output is flushed
+     * first, so it comes before the program's.
+     * @throws sdk::Error If the program cannot be found or started.
+     */
+    virtual ProcessResult RunProcess(const ProcessSpec& spec) = 0;
 
     /**
      * @brief Run a nested shell until the user leaves it with `exit`.

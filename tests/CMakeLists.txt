@@ -231,6 +231,19 @@ pash_add_cli_test(kv-missing-positional ARGS test-kv set a EXPECT_CODE 2 EXPECT_
 pash_add_cli_test(kv-sub-help ARGS test-kv set --help EXPECT_CODE 0 EXPECT_STDOUT "pash test-kv set" WITH_TEST_PLUGINS)
 pash_add_cli_test(kv-help-command ARGS help test-kv EXPECT_CODE 0 EXPECT_STDOUT "^  get" WITH_TEST_PLUGINS)
 
+# Programs run through Services::RunProcess(), never through a shell
+pash_add_cli_test(run-missing ARGS test-run pash-no-such-program-anywhere EXPECT_CODE 1
+                  EXPECT_STDERR "pash: test-run: cannot run 'pash-no-such-program-anywhere'" WITH_TEST_PLUGINS)
+pash_add_cli_test(run-relative ARGS test-run bin/tool EXPECT_CODE 1
+                  EXPECT_STDERR "cannot run 'bin/tool': it is a relative path" WITH_TEST_PLUGINS)
+if(PASH_PLATFORM_POSIX)
+    pash_add_cli_test(run-capture ARGS test-run --capture printf "a b" EXPECT_CODE 0 EXPECT_STDOUT "^\\[a b\\]$"
+                      WITH_TEST_PLUGINS)
+    # The program's own output reaches pash's stdout; a ';' would split the CMake argument.
+    pash_add_cli_test(run-exit-code ARGS test-run sh -c "echo out && exit 3" EXPECT_CODE 1 EXPECT_STDOUT "^out$"
+                      WITH_TEST_PLUGINS)
+endif()
+
 # An invalid argument spec rejects only that command
 pash_add_cli_test(bad-spec-rejected ARGS test-bad-spec EXPECT_CODE 2 EXPECT_STDERR "invalid argument spec"
                   WITH_TEST_PLUGINS)

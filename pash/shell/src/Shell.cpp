@@ -326,6 +326,9 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
 
     _profiles = std::make_unique<ProfileStore>(VaultRoot(_home.directory));
 
+    const platform::Spawner spawn = _hooks && _hooks->spawn ? _hooks->spawn : platform::Spawner(&platform::Spawn);
+    _services.SetSpawner(spawn);
+
     _unlock = std::make_unique<UnlockChain>(_console, kLockTimeout);
     if (_options.passwordStdin)
     {
@@ -337,7 +340,7 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
     }
     if (_config.passwordCommand)
     {
-        _unlock->Add(std::make_unique<CommandPasswordSource>(*_config.passwordCommand, _console, &platform::Spawn));
+        _unlock->Add(std::make_unique<CommandPasswordSource>(*_config.passwordCommand, _console, spawn));
     }
     _unlock->Add(std::make_unique<TerminalPasswordSource>(_console));
 

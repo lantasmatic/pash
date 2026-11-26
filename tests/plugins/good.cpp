@@ -1,5 +1,5 @@
 // A well-behaved plugin. `test-echo` exercises positionals, flags, a checked integer option, aliases and
-// Command::Required(); `test-kv` exercises subcommands.
+// Command::Required(); `test-kv` exercises subcommands; `test-run` runs a program through Services::RunProcess().
 
 #include <pash/sdk/sdk.h>
 
@@ -92,6 +92,34 @@ sdk::ExitCode Kv(sdk::Context& ctx, const sdk::Arguments& args)
     return sdk::ExitCode::Ok;
 }
 
+// ---------- test-run
+
+void DefineRun(sdk::ArgSpec& spec)
+{
+    spec.Flag("capture", "--capture", "Capture the program's output, then print it in brackets");
+    spec.Rest("command", "The program and its arguments").Required();
+}
+
+sdk::ExitCode RunProgram(sdk::Context& ctx, const sdk::Arguments& args)
+{
+    sdk::ProcessSpec spec;
+    spec.argv = args.All("command");
+    spec.stdoutMode = args.Flag("capture") ? sdk::ProcessStream::Capture : sdk::ProcessStream::Inherit;
+    const sdk::ProcessResult result = ctx.GetServices().RunProcess(spec);
+    std::ostream& out = ctx.GetConsole().Out();
+    if (args.Flag("capture"))
+    {
+        out << '[' << result.output << "]\n";
+    }
+    if (result.interrupted)
+    {
+        out << "interrupted\n";
+        return sdk::ExitCode::Interrupted;
+    }
+    out << "exit " << result.exitCode << '\n';
+    return result.exitCode == 0 ? sdk::ExitCode::Ok : sdk::ExitCode::Error;
+}
+
 class GoodPlugin final : public sdk::Plugin
 {
 public:
@@ -111,7 +139,15 @@ public:
                   .category = "Testing",
                   .aliases = {},
               },
-              &DefineKv, &Kv)
+              &DefineKv, &Kv),
+          _run(
+              {
+                  .name = "test-run",
+                  .summary = "Run a program (test plugin)",
+                  .category = "Testing",
+                  .aliases = {},
+              },
+              &DefineRun, &RunProgram)
     {
     }
 
@@ -124,11 +160,13 @@ public:
     {
         registrar.Add(_echo);
         registrar.Add(_kv);
+        registrar.Add(_run);
     }
 
 private:
     sdk::SimpleCommand _echo;
     sdk::SimpleCommand _kv;
+    sdk::SimpleCommand _run;
 };
 
 } // namespace

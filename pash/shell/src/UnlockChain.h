@@ -102,10 +102,7 @@ private:
     int _fd;
 };
 
-/**
- * @brief Runs a program and returns how it ended. platform::Spawn, or a fake in tests.
- */
-using Spawner = std::function<platform::SpawnResult(const platform::SpawnSpec&)>;
+using platform::Spawner;
 
 /**
  * @brief `password-command` in pash.conf: its standard output, without the final line break, is the password.
