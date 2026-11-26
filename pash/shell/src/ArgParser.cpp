@@ -4,10 +4,13 @@
 
 #include <CLI/CLI.hpp>
 
+#include <pash/console/Text.h>
+
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -480,6 +483,44 @@ std::string Assign(const sdk::ArgSpec& spec, std::vector<std::string>& values, s
     return {};
 }
 
+/**
+ * @brief "'push' is not a subcommand: ..." when a subcommand is required and a word stands where it goes. CLI11 only
+ * says that one is required, which reads oddly after `git push`.
+ */
+std::optional<std::string> UnknownSubcommand(const sdk::ArgSpec& root, Parser& parser)
+{
+    const sdk::ArgSpec* spec = &root;
+    CLI::App* app = &parser.app;
+    for (const std::string& name : SelectedPath(parser.app))
+    {
+        spec = spec->FindSubcommand(name);
+        app = app->get_subcommand(name);
+        if (!spec || !app)
+        {
+            return std::nullopt;
+        }
+    }
+    if (!spec->SubcommandRequired() || spec->Subcommands().empty())
+    {
+        return std::nullopt;
+    }
+    for (const std::string& word : app->remaining())
+    {
+        if (word.starts_with('-'))
+        {
+            continue;
+        }
+        std::string known;
+        const auto& subcommands = spec->Subcommands();
+        for (std::size_t i = 0; i < subcommands.size(); ++i)
+        {
+            known += (i == 0 ? "" : i + 1 == subcommands.size() ? " or " : ", ") + subcommands[i]->Name();
+        }
+        return "'" + console::EscapeControls(word) + "' is not a subcommand: choose " + known;
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
 std::vector<const sdk::ArgDef*> AssignedPositionals(const sdk::ArgSpec& spec, bool scoped)
@@ -500,8 +541,18 @@ std::vector<const sdk::ArgDef*> AssignedPositionals(const sdk::ArgSpec& spec, bo
     return positionals;
 }
 
-ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
-                  const std::vector<std::string>& args, ParseOptions options)
+namespace
+{
+
+/**
+ * @brief One parse. With `tail`, `args` ended at a `--`, and the tail is what followed it: the positional values of
+ * the (sub)command the `--` was typed for.
+ * @return Nothing if that command takes the rest instead: CLI11 handles `--` there, so the caller parses the whole
+ * line.
+ */
+std::optional<ParseResult> ParseOnce(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
+                                     const std::vector<std::string>& args, ParseOptions options,
+                                     const std::vector<std::string>* tail)
 {
     std::unique_ptr<Parser> parser = MakeParser(spec, program, summary, Mode::Parse);
     ParseResult result;
@@ -535,13 +586,44 @@ ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::strin
         else
         {
             result.status = ParseResult::Status::Error;
-            result.text = e.what();
+            result.text = UnknownSubcommand(spec, *parser).value_or(e.what());
         }
         return result;
     }
 
     // Only the root and the selected subcommands were parsed; everything else is empty.
     auto parsed = [&](const CLI::App* app) { return app == &parser->app || app->parsed(); };
+
+    if (tail)
+    {
+        const CLI::App* deepest = &parser->app;
+        for (const std::string& name : SelectedPath(parser->app))
+        {
+            deepest = deepest->get_subcommand(name);
+        }
+        const auto owner = std::find_if(parser->collected.begin(), parser->collected.end(),
+                                        [&](const Collected& c) { return c.app == deepest; });
+        if (owner != parser->collected.end() && owner->rest)
+        {
+            return std::nullopt;
+        }
+        if (owner != parser->collected.end())
+        {
+            owner->values.insert(owner->values.end(), tail->begin(), tail->end());
+        }
+        else if (!tail->empty())
+        {
+            std::string extra;
+            for (const std::string& value : *tail)
+            {
+                extra += (extra.empty() ? "" : " ") + value;
+            }
+            result.status = ParseResult::Status::Error;
+            result.text = std::string("The following argument") + (tail->size() > 1 ? "s were" : " was") +
+                          " not expected: " + extra;
+            return result;
+        }
+    }
 
     result.arguments = sdk::Arguments(spec, SelectedPath(parser->app));
     for (Binding& binding : parser->bindings)
@@ -597,6 +679,26 @@ ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::strin
 
     result.status = ParseResult::Status::Ok;
     return result;
+}
+
+} // namespace
+
+ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
+                  const std::vector<std::string>& args, ParseOptions options)
+{
+    // CLI11 gives a `--` back to the parent command when the subcommand's positionals are all optional, and what
+    // follows then lands on the root (`git init -- -x`). So the line is parsed up to the first `--`, and what follows
+    // goes to the command it was typed for.
+    if (const auto mark = std::find(args.begin(), args.end(), "--"); mark != args.end())
+    {
+        const std::vector<std::string> head(args.begin(), mark);
+        const std::vector<std::string> tail(std::next(mark), args.end());
+        if (std::optional<ParseResult> result = ParseOnce(spec, program, summary, head, options, &tail))
+        {
+            return std::move(*result);
+        }
+    }
+    return *ParseOnce(spec, program, summary, args, options, nullptr);
 }
 
 std::string Help(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary)

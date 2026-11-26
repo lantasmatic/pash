@@ -221,3 +221,13 @@ Vault OpenContainer(std::span<const std::byte> file, const ParsedContainer& pars
 }
 
 } // namespace pash::core::detail
+
+namespace pash::core
+{
+
+VaultHeader ReadVaultHeader(std::span<const std::byte> file)
+{
+    return detail::ParseContainer(file).header;
+}
+
+} // namespace pash::core

@@ -200,8 +200,11 @@ if(TARGET pash-plugin-git)
     pash_add_cli_test(bundled-plugin-listed ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "loaded +git")
     # git needs a profile: without one, it fails before any git code runs.
     pash_add_cli_test(access-gate-profile ARGS git status EXPECT_CODE 1 EXPECT_STDERR "no profile found")
-    # Unknown options belong to git, so they are passed through rather than rejected as usage errors.
-    pash_add_cli_test(git-passthrough ARGS git -C x status EXPECT_CODE 1 EXPECT_STDERR "no profile found")
+    # Only pash's own subcommands of git exist: nothing is passed through to git, and the parser stops it all.
+    pash_add_cli_test(git-unknown-option ARGS git -C x status EXPECT_CODE 2 EXPECT_STDERR "not expected: -C x"
+                      REJECT_STDERR "no profile found")
+    pash_add_cli_test(git-unknown-subcommand ARGS git push EXPECT_CODE 2
+                      EXPECT_STDERR "'push' is not a subcommand: choose init, remote, status, log or sync")
 endif()
 pash_add_cli_test(safe-mode ARGS --no-plugins git EXPECT_CODE 2 EXPECT_STDERR "unknown command")
 

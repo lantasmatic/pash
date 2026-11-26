@@ -44,6 +44,7 @@ inline constexpr std::uint8_t kKdfArgon2id = 1;
 inline constexpr std::uint8_t kAeadXChaCha20Poly1305 = 1;
 inline constexpr std::size_t kMaxPayloadSize = std::size_t{ 256 } * 1024 * 1024;
 inline constexpr std::size_t kMaxFileSize = kHeaderSize + kMaxPayloadSize + algo::kTagSize;
+static_assert(kMaxFileSize == kMaxVaultFileSize, "VaultHeader.h states the same limit");
 
 /**
  * @brief A parsed header plus what is needed to open the payload.

@@ -11,6 +11,7 @@
 #include "pash/core/Export.h"
 #include "pash/core/FileLock.h"
 #include "pash/core/Vault.h"
+#include "pash/core/VaultHeader.h"
 
 #include <pash/algo/Kdf.h>
 #include <pash/algo/Key.h>
@@ -27,18 +28,6 @@
 
 namespace pash::core
 {
-
-/**
- * @brief The plaintext, authenticated part of a pash.db header that callers care about.
- */
-struct VaultHeader
-{
-    algo::KdfParams kdf;                           ///< Argon2id cost; raised with `profile passwd --rehash`
-    std::array<std::byte, algo::kSaltSize> salt{}; ///< new on every password change
-    std::array<std::byte, 16> generation{};        ///< new on every save; detects changes by others
-
-    friend bool operator==(const VaultHeader&, const VaultHeader&) = default;
-};
 
 /**
  * @brief What can be learnt about a vault without its password, for `profile info`.
