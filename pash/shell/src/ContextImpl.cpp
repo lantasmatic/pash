@@ -182,4 +182,16 @@ void ContextImpl::ScopedServices::ReadInput(console::SecretSink& out, std::size_
     _context._services.ReadInput(out, limit);
 }
 
+std::optional<std::filesystem::path> ContextImpl::ScopedServices::FindProgram(std::string_view name)
+{
+    return _context._services.FindProgram(name);
+}
+
+sdk::ProcessResult ContextImpl::ScopedServices::RunProcess(const sdk::ProcessSpec& spec)
+{
+    // What the command printed so far comes before what the program prints to the same terminal.
+    _context._console.Flush();
+    return _context._services.RunProcess(spec);
+}
+
 } // namespace pash::shell

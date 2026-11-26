@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -89,6 +90,9 @@ class FakeServices final : public Services
 public:
     std::deque<std::string> input; ///< The lines of standard input.
 
+    /// Stands in for every program; empty means none can be run.
+    std::function<ProcessResult(const ProcessSpec&)> process;
+
     Clipboard& GetClipboard() override
     {
         throw Error(ExitCode::Error, "no clipboard in tests");
@@ -128,6 +132,24 @@ public:
             out.Clear();
             throw Error(ExitCode::Error, "the input is too long");
         }
+    }
+
+    std::optional<std::filesystem::path> FindProgram(std::string_view name) override
+    {
+        if (!process)
+        {
+            return std::nullopt;
+        }
+        return std::filesystem::path("/fake/bin") / std::string(name);
+    }
+
+    ProcessResult RunProcess(const ProcessSpec& spec) override
+    {
+        if (!process)
+        {
+            throw Error(ExitCode::Error, "no programs in tests");
+        }
+        return process(spec);
     }
 };
 

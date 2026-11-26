@@ -10,8 +10,10 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -181,9 +183,11 @@ bool SameName(std::wstring_view a, std::wstring_view b)
 }
 
 /**
- * @brief pash's environment with the overrides applied, as a CREATE_UNICODE_ENVIRONMENT block.
+ * @brief pash's environment without the removed variables and with the overrides applied, as a
+ * CREATE_UNICODE_ENVIRONMENT block.
  */
-std::vector<wchar_t> BuildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides)
+std::vector<wchar_t> BuildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides,
+                                      const std::vector<std::string>& removed)
 {
     std::vector<std::wstring> names;
     std::vector<std::wstring> entries;
@@ -191,6 +195,10 @@ std::vector<wchar_t> BuildEnvironment(const std::vector<std::pair<std::string, s
     {
         names.push_back(detail::Widen(key));
         entries.push_back(names.back() + L"=" + detail::Widen(value));
+    }
+    for (const std::string& name : removed)
+    {
+        names.push_back(detail::Widen(name));
     }
 
     std::vector<std::wstring> inherited;
@@ -302,6 +310,54 @@ bool ReadAll(HANDLE handle, console::SecretSink& out, std::size_t limit)
     return truncated;
 }
 
+std::atomic<bool> g_interrupted{ false };
+
+BOOL WINAPI OnInterrupt(DWORD event) noexcept
+{
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT)
+    {
+        g_interrupted = true;
+        return TRUE; // handled: the child, which shares the console, gets its own event
+    }
+    return FALSE;
+}
+
+/**
+ * @brief While it lives, Ctrl-C and Ctrl-Break only set a flag. A handler routine, unlike
+ * SetConsoleCtrlHandler(nullptr, TRUE), is not inherited, so the child still stops on Ctrl-C.
+ */
+class CatchInterrupts
+{
+public:
+    CatchInterrupts() noexcept
+    {
+        g_interrupted = false;
+        _installed = SetConsoleCtrlHandler(&OnInterrupt, TRUE) != FALSE;
+    }
+
+    CatchInterrupts(const CatchInterrupts&) = delete;
+    CatchInterrupts& operator=(const CatchInterrupts&) = delete;
+
+    ~CatchInterrupts()
+    {
+        if (_installed)
+        {
+            SetConsoleCtrlHandler(&OnInterrupt, FALSE);
+        }
+    }
+
+    static bool Caught() noexcept
+    {
+        return g_interrupted;
+    }
+
+private:
+    bool _installed = false;
+};
+
+/// The exit code of a console program that Ctrl-C ended (STATUS_CONTROL_C_EXIT).
+constexpr DWORD kControlCExit = 0xC000013AUL;
+
 /**
  * @brief Releases a process-thread attribute list.
  */
@@ -384,6 +440,10 @@ SpawnResult Spawn(const SpawnSpec& spec)
     {
         throw std::invalid_argument("Spawn: input and output cannot both be connected");
     }
+    if (spec.foreground && spec.detached)
+    {
+        throw std::invalid_argument("Spawn: a child cannot be both in the foreground and detached");
+    }
 
     const std::wstring application = FindProgramOrThrow(spec.argv.front());
     std::wstring commandLine;
@@ -437,7 +497,12 @@ SpawnResult Spawn(const SpawnSpec& spec)
     startup.StartupInfo.hStdError = childErr;
     startup.lpAttributeList = attributes.Get();
 
-    std::vector<wchar_t> environment = BuildEnvironment(spec.environment);
+    std::vector<wchar_t> environment = BuildEnvironment(spec.environment, spec.unsetEnvironment);
+    std::optional<CatchInterrupts> interrupts;
+    if (spec.foreground)
+    {
+        interrupts.emplace();
+    }
     PROCESS_INFORMATION info = {};
     DWORD creation = CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
     if (spec.detached)
@@ -483,6 +548,7 @@ SpawnResult Spawn(const SpawnSpec& spec)
     {
         result.exitCode = static_cast<int>(code);
     }
+    result.interrupted = interrupts && (CatchInterrupts::Caught() || code == kControlCExit);
     return result;
 }
 

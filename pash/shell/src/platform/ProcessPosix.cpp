@@ -10,7 +10,10 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <csignal>
 #include <cstring>
+#include <filesystem>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -104,21 +107,20 @@ void MakePipe(Descriptor& readEnd, Descriptor& writeEnd)
 }
 
 /**
- * @brief pash's environment with the overrides applied, as "NAME=value" strings.
+ * @brief pash's environment without the removed variables and with the overrides applied, as "NAME=value" strings.
  */
-std::vector<std::string> BuildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides)
+std::vector<std::string> BuildEnvironment(const std::vector<std::pair<std::string, std::string>>& overrides,
+                                          const std::vector<std::string>& removed)
 {
     std::vector<std::string> result;
     for (char** entry = environ; entry && *entry; ++entry)
     {
         const std::string_view text(*entry);
         const std::string_view name = text.substr(0, text.find('='));
-        bool replaced = false;
-        for (const auto& [key, value] : overrides)
-        {
-            replaced = replaced || key == name;
-        }
-        if (!replaced)
+        const bool dropped =
+            std::any_of(overrides.begin(), overrides.end(), [&](const auto& o) { return o.first == name; }) ||
+            std::any_of(removed.begin(), removed.end(), [&](const std::string& r) { return r == name; });
+        if (!dropped)
         {
             result.emplace_back(text);
         }
@@ -205,6 +207,64 @@ private:
     bool _saved = false;
 };
 
+volatile std::sig_atomic_t g_interrupted = 0;
+
+extern "C" void OnInterrupt(int) // NOLINT: a signal handler
+{
+    g_interrupted = 1;
+}
+
+/**
+ * @brief While it lives, Ctrl-C and Ctrl-\ only set a flag, as for a shell waiting on a job in the foreground. A
+ * signal pash ignores stays ignored, so the child inherits that. Handlers do not survive exec, so the child gets the
+ * default handling otherwise.
+ */
+class CatchInterrupts
+{
+public:
+    CatchInterrupts() noexcept
+    {
+        g_interrupted = 0;
+        for (std::size_t i = 0; i < kSignals.size(); ++i)
+        {
+            struct sigaction current = {};
+            if (sigaction(kSignals[i], nullptr, &current) != 0 ||
+                ((current.sa_flags & SA_SIGINFO) == 0 && current.sa_handler == SIG_IGN))
+            {
+                continue;
+            }
+            struct sigaction catcher = {};
+            catcher.sa_handler = &OnInterrupt;
+            sigemptyset(&catcher.sa_mask);
+            _saved[i] = sigaction(kSignals[i], &catcher, &_previous[i]) == 0;
+        }
+    }
+
+    CatchInterrupts(const CatchInterrupts&) = delete;
+    CatchInterrupts& operator=(const CatchInterrupts&) = delete;
+
+    ~CatchInterrupts()
+    {
+        for (std::size_t i = 0; i < kSignals.size(); ++i)
+        {
+            if (_saved[i])
+            {
+                sigaction(kSignals[i], &_previous[i], nullptr);
+            }
+        }
+    }
+
+    static bool Caught() noexcept
+    {
+        return g_interrupted != 0;
+    }
+
+private:
+    static constexpr std::array<int, 2> kSignals = { SIGINT, SIGQUIT };
+    std::array<struct sigaction, 2> _previous = {};
+    std::array<bool, 2> _saved = {};
+};
+
 void WriteAll(int fd, std::string_view data)
 {
     const IgnoreSigpipe ignore;
@@ -263,6 +323,17 @@ SpawnResult Spawn(const SpawnSpec& spec)
     {
         throw std::invalid_argument("Spawn: input and output cannot both be connected");
     }
+    if (spec.foreground && spec.detached)
+    {
+        throw std::invalid_argument("Spawn: a child cannot be both in the foreground and detached");
+    }
+    // posix_spawnp() would also search empty and relative entries of PATH, that is the current directory.
+    const std::optional<std::filesystem::path> program = FindProgram(spec.argv.front());
+    if (!program)
+    {
+        throw core::IoError("cannot run '" + spec.argv.front() + "'",
+                            std::make_error_code(std::errc::no_such_file_or_directory));
+    }
 
     Descriptor null(open("/dev/null", O_RDWR | O_CLOEXEC));
     if (null.Get() < 0)
@@ -320,13 +391,18 @@ SpawnResult Spawn(const SpawnSpec& spec)
     Check(posix_spawnattr_setflags(&state.attributes, flags), "flags");
 
     std::vector<std::string> argv = spec.argv;
-    std::vector<std::string> environment = BuildEnvironment(spec.environment);
+    std::vector<std::string> environment = BuildEnvironment(spec.environment, spec.unsetEnvironment);
     std::vector<char*> argvPointers = Pointers(argv);
     std::vector<char*> environmentPointers = Pointers(environment);
 
+    std::optional<CatchInterrupts> interrupts;
+    if (spec.foreground)
+    {
+        interrupts.emplace();
+    }
     pid_t pid = -1;
-    const int rc = posix_spawnp(&pid, argv.front().c_str(), &state.actions, &state.attributes, argvPointers.data(),
-                                environmentPointers.data());
+    const int rc = posix_spawn(&pid, program->c_str(), &state.actions, &state.attributes, argvPointers.data(),
+                               environmentPointers.data());
     inRead.Close();
     outWrite.Close();
     null.Close();
@@ -363,6 +439,7 @@ SpawnResult Spawn(const SpawnSpec& spec)
     {
         result.exitCode = 128 + WTERMSIG(status);
     }
+    result.interrupted = interrupts && CatchInterrupts::Caught();
     return result;
 }
 

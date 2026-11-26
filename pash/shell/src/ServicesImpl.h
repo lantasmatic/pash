@@ -1,9 +1,11 @@
 /**
  * @file ServicesImpl.h
- * @brief The shell's sdk::Services: the clipboard, standard input and nested shells.
+ * @brief The shell's sdk::Services: the clipboard, standard input, other programs and nested shells.
  */
 
 #pragma once
+
+#include "platform/Platform.h"
 
 #include <pash/sdk/Services.h>
 
@@ -46,6 +48,11 @@ public:
     void SetInputReader(InputReader reader);
 
     /**
+     * @brief What runs programs for RunProcess(), or empty for the real platform::Spawn().
+     */
+    void SetSpawner(platform::Spawner spawner);
+
+    /**
      * @throws sdk::Error If there is no clipboard.
      */
     sdk::Clipboard& GetClipboard() override;
@@ -59,10 +66,18 @@ public:
 
     void ReadInput(console::SecretSink& out, std::size_t limit) override;
 
+    std::optional<std::filesystem::path> FindProgram(std::string_view name) override;
+
+    /**
+     * @brief Run the program through the spawner, in the foreground. The caller flushes the console first.
+     */
+    sdk::ProcessResult RunProcess(const sdk::ProcessSpec& spec) override;
+
 private:
     sdk::Clipboard* _clipboard = nullptr;
     NestedRunner _nested;
     InputReader _input;
+    platform::Spawner _spawn;
 };
 
 } // namespace pash::shell

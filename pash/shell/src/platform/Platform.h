@@ -131,6 +131,10 @@ struct SpawnSpec
     /// Variables added to, or replacing those of, pash's environment.
     std::vector<std::pair<std::string, std::string>> environment;
 
+    /// Variables of pash's environment the child does not get. Names match exactly on POSIX, and ignoring case on
+    /// Windows, as the system compares them. `environment` is applied after, so a name in both is set.
+    std::vector<std::string> unsetEnvironment;
+
     /// Written to the child's stdin, which is then closed. Without it, stdin is the null device.
     std::optional<std::string_view> input;
 
@@ -142,6 +146,12 @@ struct SpawnSpec
 
     /// Captured output beyond this is dropped.
     std::size_t maxOutput = std::size_t{ 1 } << 20;
+
+    /// Wait the way a shell waits for a job in the foreground: Ctrl-C and Ctrl-\ reach the child, which may stop,
+    /// while pash only notes them (SpawnResult::interrupted) and carries on. The child gets the default handling of
+    /// both, unless pash ignores them already (pash run with `nohup`, say), which it then inherits, as with system().
+    /// Not together with `detached`.
+    bool foreground = false;
 
     /// Start the child in a session of its own (POSIX_SPAWN_SETSID where available; DETACHED_PROCESS and a new process
     /// group on Windows), so Ctrl-C and a closed terminal never reach it. On Windows Spawn() then returns once the
@@ -158,7 +168,13 @@ struct SpawnResult
 {
     int exitCode = -1;            ///< The exit status; 128 + the signal number if a signal ended it (POSIX).
     bool outputTruncated = false; ///< Whether output beyond SpawnSpec::maxOutput was dropped.
+    bool interrupted = false;     ///< SpawnSpec::foreground: whether Ctrl-C or Ctrl-\ came while waiting.
 };
+
+/**
+ * @brief Runs a program: Spawn(), or a stand-in in tests.
+ */
+using Spawner = std::function<SpawnResult(const SpawnSpec&)>;
 
 /**
  * @brief Look a program up in PATH, the way Spawn() does.
@@ -176,8 +192,9 @@ bool Daemonize() noexcept;
 
 /**
  * @brief Run a program and wait for it.
+ * @details The program is looked up with FindProgram(), so an empty or relative entry in PATH is never searched.
  * @throws core::IoError If it cannot be started, for example because it does not exist.
- * @throws std::invalid_argument If argv is empty, or both input and output are given.
+ * @throws std::invalid_argument If argv is empty, both input and output are given, or both foreground and detached.
  */
 SpawnResult Spawn(const SpawnSpec& spec);
 

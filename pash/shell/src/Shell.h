@@ -48,6 +48,9 @@ struct ShellHooks
 
     /// Standard input for commands (`--stdin`); empty means there is none.
     ServicesImpl::InputReader input;
+
+    /// Runs programs, for commands (Services::RunProcess()) and `password-command`; empty means platform::Spawn().
+    platform::Spawner spawn;
 };
 
 class Shell
