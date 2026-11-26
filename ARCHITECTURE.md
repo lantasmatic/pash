@@ -159,7 +159,7 @@ pash/
 │   ├── sdk/      include/pash/sdk/*.h      src/
 │   └── shell/    src/  src/builtins/  src/platform/
 ├── plugins/
-│   └── <cmd>/    CMakeLists.txt  plugin.cpp  README.md   (git also has plugin.h)
+│   └── <cmd>/    CMakeLists.txt  plugin.cpp  README.md   (edit and git add files of their own)
 └── tests/        algo/  core/  console/  sdk/  shell/  commands/  integration/  plugins/  demo/
 ```
 

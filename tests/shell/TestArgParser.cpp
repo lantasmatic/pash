@@ -322,10 +322,19 @@ TEST_CASE("subcommands")
     CHECK(moved.Integer("to") == 2);
     CHECK_FALSE(moved.Has("old"));
 
-    Failed(spec, {});                       // a subcommand is required
-    Failed(spec, { "copy" });               // unknown subcommand
-    Failed(spec, { "rename", "a" });        // missing positional
-    Failed(spec, { "move", "pw", "--to" }); // missing value
+    // After `--`, values belong to the subcommand it was typed for, even when they look like options.
+    const sdk::Arguments dashed = Parsed(spec, { "rename", "--", "-a", "-b" });
+    CHECK(dashed.Get("old") == "-a");
+    CHECK(dashed.Get("new") == "-b");
+    const sdk::Arguments late = Parsed(spec, { "-f", "rename", "a", "--", "--help" });
+    CHECK(late.Flag("force"));
+    CHECK(late.Get("new") == "--help");
+    Failed(spec, { "rename", "--", "a", "b", "c" }); // one too many all the same
+
+    Failed(spec, {});                                                                 // a subcommand is required
+    CHECK(Failed(spec, { "copy" }).find("'copy' is not a subcommand: choose ") == 0); // unknown, and what there is
+    Failed(spec, { "rename", "a" });                                                  // missing positional
+    Failed(spec, { "move", "pw", "--to" });                                           // missing value
 }
 
 TEST_CASE("an optional subcommand may be left out")

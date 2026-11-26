@@ -12,6 +12,7 @@
 #include "DispatchMode.h"
 #include "SessionImpl.h"
 #include "Shell.h"
+#include "platform/Platform.h"
 
 #include <pash/core/Vault.h>
 #include <pash/sdk/ExitCode.h>
@@ -20,6 +21,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -38,6 +40,7 @@ struct CommandOptions
     bool outIsTerminal = false;             ///< Out() is the terminal: output is laid out for a person.
     std::uint16_t columns = 80;             ///< The terminal's width.
     std::vector<std::string> globalOptions; ///< More options before the command, e.g. `--color always`.
+    bool createProfile = true;              ///< Start with the profile alice; false for an empty data home.
 };
 
 /**
@@ -64,6 +67,44 @@ struct ScriptedInput
 };
 
 /**
+ * @brief The programs commands run (Services::RunProcess()): the real ones, but git never sees the user's own
+ * configuration, credential helpers or identity, and never asks for a password. A test may put a stand-in in their
+ * place.
+ */
+struct Programs
+{
+    std::filesystem::path gitConfig; ///< GIT_CONFIG_GLOBAL; it need not exist.
+    std::shared_ptr<platform::Spawner> standIn = std::make_shared<platform::Spawner>();
+
+    /// The isolated environment, for a test's own calls of git too.
+    static void Isolate(platform::SpawnSpec& spec, const std::filesystem::path& gitConfig)
+    {
+        spec.environment.emplace_back("GIT_CONFIG_GLOBAL", gitConfig.string());
+        spec.environment.emplace_back("GIT_CONFIG_NOSYSTEM", "1");
+        spec.environment.emplace_back("GIT_TERMINAL_PROMPT", "0");
+        for (const char* name : { "GIT_ASKPASS", "SSH_ASKPASS", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL",
+                                  "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL" })
+        {
+            spec.unsetEnvironment.emplace_back(name);
+        }
+    }
+
+    ShellHooks Into(ShellHooks hooks) const
+    {
+        hooks.spawn = [config = gitConfig, standIn = standIn](const platform::SpawnSpec& spec) {
+            if (*standIn)
+            {
+                return (*standIn)(spec);
+            }
+            platform::SpawnSpec isolated = spec;
+            Isolate(isolated, config);
+            return platform::Spawn(isolated);
+        };
+        return hooks;
+    }
+};
+
+/**
  * @brief The profile alice (password "password1") with a vault filled by the test, in a shell that loads the bundled
  * plugins and has a fake clipboard. Its passwords come from a scripted, explicit source, as with --password-stdin.
  */
@@ -71,9 +112,12 @@ struct CommandFixture
 {
     explicit CommandFixture(const std::function<void(core::Vault&)>& fill = {}, CommandOptions options = {})
         : fake({ options.columns, 50 }, false, options.terminal, options.outIsTerminal),
-          shell(fake.console, input.Into(clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR)))
+          shell(fake.console, programs.Into(input.Into(clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR))))
     {
-        home.CreateProfile("alice", "password1", fill);
+        if (options.createProfile)
+        {
+            home.CreateProfile("alice", "password1", fill);
+        }
         std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--color", "never" };
         args.insert(args.end(), options.globalOptions.begin(), options.globalOptions.end());
         std::vector<char*> argv;
@@ -153,6 +197,7 @@ struct CommandFixture
     ClipboardFixture clipboard;
     ScriptedInput input;
     TestHome home;
+    Programs programs{ home.dir / "gitconfig" };
     console::test::FakeConsole fake;
     Shell shell;
     ScriptedSource* source = nullptr;

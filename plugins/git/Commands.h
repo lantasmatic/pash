@@ -1,0 +1,28 @@
+/**
+ * @file Commands.h
+ * @brief The subcommands of `git` (ARCHITECTURE.md §12.2). Each needs Profile access; plugin.cpp says which lock.
+ */
+
+#pragma once
+
+#include <pash/sdk/sdk.h>
+
+namespace pash::plugins::git
+{
+
+/// `git init [URL]`: make the profile a repository of its own, and commit the vault.
+sdk::ExitCode Init(sdk::Context& ctx, const sdk::Arguments& args);
+
+/// `git remote [URL | --remove]`: show, set or remove `origin`.
+sdk::ExitCode Remote(sdk::Context& ctx, const sdk::Arguments& args);
+
+/// `git status`: what changed, and what is left to sync as of the last fetch. Offline.
+sdk::ExitCode Status(sdk::Context& ctx, const sdk::Arguments& args);
+
+/// `git log [-n N]`: the vault's history.
+sdk::ExitCode Log(sdk::Context& ctx, const sdk::Arguments& args);
+
+/// `git sync [-m TEXT] [--keep-local | --take-remote]`: commit, fetch, then fast-forward or push.
+sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args);
+
+} // namespace pash::plugins::git
