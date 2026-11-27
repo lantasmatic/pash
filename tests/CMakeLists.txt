@@ -192,12 +192,12 @@ pash_add_cli_test(help-color-without-symbols ARGS --color always help EXPECT_COD
                   REJECT_STDOUT "\\(exit\\)")
 pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "unknown command 'nope'")
 
-# Author and copyright: under the version, and at the end of the help
+# Author and copyright: under the version, never in the help
 set(pash_copyright_line "^Copyright \\(C\\) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}$")
 pash_add_cli_test(version-flag-copyright ARGS -V EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
 pash_add_cli_test(version-command-copyright ARGS version EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
-pash_add_cli_test(global-help-copyright ARGS --help EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
-pash_add_cli_test(help-copyright ARGS help EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
+pash_add_cli_test(global-help-no-copyright ARGS --help EXPECT_CODE 0 REJECT_STDOUT "Copyright")
+pash_add_cli_test(help-no-copyright ARGS help EXPECT_CODE 0 REJECT_STDOUT "Copyright")
 
 # Colors: forced on into a pipe, forced off, and a bad value
 pash_add_cli_test(color-always ARGS --color always helo EXPECT_CODE 2 EXPECT_STDERR "\\[[0-9]+m")

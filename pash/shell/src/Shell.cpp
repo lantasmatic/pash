@@ -210,8 +210,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
 
     CLI::App root("PassBash: a light-weight cross-platform command-line password manager.", "pash");
     root.usage("pash [OPTIONS] COMMAND [ARGS...]");
-    root.footer(
-        "Run 'pash help' to list commands. Without a command, pash starts the interactive shell.\n\n" PASH_COPYRIGHT);
+    root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.");
     root.allow_windows_style_options(false);
     root.formatter(std::make_shared<HelpFormatter>());
     // Stop at the first positional: everything from the command name on is handed to that command untouched.

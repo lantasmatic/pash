@@ -238,9 +238,6 @@ visible in `ps` and lands in shell history. PassBashPro's `-p`, `export <pw>` an
   such a combination, naming both. A long list of choices can be left out with
   `HideChoices()` (§9.9), as `config` does: `config --keys` lists its keys instead.
 - Help never triggers a password prompt.
-- `pash --help`, `pash help` and the interactive shell's `help` end with the copyright line,
-  `Copyright (C) 2026 Tony Lewis & Claude` (`PASH_COPYRIGHT`, §13). A nested shell's
-  `help` leaves it out.
 
 ### 4.4 Errors and exit codes
 

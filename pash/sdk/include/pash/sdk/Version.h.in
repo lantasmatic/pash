@@ -21,7 +21,7 @@
 
 #define PASH_AUTHOR         "@PASH_AUTHOR@"
 #define PASH_COPYRIGHT_YEAR "@PASH_COPYRIGHT_YEAR@"
-/// The copyright line of `pash -V`, `pash version`, `pash --help` and `pash help`.
+/// The copyright line of `pash -V` and `pash version`.
 #define PASH_COPYRIGHT "Copyright (C) " PASH_COPYRIGHT_YEAR " " PASH_AUTHOR
 
 #define PASH_DETAIL_STRINGIFY_(x) #x
