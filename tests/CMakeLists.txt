@@ -207,7 +207,7 @@ if(TARGET pash-plugin-git)
     pash_add_cli_test(git-clone-needs-no-profile ARGS git clone /nonexistent/remote.git EXPECT_CODE 1
                       EXPECT_STDERR "pash: git: " REJECT_STDERR "no profile found")
     pash_add_cli_test(git-unknown-subcommand ARGS git push EXPECT_CODE 2
-                      EXPECT_STDERR "'push' is not a subcommand: choose init, clone, remote, status, log, commit or sync")
+                      EXPECT_STDERR "'push' is not a subcommand: choose init, clone, remote, status, log, commit, sync or merge")
 endif()
 pash_add_cli_test(safe-mode ARGS --no-plugins git EXPECT_CODE 2 EXPECT_STDERR "unknown command")
 

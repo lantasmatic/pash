@@ -31,4 +31,7 @@ sdk::ExitCode Commit(sdk::Context& ctx, const sdk::Arguments& args);
 /// `git sync [-m TEXT] [--keep-local | --take-remote]`: commit, fetch, then fast-forward or push.
 sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args);
 
+/// `git merge`: the remote's vault merged into this one, entry by entry; committed once the host saved it.
+sdk::ExitCode Merge(sdk::Context& ctx, const sdk::Arguments& args);
+
 } // namespace pash::plugins::git

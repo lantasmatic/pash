@@ -41,6 +41,7 @@ struct CommandOptions
     std::uint16_t columns = 80;             ///< The terminal's width.
     std::vector<std::string> globalOptions; ///< More options before the command, e.g. `--color always`.
     bool createProfile = true;              ///< Start with the profile alice; false for an empty data home.
+    std::vector<std::string> passwords{};   ///< What each password request gets, in order; empty: "password1" always.
 };
 
 /**
@@ -128,7 +129,9 @@ struct CommandFixture
         argv.push_back(nullptr);
         REQUIRE_FALSE(shell.Initialize(static_cast<int>(args.size()), argv.data()));
         // One-shot dispatches forget the key, so each one that unlocks takes a password.
-        source = &AddScripted(shell.Unlock(), std::vector<std::string>(100, "password1"), true);
+        source = &AddScripted(
+            shell.Unlock(), options.passwords.empty() ? std::vector<std::string>(100, "password1") : options.passwords,
+            true);
     }
 
     /**
