@@ -93,6 +93,8 @@ public:
     /// Stands in for every program; empty means none can be run.
     std::function<ProcessResult(const ProcessSpec&)> process;
 
+    std::string deviceName = "test-device";
+
     Clipboard& GetClipboard() override
     {
         throw Error(ExitCode::Error, "no clipboard in tests");
@@ -132,6 +134,11 @@ public:
             out.Clear();
             throw Error(ExitCode::Error, "the input is too long");
         }
+    }
+
+    std::string DeviceName() override
+    {
+        return deviceName;
     }
 
     std::optional<std::filesystem::path> FindProgram(std::string_view name) override

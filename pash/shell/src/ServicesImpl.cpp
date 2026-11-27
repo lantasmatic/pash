@@ -116,6 +116,12 @@ void ServicesImpl::SetSpawner(platform::Spawner spawner)
     _spawn = std::move(spawner);
 }
 
+std::string ServicesImpl::DeviceName()
+{
+    std::string host = platform::HostName();
+    return host.substr(0, host.find('.'));
+}
+
 std::optional<std::filesystem::path> ServicesImpl::FindProgram(std::string_view name)
 {
     if (IsRelativePath(name))

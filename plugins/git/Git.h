@@ -35,6 +35,22 @@ enum class Scope : std::uint8_t
 };
 
 /**
+ * @brief Who makes the commits: the profile, on this device, whatever git's own configuration or environment says.
+ * So the history tells which device changed the vault.
+ */
+struct Identity
+{
+    std::string name;  ///< the profile's name
+    std::string email; ///< pash@DEVICE
+};
+
+/**
+ * @brief The identity of a profile on this device (Services::DeviceName()); `pash@localhost` if the device has no
+ * name, and characters an email cannot have become '-'.
+ */
+Identity CommitIdentity(sdk::Context& ctx, std::string_view profile);
+
+/**
  * @brief One call of git.
  */
 struct Call
@@ -43,7 +59,6 @@ struct Call
     sdk::ProcessStream out = sdk::ProcessStream::Capture;
     sdk::ProcessStream err = sdk::ProcessStream::Inherit;
     bool readOnly = false; ///< Changes nothing (`--no-optional-locks`): `status` and `log` run under a shared lock.
-    bool commits = false;  ///< Makes a commit: pash's own identity fills in a name or email git has none for.
     std::size_t maxOutput = std::size_t{ 1 } << 20;
 };
 
@@ -57,9 +72,11 @@ class Git
 {
 public:
     /**
+     * @param identity Given to every call, so commits and the reflog name it. None only for calls that make no
+     * commit, such as `init` and `clone`.
      * @throws sdk::Error If the program (`git.program`, by default `git` in PATH) cannot be found.
      */
-    Git(sdk::Context& ctx, std::filesystem::path directory, Scope scope = Scope::Repository);
+    Git(sdk::Context& ctx, std::filesystem::path directory, Scope scope, std::optional<Identity> identity);
 
     const std::filesystem::path& Directory() const noexcept
     {
@@ -96,14 +113,13 @@ public:
     bool Quiet() const noexcept;
 
 private:
-    std::vector<std::string> Arguments(const Call& call);
-    std::vector<std::string> Identity();
+    std::vector<std::string> Arguments(const Call& call) const;
 
     sdk::Context& _ctx;
     std::filesystem::path _directory;
     Scope _scope;
+    std::optional<Identity> _identity;
     std::string _program;
-    std::optional<std::vector<std::string>> _identity;
 };
 
 /**

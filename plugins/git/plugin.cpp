@@ -47,6 +47,10 @@ public:
         sdk::ArgSpec& log = spec.Subcommand("log", "Show the vault's history");
         log.Option("count", "-n,--count", "How many commits to show").Integer(1, 1000).Default("10").Placeholder("N");
 
+        sdk::ArgSpec& commit = spec.Subcommand("commit", "Commit the vault's changes, without a remote");
+        commit.Option("message", "-m,--message", "The commit message. A remote would get it too: leave entry names out")
+            .Placeholder("TEXT");
+
         sdk::ArgSpec& sync =
             spec.Subcommand("sync", "Commit the vault's changes, then pull the remote's and push them");
         sync.Option("message", "-m,--message",
@@ -70,7 +74,7 @@ public:
     {
         // Commands that only read take the shared lock, so they can run beside each other.
         const std::string sub(args.Subcommand());
-        if (sub == "init" || (sub == "remote" && (args.Has("url") || args.Flag("remove"))))
+        if (sub == "init" || sub == "commit" || (sub == "remote" && (args.Has("url") || args.Flag("remove"))))
         {
             return sdk::CommandFlag::ModifiesFiles;
         }
@@ -100,6 +104,10 @@ public:
         if (sub == "log")
         {
             return git::Log(ctx, args);
+        }
+        if (sub == "commit")
+        {
+            return git::Commit(ctx, args);
         }
         return git::Sync(ctx, args);
     }

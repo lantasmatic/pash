@@ -189,7 +189,9 @@ void RemoveTree(const std::filesystem::path& path) noexcept
 
 // ---------- Repo
 
-Repo::Repo(sdk::Context& ctx) : _ctx(ctx), _profile(ctx.GetProfile()), _git(ctx, _profile.directory)
+Repo::Repo(sdk::Context& ctx)
+    : _ctx(ctx), _profile(ctx.GetProfile()),
+      _git(ctx, _profile.directory, Scope::Repository, CommitIdentity(ctx, _profile.name))
 {
 }
 
@@ -222,6 +224,19 @@ void Repo::RequireVault() const
     {
         throw sdk::Error(sdk::ExitCode::Error, "profile " + Quote(_profile.name) + " has no vault to commit");
     }
+}
+
+std::string Repo::RequireCommittable()
+{
+    Require();
+    RequireVault();
+    if (const std::optional<std::string> operation = UnfinishedOperation())
+    {
+        throw sdk::Error(sdk::ExitCode::Error,
+                         *operation + " started with git itself is not finished in profile " + Quote(_profile.name),
+                         "finish it or abort it with git, in " + Quote(PathText(Directory())));
+    }
+    return Branch(); // a commit on no branch would be lost at the next checkout
 }
 
 std::optional<std::string> Repo::CurrentBranch()
@@ -423,6 +438,13 @@ bool Repo::HasChanges()
     return !_git.Run({ .args = args, .readOnly = true }).empty();
 }
 
+bool Repo::Commit(std::optional<std::string_view> message)
+{
+    (void)WriteSetupFiles();
+    const std::string_view fallback = HasCommits() ? kUpdateMessage : kFirstMessage;
+    return CommitChanges(message.value_or(fallback));
+}
+
 bool Repo::CommitChanges(std::string_view message)
 {
     const std::vector<std::string> paths = TrackedPaths();
@@ -437,9 +459,8 @@ bool Repo::CommitChanges(std::string_view message)
     {
         return false;
     }
-    _git.Run({ .args = { "commit", "--no-verify", "-q", "-m", std::string(message) },
-               .out = sdk::ProcessStream::Null,
-               .commits = true });
+    _git.Run(
+        { .args = { "commit", "--no-verify", "-q", "-m", std::string(message) }, .out = sdk::ProcessStream::Null });
     return true;
 }
 

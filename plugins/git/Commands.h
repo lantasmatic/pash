@@ -22,6 +22,9 @@ sdk::ExitCode Status(sdk::Context& ctx, const sdk::Arguments& args);
 /// `git log [-n N]`: the vault's history.
 sdk::ExitCode Log(sdk::Context& ctx, const sdk::Arguments& args);
 
+/// `git commit [-m TEXT]`: commit the vault's changes, without a remote.
+sdk::ExitCode Commit(sdk::Context& ctx, const sdk::Arguments& args);
+
 /// `git sync [-m TEXT] [--keep-local | --take-remote]`: commit, fetch, then fast-forward or push.
 sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args);
 

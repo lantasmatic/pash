@@ -19,18 +19,20 @@ constexpr const char* kNullDevice = "NUL";
 constexpr const char* kNullDevice = "/dev/null";
 #endif
 
-/// Fallbacks for a commit when git knows no name or email: never one made up from the host name.
-constexpr const char* kFallbackName = "pash";
-constexpr const char* kFallbackEmail = "pash@localhost";
-
 /**
- * @brief Variables that point git at another repository, index, object store or configuration: what
- * `git rev-parse --local-env-vars` lists, and the namespace. A parent git (an alias, a hook) may have set them.
+ * @brief Variables git must not see: those that point it at another repository, index, object store or configuration
+ * (what `git rev-parse --local-env-vars` lists, and the namespace), which a parent git such as an alias or a hook may
+ * have set; and those that would name someone else in the commits.
  */
-const std::vector<std::string>& RepositoryVariables()
+const std::vector<std::string>& IgnoredVariables()
 {
     static const std::vector<std::string> kVariables = {
+        "EMAIL",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_AUTHOR_EMAIL",
+        "GIT_AUTHOR_NAME",
+        "GIT_COMMITTER_EMAIL",
+        "GIT_COMMITTER_NAME",
         "GIT_COMMON_DIR",
         "GIT_CONFIG",
         "GIT_CONFIG_COUNT",
@@ -81,6 +83,21 @@ std::string Verb(const Call& call)
 
 } // namespace
 
+Identity CommitIdentity(sdk::Context& ctx, std::string_view profile)
+{
+    std::string device = ctx.GetServices().DeviceName();
+    for (char& c : device)
+    {
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+                           c == '_' || c == '.';
+        if (!plain)
+        {
+            c = '-';
+        }
+    }
+    return { std::string(profile), "pash@" + (device.empty() ? std::string("localhost") : device) };
+}
+
 std::string PathText(const std::filesystem::path& path)
 {
     const std::u8string text = path.u8string();
@@ -100,8 +117,8 @@ std::string CheckProgram(std::string_view value)
     return {};
 }
 
-Git::Git(sdk::Context& ctx, std::filesystem::path directory, Scope scope)
-    : _ctx(ctx), _directory(std::move(directory)), _scope(scope)
+Git::Git(sdk::Context& ctx, std::filesystem::path directory, Scope scope, std::optional<Identity> identity)
+    : _ctx(ctx), _directory(std::move(directory)), _scope(scope), _identity(std::move(identity))
 {
     const std::string program = ctx.Setting(kProgramSetting).value_or("git");
     const std::optional<std::filesystem::path> found = ctx.GetServices().FindProgram(program);
@@ -121,32 +138,7 @@ bool Git::Quiet() const noexcept
     return !console::IsTty(console::Stream::Err);
 }
 
-std::vector<std::string> Git::Identity()
-{
-    if (!_identity)
-    {
-        Call query{ .args = { "config", "--get-regexp", "^user\\.(name|email)$" },
-                    .err = sdk::ProcessStream::Null,
-                    .readOnly = true };
-        const std::string known = Try(query).output; // exit code 1: neither is set
-        const auto has = [&](std::string_view key) {
-            return known.starts_with(std::string(key) + " ") ||
-                   known.find("\n" + std::string(key) + " ") != std::string::npos;
-        };
-        _identity.emplace();
-        if (!has("user.name"))
-        {
-            _identity->insert(_identity->end(), { "-c", std::string("user.name=") + kFallbackName });
-        }
-        if (!has("user.email"))
-        {
-            _identity->insert(_identity->end(), { "-c", std::string("user.email=") + kFallbackEmail });
-        }
-    }
-    return *_identity;
-}
-
-std::vector<std::string> Git::Arguments(const Call& call)
+std::vector<std::string> Git::Arguments(const Call& call) const
 {
     std::vector<std::string> argv = { _program, "--no-pager" };
     if (call.readOnly)
@@ -167,10 +159,10 @@ std::vector<std::string> Git::Arguments(const Call& call)
         argv.emplace_back("-c");
         argv.push_back(setting);
     }
-    if (call.commits)
+    if (_identity)
     {
-        const std::vector<std::string> identity = Identity();
-        argv.insert(argv.end(), identity.begin(), identity.end());
+        // On the command line, these beat every configuration file.
+        argv.insert(argv.end(), { "-c", "user.name=" + _identity->name, "-c", "user.email=" + _identity->email });
     }
     argv.emplace_back("-C");
     argv.push_back(PathText(_directory));
@@ -182,7 +174,7 @@ sdk::ProcessResult Git::Try(const Call& call)
 {
     sdk::ProcessSpec spec;
     spec.argv = Arguments(call);
-    spec.unsetEnvironment = RepositoryVariables();
+    spec.unsetEnvironment = IgnoredVariables();
     if (_scope == Scope::Repository)
     {
         spec.environment = { { "GIT_DIR", PathText(_directory / ".git") }, { "GIT_WORK_TREE", PathText(_directory) } };

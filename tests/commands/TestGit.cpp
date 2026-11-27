@@ -9,6 +9,7 @@
 
 #include <pash/core/Files.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -65,6 +66,20 @@ std::string Git(const std::filesystem::path& config, std::vector<std::string> ar
         text.pop_back();
     }
     return text;
+}
+
+/// The email of this device's commits, as the plugin makes it: pash@, then the host name up to its first dot.
+std::string DeviceEmail()
+{
+    std::string device = platform::HostName();
+    device = device.substr(0, device.find('.'));
+    for (char& c : device)
+    {
+        const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+                           c == '_' || c == '.';
+        c = plain ? c : '-';
+    }
+    return "pash@" + (device.empty() ? std::string("localhost") : device);
 }
 
 /// git in a device's repository.
@@ -145,11 +160,12 @@ TEST_CASE("git init commits the vault, with pash's files and nothing else")
     }
     CHECK(f.Run({ "git", "init" }) == sdk::ExitCode::Ok);
     CHECK(f.Err().find("profile 'alice' is a git repository now, with the vault committed") != std::string::npos);
-    CHECK(f.Err().find("give it a remote with: git remote URL") != std::string::npos);
+    CHECK(f.Err().find("commit later changes with: git commit; or share them on a remote: git remote URL, then git "
+                       "sync") != std::string::npos);
 
     CHECK(In(f, { "ls-files" }) == ".gitattributes\n.gitignore\npash.db");
     CHECK(In(f, { "symbolic-ref", "--short", "HEAD" }) == "main");
-    CHECK(In(f, { "log", "--format=%an <%ae>|%s" }) == "pash <pash@localhost>|Add the vault");
+    CHECK(In(f, { "log", "--format=%an <%ae>|%s" }) == "alice <" + DeviceEmail() + ">|Add the vault");
     (void)In(f, { "config", "--get", "core.worktree" }, 1); // git records no path
     // Whatever a remote's .gitattributes says, nothing filters or converts the vault.
     CHECK(In(f, { "check-attr", "filter", "text", "--", "pash.db" }) == "pash.db: filter: unset\npash.db: text: unset");
@@ -182,7 +198,7 @@ TEST_CASE("the git subcommands need a repository of the profile's own")
     SKIP_WITHOUT_GIT();
     CommandFixture f(FillVault, NoTerminal());
     for (const std::vector<std::string>& line : std::vector<std::vector<std::string>>{
-             { "git", "status" }, { "git", "log" }, { "git", "remote" }, { "git", "sync" } })
+             { "git", "status" }, { "git", "log" }, { "git", "remote" }, { "git", "commit" }, { "git", "sync" } })
     {
         f.ClearOutput();
         CHECK(f.Run(line) == sdk::ExitCode::Error);
@@ -245,7 +261,7 @@ TEST_CASE("git sync shares the vault, commits what changed and pushes it")
     CHECK(In(f, { "ls-files" }) == ".gitattributes\n.gitignore\npash.db");
 }
 
-TEST_CASE("git sync uses the user's identity when git has one, and never runs hooks")
+TEST_CASE("commits are made by the profile on this device, whatever git's configuration says, and run no hook")
 {
     SKIP_WITHOUT_GIT();
     Remote remote;
@@ -264,7 +280,34 @@ TEST_CASE("git sync uses the user's identity when git has one, and never runs ho
 #endif
     REQUIRE(f.Run({ "touch", "/new" }) == sdk::ExitCode::Ok);
     CHECK(f.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
-    CHECK(In(f, { "log", "-1", "--format=%an <%ae>" }) == "Alice <alice@example.com>");
+    const std::string identity = "alice <" + DeviceEmail() + ">";
+    CHECK(In(f, { "log", "--format=%an <%ae>|%cn <%ce>" }) ==
+          identity + "|" + identity + "\n" + identity + "|" + identity);
+}
+
+TEST_CASE("git commit commits the vault's changes, without a remote")
+{
+    SKIP_WITHOUT_GIT();
+    CommandFixture f(FillVault, NoTerminal());
+    REQUIRE(f.Run({ "git", "init" }) == sdk::ExitCode::Ok);
+    f.ClearOutput();
+    CHECK(f.Run({ "git", "commit" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err() == "pash: nothing to commit: the vault is as it was committed\n");
+
+    REQUIRE(f.Run({ "touch", "/work/new" }) == sdk::ExitCode::Ok);
+    f.ClearOutput();
+    CHECK(f.Run({ "git", "commit" }) == sdk::ExitCode::Ok);
+    CHECK(f.Err() == "pash: committed the changes to the vault\n");
+    REQUIRE(f.Run({ "rm", "-f", "/work/new" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "git", "commit", "-m", "Tidy up" }) == sdk::ExitCode::Ok);
+    CHECK(In(f, { "log", "--format=%s" }) == "Tidy up\nUpdate the vault\nAdd the vault");
+    CHECK(In(f, { "status", "--porcelain" }).empty());
+
+    // A repository's files that went missing come back with the next commit.
+    std::filesystem::remove(Dir(f) / ".gitignore");
+    CHECK(f.Run({ "git", "commit" }) == sdk::ExitCode::Ok);
+    CHECK(In(f, { "status", "--porcelain" }).empty());
+    CHECK(std::filesystem::exists(Dir(f) / ".gitignore"));
 }
 
 TEST_CASE("git sync needs a remote, a branch and no unfinished git work")
@@ -275,7 +318,7 @@ TEST_CASE("git sync needs a remote, a branch and no unfinished git work")
     f.ClearOutput();
     CHECK(f.Run({ "git", "sync" }) == sdk::ExitCode::Error);
     CHECK(f.Err().find("profile 'alice' has no remote to sync with") != std::string::npos);
-    CHECK(f.Err().find("hint: set one with: git remote URL") != std::string::npos);
+    CHECK(f.Err().find("hint: set one with: git remote URL; or commit without one: git commit") != std::string::npos);
 
     Remote remote;
     REQUIRE(f.Run({ "git", "remote", remote.path.string() }) == sdk::ExitCode::Ok);
@@ -507,13 +550,20 @@ TEST_CASE("git through a stand-in: interrupted, and a program that is not there"
     CommandFixture f(FillVault, NoTerminal());
     std::filesystem::create_directories(Dir(f) / ".git");
     *f.programs.standIn = [](const platform::SpawnSpec& spec) {
-        // The repository is named exactly: git cannot find another one.
+        // The repository is named exactly: git cannot find another one. Nobody else is named in commits.
         bool gitDir = false;
         for (const auto& [name, value] : spec.environment)
         {
             gitDir = gitDir || name == "GIT_DIR";
         }
         CHECK(gitDir);
+        const auto has = [](const std::vector<std::string>& list, std::string_view item) {
+            return std::find(list.begin(), list.end(), item) != list.end();
+        };
+        CHECK(has(spec.unsetEnvironment, "GIT_AUTHOR_NAME"));
+        CHECK(has(spec.unsetEnvironment, "GIT_COMMITTER_EMAIL"));
+        CHECK(has(spec.unsetEnvironment, "EMAIL"));
+        CHECK(has(spec.argv, "user.name=alice"));
         platform::SpawnResult result;
         result.exitCode = 130;
         result.interrupted = true;

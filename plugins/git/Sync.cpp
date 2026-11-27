@@ -51,8 +51,7 @@ void Join(Repo& repo, const std::string& head, const std::string& theirs, bool t
 {
     git::Git& git = repo.Git();
     const std::string tree = (takeTheirs ? theirs : head) + "^{tree}";
-    std::string commit =
-        git.Run({ .args = { "commit-tree", tree, "-p", head, "-p", theirs, "-m", message }, .commits = true });
+    std::string commit = git.Run({ .args = { "commit-tree", tree, "-p", head, "-p", theirs, "-m", message } });
     while (!commit.empty() && (commit.back() == '\n' || commit.back() == '\r'))
     {
         commit.pop_back();
@@ -63,9 +62,8 @@ void Join(Repo& repo, const std::string& head, const std::string& theirs, bool t
         git.Run({ .args = { "read-tree", "-m", "-u", head, commit }, .out = sdk::ProcessStream::Null });
     }
     // Only if the branch is still where it was.
-    git.Run({ .args = { "update-ref", "-m", "pash: " + message, "HEAD", commit, head },
-              .out = sdk::ProcessStream::Null,
-              .commits = true });
+    git.Run(
+        { .args = { "update-ref", "-m", "pash: " + message, "HEAD", commit, head }, .out = sdk::ProcessStream::Null });
 }
 
 } // namespace
@@ -73,30 +71,18 @@ void Join(Repo& repo, const std::string& head, const std::string& theirs, bool t
 sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args)
 {
     Repo repo(ctx);
-    repo.Require();
-    repo.RequireVault();
-    const std::string name = Quote(repo.Profile().name);
-    if (const std::optional<std::string> operation = repo.UnfinishedOperation())
-    {
-        throw sdk::Error(sdk::ExitCode::Error,
-                         *operation + " started with git itself is not finished in profile " + name,
-                         "finish it or abort it with git, in " + Quote(PathText(repo.Directory())));
-    }
-    const std::string branch = repo.Branch();
+    const std::string branch = repo.RequireCommittable();
     if (!repo.RemoteUrl())
     {
-        throw sdk::Error(sdk::ExitCode::Error, "profile " + name + " has no remote to sync with",
-                         "set one with: git remote URL");
+        throw sdk::Error(sdk::ExitCode::Error, "profile " + Quote(repo.Profile().name) + " has no remote to sync with",
+                         "set one with: git remote URL; or commit without one: git commit");
     }
     git::Git& git = repo.Git();
     const bool keepLocal = args.Flag("keep-local");
     const bool takeRemote = args.Flag("take-remote");
 
     // 1. This device's changes.
-    (void)repo.WriteSetupFiles();
-    const bool hadCommits = repo.HasCommits();
-    const auto message = args.Get("message");
-    if (repo.CommitChanges(message ? *message : (hadCommits ? kUpdateMessage : kFirstMessage)))
+    if (repo.Commit(args.Get("message")))
     {
         Notice(ctx, "committed the changes to the vault");
     }
@@ -176,7 +162,7 @@ sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args)
         repo.CheckVaultIn(ref, remote);
         const bool changed = repo.BlobId("HEAD", kVaultName) != repo.BlobId(ref, kVaultName);
         repo.BackUpVault();
-        git.Run({ .args = { "merge", "--ff-only", "-q", ref }, .out = sdk::ProcessStream::Null, .commits = true });
+        git.Run({ .args = { "merge", "--ff-only", "-q", ref }, .out = sdk::ProcessStream::Null });
         Notice(ctx,
                "pulled " + Count(counts.behind, "commit") + " from " + remote + (changed ? "; the vault changed" : ""));
     }

@@ -31,7 +31,7 @@ sdk::ExitCode Init(sdk::Context& ctx, const sdk::Arguments& args)
     try
     {
         // Created with -C alone: with GIT_WORK_TREE set, git would record the path in the repository.
-        Git here(ctx, repo.Directory(), Scope::Directory);
+        Git here(ctx, repo.Directory(), Scope::Directory, std::nullopt);
         here.Run({ .args = { "-c", "advice.defaultBranchName=false", "init", "-q" }, .out = sdk::ProcessStream::Null });
 
         git::Git& git = repo.Git();
@@ -65,7 +65,7 @@ sdk::ExitCode Init(sdk::Context& ctx, const sdk::Arguments& args)
     }
     else
     {
-        Notice(ctx, "give it a remote with: git remote URL; then share it with: git sync");
+        Notice(ctx, "commit later changes with: git commit; or share them on a remote: git remote URL, then git sync");
     }
     return sdk::ExitCode::Ok;
 }

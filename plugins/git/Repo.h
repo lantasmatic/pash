@@ -85,6 +85,13 @@ public:
      */
     void RequireVault() const;
 
+    /**
+     * @brief Check that this device's changes can be committed: a repository of its own, the vault, no merge or
+     * rebase someone left unfinished with git itself, and HEAD on a branch.
+     * @return The branch.
+     */
+    std::string RequireCommittable();
+
     /// The branch HEAD is on, or nothing if HEAD is detached.
     std::optional<std::string> CurrentBranch();
 
@@ -148,6 +155,13 @@ public:
      * @return Whether there was anything to commit.
      */
     bool CommitChanges(std::string_view message);
+
+    /**
+     * @brief This device's changes, as `git commit` and `git sync` commit them: the setup files put back if they are
+     * missing, then everything, with the message given or a default one.
+     * @return Whether there was anything to commit.
+     */
+    bool Commit(std::optional<std::string_view> message);
 
 private:
     sdk::Context& _ctx;
