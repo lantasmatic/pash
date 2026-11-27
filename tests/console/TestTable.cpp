@@ -77,10 +77,10 @@ TEST_CASE("PrintTree draws branches")
 namespace
 {
 
-std::string Columns(std::vector<ColumnItem> items, std::size_t width)
+std::string Columns(std::vector<ColumnItem> items, std::size_t width, const ColumnOptions& options = {})
 {
     std::ostringstream out;
-    PrintColumns(out, items, width);
+    PrintColumns(out, items, width, options);
     return out.str();
 }
 
@@ -107,6 +107,18 @@ TEST_CASE("PrintColumns fills columns downwards, in as few rows as fit")
     CHECK(Columns({}, 80).empty());
     // Too wide for any width: one per line.
     CHECK(Columns(Plain({ "a-very-long-name", "b" }), 4) == "a-very-long-name\nb\n");
+}
+
+TEST_CASE("PrintColumns indents, and with the same cell width separate lists line up")
+{
+    const ColumnOptions options{ .indent = 2, .cellWidth = 6 };
+    CHECK(Columns(Plain({ "a", "bb", "ccc" }), 24, options) == "  a       bb      ccc\n");
+    CHECK(Columns(Plain({ "dddd", "e" }), 24, options) == "  dddd    e\n");
+    // The indent counts: 2 + 6 + 2 + 6 + 2 + 6 is one too many for 23, so two rows.
+    CHECK(Columns(Plain({ "a", "bb", "ccc" }), 23, options) == "  a       ccc\n"
+                                                               "  bb\n");
+    // An item wider than the cell widens its column.
+    CHECK(Columns(Plain({ "a-long-one", "b" }), 80, options) == "  a-long-one  b\n");
 }
 
 TEST_CASE("PrintColumns right-aligns tags, measures wide characters and escapes")

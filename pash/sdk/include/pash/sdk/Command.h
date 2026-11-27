@@ -40,7 +40,7 @@ inline constexpr std::string_view Shell = "Shell";           ///< The shell itse
 struct CommandInfo
 {
     std::string name;                 ///< What the user types, e.g. "ls".
-    std::string summary;              ///< One line for `help`.
+    std::string summary;              ///< One line for `help COMMAND` and `--help`.
     std::string category;             ///< Group heading in `help`, e.g. "Navigation".
     std::vector<std::string> aliases; ///< Alternative names, e.g. {"l"}.
     Access access = Access::None;     ///< Minimum access level.

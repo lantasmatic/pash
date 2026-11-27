@@ -86,12 +86,22 @@ struct ColumnItem
 };
 
 /**
+ * @brief Settings of PrintColumns().
+ */
+struct ColumnOptions
+{
+    std::size_t indent = 0;    ///< Spaces before every line, counted in the width.
+    std::size_t cellWidth = 0; ///< The narrowest a column may be. The same for several lists lines them all up.
+};
+
+/**
  * @brief Print items in columns, the way `ls` does on a terminal: down the first column, then the next, in as few
  * rows as fit in `width`, two spaces apart.
  * @details Text goes through EscapeControls(), and styles are used only if the stream has color (Style.h). Items
  * wider than `width` end up one per line.
  */
-PASH_CONSOLE_API void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width);
+PASH_CONSOLE_API void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width,
+                                   const ColumnOptions& options = {});
 
 /**
  * @brief A node of a tree to print.

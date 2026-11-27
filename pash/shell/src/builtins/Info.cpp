@@ -6,11 +6,14 @@
 #include "Shell.h"
 #include "builtins/Commands.h"
 
+#include <pash/console/Style.h>
+#include <pash/console/Table.h>
 #include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <iomanip>
 #include <map>
 #include <ostream>
@@ -42,7 +45,7 @@ std::string DescribeAccess(sdk::Access access)
 }
 
 /**
- * @brief The notes `help` shows after a command: what it needs, and where it works.
+ * @brief The notes `help COMMAND` shows: what the command needs, and where it works.
  */
 std::vector<std::string> Notes(const RegisteredCommand& entry, DispatchMode mode)
 {
@@ -50,6 +53,10 @@ std::vector<std::string> Notes(const RegisteredCommand& entry, DispatchMode mode
     if (std::string access = DescribeAccess(entry.access); !access.empty())
     {
         notes.push_back(std::move(access));
+    }
+    if (entry.flags & sdk::CommandFlag::Reauth)
+    {
+        notes.emplace_back("asks for the master password");
     }
     if ((entry.flags & sdk::CommandFlag::ReplOnly) && !mode.Interactive())
     {
@@ -123,23 +130,161 @@ ExitCode ShowCommandHelp(sdk::Context& ctx, const Shell& shell, const std::strin
     return ExitCode::Ok;
 }
 
+/**
+ * @brief Whether a command can run now, as the overview of `help` marks it (ARCHITECTURE.md §4.3).
+ */
+enum class Readiness : std::uint8_t
+{
+    Ready,         ///< Runs as it is.
+    NeedsPassword, ///< Asks for the master password first.
+    Unavailable,   ///< Cannot run here: interactive shell only, needs a terminal, or needs a profile and none resolves.
+};
+
+/**
+ * @brief What decides the Readiness of every command, the same for all of them.
+ */
+struct HelpState
+{
+    DispatchMode mode;
+    bool terminal = false; ///< A user at a terminal (Console::IsInteractive()).
+    bool profile = false;  ///< A profile resolves.
+    bool unlocked = false; ///< The vault is unlocked.
+};
+
+/**
+ * @brief From what the command declared, so no plugin code runs. A command that needs more for some arguments
+ * (Command::Required(), Command::Flags()) is shown with what it always needs.
+ */
+Readiness ReadinessOf(const RegisteredCommand& entry, const HelpState& state)
+{
+    const bool reauth = (entry.flags & sdk::CommandFlag::Reauth) != 0;
+    if ((entry.flags & sdk::CommandFlag::ReplOnly) && !state.mode.Interactive())
+    {
+        return Readiness::Unavailable;
+    }
+    if ((entry.flags & sdk::CommandFlag::Interactive) && !state.terminal)
+    {
+        return Readiness::Unavailable;
+    }
+    if ((entry.access != sdk::Access::None || reauth) && !state.profile)
+    {
+        return Readiness::Unavailable;
+    }
+    if (reauth || (entry.access >= sdk::Access::Read && !state.unlocked))
+    {
+        return Readiness::NeedsPassword;
+    }
+    return Readiness::Ready;
+}
+
+bool ResolvesProfile(const SessionImpl& session)
+{
+    try
+    {
+        (void)session.RequireProfile(session.ResolveProfile());
+        return true;
+    }
+    catch (const sdk::Error&)
+    {
+        return false;
+    }
+    catch (const core::Error&)
+    {
+        return false;
+    }
+}
+
+constexpr console::Style kNeedsPassword = console::Style().Fg(console::color::Yellow);
+constexpr console::Style kUnavailable = console::styles::Muted;
+
+/**
+ * @brief A command's name in the overview: colored by its readiness, or, without color, marked with symbols.
+ */
+console::Cell Label(const std::string& name, Readiness readiness, bool symbols)
+{
+    switch (readiness)
+    {
+    case Readiness::Ready:
+        break;
+    case Readiness::NeedsPassword:
+        return console::Cell(symbols ? name + "*" : name, kNeedsPassword);
+    case Readiness::Unavailable:
+        return console::Cell(symbols ? "(" + name + ")" : name, kUnavailable);
+    }
+    return console::Cell(name);
+}
+
+/**
+ * @brief What the marks of the overview mean, for those it shows; nothing if it shows none.
+ */
+void PrintLegend(std::ostream& out, bool needsPassword, bool unavailable, bool symbols)
+{
+    if (needsPassword)
+    {
+        if (symbols)
+        {
+            out << "* asks for the master password";
+        }
+        else
+        {
+            out << console::Styled{ "yellow", kNeedsPassword } << ": asks for the master password";
+        }
+    }
+    if (unavailable)
+    {
+        if (needsPassword)
+        {
+            out << "   ";
+        }
+        if (symbols)
+        {
+            out << "(name) not available here";
+        }
+        else
+        {
+            out << console::Styled{ "dimmed", kUnavailable } << ": not available here";
+        }
+    }
+    if (needsPassword || unavailable)
+    {
+        out << '\n';
+    }
+}
+
 ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
 {
-    // Group by category: the usual headings first (kCategoryOrder), then the others alphabetically.
-    std::map<std::string, std::vector<const RegisteredCommand*>, std::less<>> categories;
-    std::size_t width = 0;
-    for (const RegisteredCommand* entry : shell.Registry().Commands())
+    std::ostream& out = ctx.GetConsole().Out();
+    const SessionImpl& session = ContextImpl::From(ctx).GetSessionImpl();
+    const HelpState state{ .mode = mode,
+                           .terminal = ctx.GetConsole().IsInteractive(),
+                           .profile = ResolvesProfile(session),
+                           .unlocked = session.IsUnlocked() };
+    const bool symbols = console::ColorOf(out) == console::ColorDepth::None;
+
+    // Names only, sorted, grouped by category: the usual headings first (kCategoryOrder), then the others
+    // alphabetically. Descriptions are for `help COMMAND`.
+    std::vector<const RegisteredCommand*> entries = shell.Registry().Commands();
+    std::sort(entries.begin(), entries.end(),
+              [](const RegisteredCommand* a, const RegisteredCommand* b) { return a->name < b->name; });
+    std::map<std::string, std::vector<console::ColumnItem>, std::less<>> categories;
+    std::size_t cellWidth = 0;
+    bool needsPassword = false;
+    bool unavailable = false;
+    for (const RegisteredCommand* entry : entries)
     {
         if (entry->hidden || !Dispatcher::Offered(*entry, mode))
         {
             continue;
         }
+        const Readiness readiness = ReadinessOf(*entry, state);
+        needsPassword = needsPassword || readiness == Readiness::NeedsPassword;
+        unavailable = unavailable || readiness == Readiness::Unavailable;
+        console::Cell label = Label(entry->name, readiness, symbols);
+        cellWidth = std::max(cellWidth, console::DisplayWidth(console::EscapeControls(label.text)));
         const sdk::CommandInfo& info = entry->command->Info();
-        categories[info.category.empty() ? std::string("Other") : info.category].push_back(entry);
-        width = std::max(width, NamesOf(*entry).size());
+        categories[info.category.empty() ? std::string("Other") : info.category].push_back({ {}, std::move(label) });
     }
 
-    std::ostream& out = ctx.GetConsole().Out();
     if (mode.kind == DispatchMode::Kind::Nested)
     {
         out << "Commands of this nested shell:\n";
@@ -153,18 +298,12 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
         out << "Usage: pash [OPTIONS] COMMAND [ARGS...]\n";
     }
 
-    auto printCategory = [&](const std::string& category, const std::vector<const RegisteredCommand*>& entries) {
+    // Every heading gets the same columns, as wide as the widest name, so the names line up from one to the next.
+    const std::size_t width = sdk::ui::OutputWidth(ctx);
+    const console::ColumnOptions columns{ .indent = 2, .cellWidth = cellWidth };
+    auto printCategory = [&](const std::string& category, const std::vector<console::ColumnItem>& items) {
         out << '\n' << category << ":\n";
-        for (const RegisteredCommand* entry : entries)
-        {
-            const sdk::CommandInfo& info = entry->command->Info();
-            out << "  " << std::left << std::setw(static_cast<int>(width)) << NamesOf(*entry) << "  " << info.summary;
-            if (const std::vector<std::string> notes = Notes(*entry, mode); !notes.empty())
-            {
-                out << " [" << Join(notes, ", ") << "]";
-            }
-            out << '\n';
-        }
+        console::PrintColumns(out, items, width, columns);
     };
 
     for (const std::string_view category : kCategoryOrder)
@@ -174,24 +313,26 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
             printCategory(it->first, it->second);
         }
     }
-    for (const auto& [category, entries] : categories)
+    for (const auto& [category, items] : categories)
     {
         if (std::find(kCategoryOrder.begin(), kCategoryOrder.end(), category) == kCategoryOrder.end())
         {
-            printCategory(category, entries);
+            printCategory(category, items);
         }
     }
 
+    out << '\n';
+    PrintLegend(out, needsPassword, unavailable, symbols);
     switch (mode.kind)
     {
     case DispatchMode::Kind::Nested:
-        out << "\nRun 'help COMMAND' for the usage of a command, and 'exit' to leave this shell.\n";
+        out << "Run 'help COMMAND' for the usage of a command, and 'exit' to leave this shell.\n";
         break;
     case DispatchMode::Kind::Repl:
-        out << "\nRun 'help COMMAND' for the usage of a command.\n";
+        out << "Run 'help COMMAND' for the usage of a command.\n";
         break;
     case DispatchMode::Kind::OneShot:
-        out << "\nRun 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n";
+        out << "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n";
         break;
     }
 
