@@ -17,7 +17,7 @@ Except shell built-in commands, all functionalities are implemented as extension
 | `rm` | `rm [-r] [-f] PATH...`: remove |
 | `echo` | `echo [-n] [TEXT...]`: print the arguments |
 | `generate` | `generate [-l N] [-n N] [--set [ENTRY] FIELD] [...]`: random passwords, shown, copied or stored |
-| `git` | `git ARGS...`: sync the encrypted vault (a skeleton for now) |
+| `git` | `git init\|clone\|remote\|status\|log\|commit\|sync\|merge`: share the encrypted vault through a git remote, merging two devices' changes entry by entry |
 
 Each directory has its own `CMakeLists.txt`, and `-DPASH_PLUGINS="ls;cat"` builds only those. A plugin's tests live in
 `tests/commands/Test<Plugin>.cpp`. A plugin's settings are `<plugin>.<name>` keys of `pash.conf`, described in its

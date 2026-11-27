@@ -376,6 +376,20 @@ if(commands_case_ready)
     )
 endif()
 
+# Two devices sharing a vault through a bare git repository, end to end: only where git is installed
+find_package(Git QUIET)
+if(GIT_FOUND AND commands_case_ready AND TARGET pash-plugin-git)
+    add_test(
+        NAME cli-git
+        COMMAND
+            "${CMAKE_COMMAND}"
+            "-DPASH=$<TARGET_FILE:pash>"
+            "-DGIT=${GIT_EXECUTABLE}"
+            "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/git"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/GitCase.cmake"
+    )
+endif()
+
 # Trust check: a world-writable copy of a good plugin is never opened (POSIX only)
 if(PASH_PLATFORM_POSIX)
     add_test(

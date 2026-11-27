@@ -12,6 +12,8 @@ commands:
 - the interactive shell: line editing, history, tab completion, the results `$0` to `$9`, shell variables, auto-lock
   and nested shells;
 - the clipboard, cleared after a while by a detached helper, and standard input for commands' `--stdin`;
+- other programs run for commands (`git`), never through a shell and in the foreground, so Ctrl-C stops the program
+  but not pash, and new profiles put together out of sight (`git clone`), published once they hold a vault;
 - the plugin manager, and the built-in commands in `src/builtins/`: `help`, `version`, `plugins`, `config`,
   `profile`, `passwd`, `cd`, `pwd`, `clip`, `set`, `unset`, `flush`, `exit`, `clear`, `history`, `lock` and
   `unlock`.

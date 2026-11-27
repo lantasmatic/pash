@@ -236,7 +236,8 @@ public:
     ArgRef Positional(std::string name, std::string help);
 
     /**
-     * @brief Everything from the first positional or unknown option on, passed through untouched (e.g. `git ARGS...`).
+     * @brief Everything from the first positional or unknown option on, passed through untouched (e.g. `test-run
+     * ARGS...`).
      * @details Only in a spec without positionals and subcommands.
      */
     ArgRef Rest(std::string name, std::string help);
