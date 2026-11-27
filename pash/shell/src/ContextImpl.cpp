@@ -5,7 +5,9 @@
 #include <pash/console/Prompts.h>
 #include <pash/sdk/Error.h>
 
+#include <optional>
 #include <stdexcept>
+#include <utility>
 
 namespace pash::shell
 {
@@ -75,7 +77,55 @@ const core::Vault& ContextImpl::GetVault()
 core::Vault& ContextImpl::EditVault()
 {
     Need(sdk::Access::Write);
+    if (_saved)
+    {
+        throw std::logic_error(
+            "EditVault() cannot be called once the vault is saved: AfterSave() actions only read it");
+    }
     return Unlocked().GetVault();
+}
+
+sdk::VaultCopy ContextImpl::OpenVaultCopy(std::span<const std::byte> file, std::string_view origin)
+{
+    Need(sdk::Access::Read);
+    const core::UnlockedVault& current = Unlocked();
+    const core::VaultHeader header = core::ReadVaultHeader(file);
+    if (std::optional<core::Vault> vault = current.OpenCopy(file))
+    {
+        return { std::move(*vault), header, true };
+    }
+    for (const OpenedCopy& opened : _copies)
+    {
+        if (std::optional<core::Vault> vault = opened.copy.OpenCopy(file))
+        {
+            return { std::move(*vault), header, opened.currentPassword };
+        }
+    }
+    OpenedCopy opened = _session.Unlock().OpenCopy(file, _grant.profile->name, origin, current);
+    sdk::VaultCopy copy{ opened.copy.GetVault(), header, opened.currentPassword };
+    _copies.push_back(std::move(opened));
+    return copy;
+}
+
+void ContextImpl::AfterSave(std::function<void()> action)
+{
+    Need(sdk::Access::Write);
+    if (_saved)
+    {
+        throw std::logic_error("AfterSave() cannot be called once the vault is saved");
+    }
+    _afterSave.push_back(std::move(action));
+}
+
+void ContextImpl::RunAfterSave()
+{
+    _saved = true;
+    std::vector<std::function<void()>> actions = std::move(_afterSave);
+    _afterSave.clear();
+    for (const std::function<void()>& action : actions)
+    {
+        action();
+    }
 }
 
 bool ContextImpl::Confirm(std::string_view question)

@@ -66,6 +66,12 @@ public:
     SessionImpl(const ProfileStore& profiles, UnlockChain& unlock, SessionSettings settings);
     ~SessionImpl() override;
 
+    /// Where passwords come from, for a copy of the vault (ContextImpl::OpenVaultCopy()).
+    UnlockChain& Unlock() noexcept
+    {
+        return _unlock;
+    }
+
     SessionImpl(const SessionImpl&) = delete;
     SessionImpl& operator=(const SessionImpl&) = delete;
 

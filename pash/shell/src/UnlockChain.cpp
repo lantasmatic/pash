@@ -198,6 +198,10 @@ std::optional<algo::SecureString> TerminalPasswordSource::Take(const PasswordReq
     case PasswordPurpose::Reauth:
         console::ReadSecret(_console, "Confirm the master password for " + profile + ": ", sink);
         break;
+    case PasswordPurpose::Copy:
+        console::ReadSecret(_console, "Master password of " + profile + " on " + std::string(request.origin) + ": ",
+                            sink);
+        break;
     case PasswordPurpose::NewPassword: {
         algo::SecureString repeated;
         console::SecretSinkFor scratch(repeated);
@@ -210,6 +214,69 @@ std::optional<algo::SecureString> TerminalPasswordSource::Take(const PasswordReq
 }
 
 // ---------- UnlockChain
+
+namespace
+{
+
+/**
+ * @brief Hand each password the sources give to `use` until one works, which is what opening a vault and a copy of
+ * one share: an explicit source is the only one and fails at once, the terminal tries three times, and a source that
+ * gives a wrong password is passed over with a notice.
+ * @param subject The vault, for messages: "'alice'", or "'alice' on origin/main".
+ * @param use Opens with the password; throws core::AuthError if it is wrong.
+ */
+template <class Use>
+auto TryEach(console::Console& console, const std::vector<PasswordSource*>& sources, PasswordRequest request,
+             const std::string& subject, Use&& use)
+{
+    std::string authFailure; // core's message for the last wrong password, if any
+    for (PasswordSource* source : sources)
+    {
+        for (int attempt = 1; attempt <= source->Attempts(); ++attempt)
+        {
+            request.attempt = attempt;
+            std::optional<algo::SecureString> password = source->Take(request);
+            if (!password)
+            {
+                if (source->Explicit())
+                {
+                    throw sdk::Error(sdk::ExitCode::NeedsInteraction, "no password on " + source->Describe());
+                }
+                break;
+            }
+            try
+            {
+                return use(*password);
+            }
+            catch (const core::AuthError& e)
+            {
+                password->Clear();
+                authFailure = e.what();
+                if (source->Explicit() || source->Attempts() > 1)
+                {
+                    if (attempt < source->Attempts())
+                    {
+                        Notice(console, "wrong password, try again");
+                        continue;
+                    }
+                    throw;
+                }
+                Notice(console, "the password from " + source->Describe() + " does not open " + subject);
+                break;
+            }
+        }
+    }
+
+    if (!authFailure.empty())
+    {
+        throw core::AuthError(authFailure);
+    }
+    throw sdk::Error(sdk::ExitCode::NeedsInteraction,
+                     "cannot ask for the master password of " + subject + ": there is no terminal",
+                     "pass it with --password-stdin or --password-fd N, or set password-command in pash.conf");
+}
+
+} // namespace
 
 UnlockChain::UnlockChain(console::Console& console, std::chrono::milliseconds lockTimeout) noexcept
     : _console(console), _lockTimeout(lockTimeout)
@@ -249,64 +316,45 @@ OpenedVault UnlockChain::Open(const core::VaultStore& store, core::LockMode mode
         throw core::NotFound("profile " + Quote(profile) + " has no vault");
     }
 
-    std::string authFailure; // core's message for the last wrong password, if any
-    for (PasswordSource* source : Candidates(purpose))
-    {
-        for (int attempt = 1; attempt <= source->Attempts(); ++attempt)
-        {
-            std::optional<algo::SecureString> password = source->Take({ profile, purpose, attempt });
-            if (!password)
-            {
-                if (source->Explicit())
-                {
-                    throw sdk::Error(sdk::ExitCode::NeedsInteraction, "no password on " + source->Describe());
-                }
-                break;
-            }
+    // The lock is taken once there is a password, and goes with a wrong one, before anyone is asked again.
+    return TryEach(_console, Candidates(purpose), { profile, purpose }, Quote(profile),
+                   [&](algo::SecureString& password) {
+                       core::FileLock lock = store.Lock(mode, _lockTimeout);
+                       std::optional<console::Spinner> spinner;
+                       if (_console.ErrIsTerminal())
+                       {
+                           spinner.emplace(_console, "Unlocking " + Quote(profile));
+                       }
+                       core::UnlockedVault vault = store.Open(lock, password);
+                       password.Clear();
+                       if (spinner)
+                       {
+                           spinner->Stop();
+                       }
+                       return OpenedVault{ std::move(lock), std::move(vault) };
+                   });
+}
 
-            core::FileLock lock = store.Lock(mode, _lockTimeout);
-            try
-            {
-                std::optional<console::Spinner> spinner;
-                if (_console.ErrIsTerminal())
-                {
-                    spinner.emplace(_console, "Unlocking " + Quote(profile));
-                }
-                core::UnlockedVault vault = store.Open(lock, *password);
-                password->Clear();
-                if (spinner)
-                {
-                    spinner->Stop();
-                }
-                return { std::move(lock), std::move(vault) };
-            }
-            catch (const core::AuthError& e)
-            {
-                lock.Release();
-                password->Clear();
-                authFailure = e.what();
-                if (source->Explicit() || source->Attempts() > 1)
-                {
-                    if (attempt < source->Attempts())
-                    {
-                        Notice(_console, "wrong password, try again");
-                        continue;
-                    }
-                    throw;
-                }
-                Notice(_console, "the password from " + source->Describe() + " does not open " + Quote(profile));
-                break;
-            }
-        }
-    }
-
-    if (!authFailure.empty())
-    {
-        throw core::AuthError(authFailure);
-    }
-    throw sdk::Error(sdk::ExitCode::NeedsInteraction,
-                     "cannot ask for the master password of " + Quote(profile) + ": there is no terminal",
-                     "pass it with --password-stdin or --password-fd N, or set password-command in pash.conf");
+OpenedCopy UnlockChain::OpenCopy(std::span<const std::byte> file, std::string_view profile, std::string_view origin,
+                                 const core::UnlockedVault& current)
+{
+    const std::string subject = Quote(profile) + " on " + std::string(origin);
+    return TryEach(_console, Candidates(PasswordPurpose::Copy), { profile, PasswordPurpose::Copy, 1, origin }, subject,
+                   [&](algo::SecureString& password) {
+                       std::optional<console::Spinner> spinner;
+                       if (_console.ErrIsTerminal())
+                       {
+                           spinner.emplace(_console, "Opening " + subject);
+                       }
+                       core::UnlockedVault copy = core::VaultStore::OpenBytes(file, password);
+                       const bool currentPassword = current.HasPassword(password);
+                       password.Clear();
+                       if (spinner)
+                       {
+                           spinner->Stop();
+                       }
+                       return OpenedCopy{ std::move(copy), currentPassword };
+                   });
 }
 
 algo::SecureString UnlockChain::NewPassword(std::string_view profile)

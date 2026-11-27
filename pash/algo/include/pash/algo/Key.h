@@ -69,6 +69,12 @@ public:
      */
     std::span<const std::byte, kSize> Bytes() const;
 
+    /** @brief The same key material, compared in constant time. Two empty keys are equal. */
+    friend bool operator==(const Key& lhs, const Key& rhs) noexcept
+    {
+        return lhs._bytes == rhs._bytes;
+    }
+
 private:
     friend struct detail::KeyAccess;
 

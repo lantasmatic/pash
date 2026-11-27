@@ -314,20 +314,24 @@ sdk::ExitCode Dispatcher::Run(const RegisteredCommand& entry, const std::vector<
     if (!transaction.Changed())
     {
         transaction.Commit();
-        return code;
     }
-    const core::SaveResult saved = grant.store->Save(grant.lock, unlocked);
-    if (!saved.backupError.empty())
+    else
     {
-        Warn(info.name, "the vault was saved, but not its backup: " + saved.backupError);
-    }
-    transaction.Commit();
+        const core::SaveResult saved = grant.store->Save(grant.lock, unlocked);
+        if (!saved.backupError.empty())
+        {
+            Warn(info.name, "the vault was saved, but not its backup: " + saved.backupError);
+        }
+        transaction.Commit();
 
-    // The command may have removed or moved the current group, or nodes that `$N` names.
-    if (_session.RevalidatePaths())
-    {
-        cwdMoved();
+        // The command may have removed or moved the current group, or nodes that `$N` names.
+        if (_session.RevalidatePaths())
+        {
+            cwdMoved();
+        }
     }
+    // What the command left for after the save, still under its lock (Context::AfterSave()).
+    context.RunAfterSave();
     return code;
 }
 

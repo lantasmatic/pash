@@ -184,6 +184,10 @@ public:
     std::map<std::string, std::string, std::less<>> settings; ///< The plugin settings of pash.conf.
     std::optional<std::chrono::milliseconds> idleTimeout;     ///< Auto-lock, as IdleTimeout() reports it.
 
+    /// Stands in for opening copies of the vault; empty means none can be opened.
+    std::function<VaultCopy(std::span<const std::byte>, std::string_view)> copies;
+    std::vector<std::function<void()>> afterSave; ///< What AfterSave() was given, for the test to run.
+
     Access Granted() const override
     {
         return _granted;
@@ -240,6 +244,22 @@ public:
     std::optional<std::chrono::milliseconds> IdleTimeout() const override
     {
         return idleTimeout;
+    }
+
+    VaultCopy OpenVaultCopy(std::span<const std::byte> file, std::string_view origin) override
+    {
+        Need(Access::Read);
+        if (!copies)
+        {
+            throw Error(ExitCode::Error, "no copies of the vault in tests");
+        }
+        return copies(file, origin);
+    }
+
+    void AfterSave(std::function<void()> action) override
+    {
+        Need(Access::Write);
+        afterSave.push_back(std::move(action));
     }
 
     std::string Output() const

@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -88,6 +89,21 @@ public:
     {
         return _header;
     }
+
+    /**
+     * @brief Open another copy of this vault, such as a version of it in git, with this vault's key.
+     * @return Nothing if the copy has another salt or other KDF parameters: it was saved under another password, or
+     * under this one set anew. Its password may still be this vault's (HasPassword()).
+     * @throws FormatError If it is not a vault this version can read. AuthError If it has this vault's salt and KDF
+     * parameters but the key does not open it: it is damaged.
+     */
+    std::optional<Vault> OpenCopy(std::span<const std::byte> file) const;
+
+    /**
+     * @brief Whether a password is this vault's: whether it derives this vault's key. As slow as unlocking; the keys
+     * are compared in constant time.
+     */
+    bool HasPassword(const algo::SecureString& password) const;
 
 private:
     friend class VaultStore;
@@ -161,6 +177,13 @@ public:
      * @throws NotFound If there is no vault. AuthError "wrong password or corrupted vault". FormatError, IoError
      */
     [[nodiscard]] UnlockedVault Open(const FileLock& lock, const algo::SecureString& password) const;
+
+    /**
+     * @brief Open a vault held in memory, such as a version of it in git, with a password: no file and no lock. It
+     * keeps its key, for OpenCopy() and HasPassword(); it is never saved.
+     * @throws FormatError If it is not a vault this version can read. AuthError "wrong password or corrupted vault".
+     */
+    [[nodiscard]] static UnlockedVault OpenBytes(std::span<const std::byte> file, const algo::SecureString& password);
 
     /**
      * @brief Pick up changes other processes saved, without asking for the password when it did not change. Any
