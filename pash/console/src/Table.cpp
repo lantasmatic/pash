@@ -98,7 +98,7 @@ void Table::Print(std::ostream& out) const
     }
 }
 
-void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width)
+void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::size_t width, const ColumnOptions& options)
 {
     const std::size_t count = items.size();
     if (count == 0)
@@ -127,12 +127,12 @@ void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::siz
     for (; rows <= count; ++rows)
     {
         const std::size_t columns = (count + rows - 1) / rows;
-        columnWidths.assign(columns, 0);
+        columnWidths.assign(columns, options.cellWidth);
         for (std::size_t i = 0; i < count; ++i)
         {
             columnWidths[i / rows] = std::max(columnWidths[i / rows], widths[i]);
         }
-        std::size_t total = 2 * (columns - 1);
+        std::size_t total = options.indent + 2 * (columns - 1);
         for (const std::size_t w : columnWidths)
         {
             total += w;
@@ -146,7 +146,7 @@ void PrintColumns(std::ostream& out, std::span<const ColumnItem> items, std::siz
     const ColorDepth depth = ColorOf(out);
     for (std::size_t r = 0; r < rows; ++r)
     {
-        std::string line;
+        std::string line(options.indent, ' ');
         for (std::size_t c = 0; c < columnWidths.size(); ++c)
         {
             const std::size_t i = c * rows + r;

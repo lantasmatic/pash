@@ -211,11 +211,26 @@ visible in `ps` and lands in shell history. PassBashPro's `-p`, `export <pw>` an
 
 ### 4.3 Help
 
-- `pash help` lists commands under headings: Navigation, Entries, Secrets, Profiles and
-  Shell (`sdk::category`), then any other category alphabetically. Each line shows aliases and
-  notes such as `needs unlock`, `interactive shell only` or `asks to confirm`. Plugins that
-  failed to load are summarised at the bottom. Inside a nested shell it lists only what is
-  offered there.
+- `pash help` lists the names of the commands, without aliases or descriptions, so that the
+  list fits in a window. They come under headings: Navigation, Entries, Secrets, Profiles and
+  Shell (`sdk::category`), then any other category alphabetically. Under each heading the names
+  are sorted and laid out in columns, down then across, as wide as the terminal (80 elsewhere,
+  pipes included). Every heading uses the same column width, that of the widest name, so the
+  names line up from one heading to the next. Plugins that failed to load are summarised at the
+  bottom. Inside a nested shell it lists only what is offered there.
+- Each name shows whether the command can run now:
+
+  | State | Without color | With color |
+  |---|---|---|
+  | Runs as it is | `name` | plain |
+  | Asks for the master password first: it reads or writes the vault and the vault is locked, or it always asks (`CommandFlag::Reauth`, as `passwd`) | `name*` | yellow |
+  | Not available here: interactive shell only, needs a terminal, or needs a profile and none resolves | `(name)` | dim |
+
+  With color the names are only colored; the symbols are for output without it. A legend
+  line explains the states that appear. The state comes from the access and flags a command
+  declares, so a command that needs more for some arguments (`git sync`, `clip ENTRY`) shows
+  what it always needs. `help <cmd>` lists everything as notes, such as `needs unlock, writes`
+  or `asks to confirm`.
 - `pash help <cmd>` and `pash <cmd> --help` show the same text. The shell renders it from the
   command's argument spec (with CLI11's formatter, inside the shell), so every command looks the
   same and rendering help runs no plugin code.
@@ -2041,7 +2056,7 @@ Unix, `plugins` on Windows.
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
 | `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
-| `passwd [--rehash]` | None | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
+| `passwd [--rehash]` | None, Reauth | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
 | `cd [GROUP\|-]` | Read, ReplOnly | No argument: the root. `-`: the previous group, which it prints. |
 | `pwd` | None, ReplOnly | |
 | `clip [ENTRY] [FIELD]` (copy), `clip -r N`, `clip --text TEXT`, `clip --clear` | None, Read for a field; EntryScoped | The clipboard, cleared after `clipboard-clear` seconds (§4.6) |

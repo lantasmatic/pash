@@ -7,6 +7,7 @@
 #include "console/FakeTerminal.h"
 
 #include <pash/console/History.h>
+#include <pash/console/Style.h>
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
 #include <pash/sdk/Version.h>
@@ -384,19 +385,20 @@ TEST_CASE("help knows where it runs")
     ShellFixture f;
     CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "Usage: pash [OPTIONS] COMMAND [ARGS...]"));
-    CHECK(Contains(f.Out(), "exit, quit, q"));
-    CHECK(Contains(f.Out(), "[interactive shell only]"));
-    CHECK(Contains(f.Out(), "unlock"));
+    CHECK(Contains(f.Out(), "(exit)"));
+    CHECK(Contains(f.Out(), "(unlock)"));
+    CHECK_FALSE(Contains(f.Out(), "quit")); // names only
 
     f.ClearOutput();
     CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
-    CHECK_FALSE(Contains(f.Out(), "interactive shell only"));
+    CHECK(Contains(f.Out(), "  exit "));
+    CHECK_FALSE(Contains(f.Out(), "(exit)"));
 
     f.ClearOutput();
     const DispatchMode nested = DispatchMode::Nested(sdk::CommandFlag::EntryScoped);
     CHECK(f.Run({ "help" }, nested) == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "Commands of this nested shell"));
-    CHECK(Contains(f.Out(), "exit, quit, q"));
+    CHECK(Contains(f.Out(), "exit"));
     CHECK_FALSE(Contains(f.Out(), "profile"));
     CHECK_FALSE(Contains(f.Out(), "version"));
     CHECK(f.Run({ "help", "profile" }, nested) == sdk::ExitCode::Usage);
@@ -431,6 +433,69 @@ TEST_CASE("version and help show the author and the copyright")
     f.ClearOutput();
     CHECK(f.Run({ "help" }, DispatchMode::Nested(sdk::CommandFlag::EntryScoped)) == sdk::ExitCode::Ok);
     CHECK_FALSE(Contains(f.Out(), "Copyright"));
+}
+
+TEST_CASE("help lists names only, in columns that line up across headings")
+{
+    // 80 columns, as output is not a terminal, and no color, so symbols mark the names. No profile: nothing that
+    // needs one can run, and nothing asks for the master password.
+    ShellFixture f;
+    CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "Usage: pash [OPTIONS] COMMAND [ARGS...]\n"
+                     "\n"
+                     "Navigation:\n"
+                     "  (cd)       (pwd)\n"
+                     "\n"
+                     "Secrets:\n"
+                     "  clip\n"
+                     "\n"
+                     "Profiles:\n"
+                     "  (passwd)   profile\n"
+                     "\n"
+                     "Shell:\n"
+                     "  (clear)    (exit)     help       (lock)     (set)      (unset)\n"
+                     "  config     (flush)    (history)  plugins    (unlock)   version\n"
+                     "\n"
+                     "(name) not available here\n"
+                     "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n"
+                     "\n" PASH_COPYRIGHT "\n");
+}
+
+TEST_CASE("help marks what asks for the master password, until the vault is unlocked")
+{
+    ShellFixture f({ "password1" });
+    f.home.CreateProfile("alice", "password1");
+    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "\nNavigation:\n  cd*      pwd\n"));
+    CHECK(Contains(f.Out(), "  config   flush    history  plugins  unlock*  version\n"));
+    CHECK(Contains(f.Out(), "  passwd*  profile\n"));
+    CHECK(Contains(f.Out(), "\n* asks for the master password\nRun 'help COMMAND'"));
+    CHECK_FALSE(Contains(f.Out(), "not available here"));
+    CHECK(f.source->requests.empty()); // help never asks
+
+    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
+    f.ClearOutput();
+    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "\nNavigation:\n  cd       pwd\n")); // as wide as passwd*, still
+    CHECK(Contains(f.Out(), " unlock "));
+    CHECK(Contains(f.Out(), "  passwd*  profile\n")); // passwd always asks for the current password
+    CHECK(Contains(f.Out(), "\n* asks for the master password\n"));
+}
+
+TEST_CASE("with color, help colors the names and shows no symbols")
+{
+    ShellFixture f({}, { "--color", "always" });
+    f.home.CreateProfile("alice", "password1");
+    CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
+    const console::ColorDepth depth = console::ColorOf(f.fake.out);
+    REQUIRE(depth != console::ColorDepth::None);
+    const std::string out = f.Out();
+    CHECK(Contains(out, console::Paint("exit", console::styles::Muted, depth)));
+    CHECK(Contains(out, console::Paint("passwd", console::Style().Fg(console::color::Yellow), depth)));
+    CHECK(Contains(out, ": asks for the master password"));
+    CHECK(Contains(out, ": not available here"));
+    CHECK_FALSE(Contains(out, "(exit)"));
+    CHECK_FALSE(Contains(out, "*"));
 }
 
 TEST_CASE("clip copies a field: the first sensitive one, or the one named")
@@ -504,10 +569,10 @@ TEST_CASE("help groups commands under their headings, in a fixed order")
     CHECK(navigation < secrets);
     CHECK(secrets < profiles);
     CHECK(profiles < shell);
-    CHECK(out.find("  cd ") > navigation);
-    CHECK(out.find("  cd ") < secrets);
-    CHECK(out.find("  clip, copy ") > secrets);
-    CHECK(out.find("  set ") > shell);
+    CHECK(out.find("(cd)") > navigation);
+    CHECK(out.find("(cd)") < secrets);
+    CHECK(out.find("  clip\n") > secrets);
+    CHECK(out.find("(set)") > shell);
     CHECK_FALSE(Contains(out, "Built-in:"));
 }
 

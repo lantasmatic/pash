@@ -470,7 +470,9 @@ namespace pash::shell::builtins
 
 // ---------- passwd
 
-PasswdCommand::PasswdCommand() : BuiltinCommand("passwd", category::Profiles, kPasswdHelp, {})
+// Reauth, so `help` shows that it always asks for the current password. It asks itself: at None, Ensure() skips it.
+PasswdCommand::PasswdCommand()
+    : BuiltinCommand("passwd", category::Profiles, kPasswdHelp, {}, sdk::Access::None, sdk::CommandFlag::Reauth)
 {
 }
 

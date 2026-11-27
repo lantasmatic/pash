@@ -185,7 +185,11 @@ pash_add_cli_test(global-help ARGS --help EXPECT_CODE 0 EXPECT_STDOUT "--no-plug
 pash_add_cli_test(no-command ARGS EXPECT_CODE 2 EXPECT_STDERR "no command given")
 pash_add_cli_test(unknown-option ARGS --bogus EXPECT_CODE 2 EXPECT_STDERR "unknown option '--bogus'")
 pash_add_cli_test(unknown-command ARGS helo EXPECT_CODE 2 EXPECT_STDERR "did you mean 'help'")
-pash_add_cli_test(help-lists-builtins ARGS help EXPECT_CODE 0 EXPECT_STDOUT "plugins +List plugins")
+pash_add_cli_test(help-lists-builtins ARGS help EXPECT_CODE 0 EXPECT_STDOUT "plugins" REJECT_STDOUT "List plugins")
+# Names marked by symbols without color, and only colored with it
+pash_add_cli_test(help-marks-without-color ARGS help EXPECT_CODE 0 EXPECT_STDOUT "\\(exit\\)")
+pash_add_cli_test(help-color-without-symbols ARGS --color always help EXPECT_CODE 0 EXPECT_STDOUT "not available here"
+                  REJECT_STDOUT "\\(exit\\)")
 pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "unknown command 'nope'")
 
 # Author and copyright: under the version, and at the end of the help
@@ -287,7 +291,7 @@ pash_add_cli_test(bad-register-isolated ARGS plugins EXPECT_CODE 0
                   EXPECT_STDOUT "failed +test-bad-register.*failed to register" WITH_TEST_PLUGINS)
 pash_add_cli_test(bad-register-rolled-back ARGS test-half-registered EXPECT_CODE 2 EXPECT_STDERR "unknown command"
                   WITH_TEST_PLUGINS)
-pash_add_cli_test(builtins-not-shadowed ARGS help EXPECT_CODE 0 EXPECT_STDOUT "List commands"
+pash_add_cli_test(builtins-not-shadowed ARGS help EXPECT_CODE 0 EXPECT_STDOUT "^Usage: pash \\[OPTIONS\\] COMMAND"
                   EXPECT_STDERR "command 'help' is already registered by 'builtins'" WITH_TEST_PLUGINS)
 
 # The session pipeline: profiles, access levels and modes (ARCHITECTURE.md §5)
