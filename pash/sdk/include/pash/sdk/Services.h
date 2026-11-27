@@ -9,6 +9,7 @@
 #include "pash/sdk/Access.h"
 #include "pash/sdk/ExitCode.h"
 #include "pash/sdk/Export.h"
+#include "pash/sdk/Profile.h"
 
 #include <pash/core/VaultPath.h>
 
@@ -16,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -107,6 +109,33 @@ struct ProcessResult
 };
 
 /**
+ * @brief A profile being put together in a directory of its own, such as by `git clone`, which becomes a profile only
+ * when it is published (Services::DraftProfile()).
+ * @details Until then nothing lists, picks or opens it. A draft destroyed unpublished is removed, with everything in
+ * it, so a failure leaves nothing behind.
+ */
+class PASH_SDK_API ProfileDraft
+{
+public:
+    virtual ~ProfileDraft();
+
+    /// The name it will have.
+    virtual const std::string& Name() const = 0;
+
+    /// Where to put it together: empty at first, and private to the user.
+    virtual const std::filesystem::path& Directory() const = 0;
+
+    /**
+     * @brief Make it the profile Name(), if it holds one: a vault pash can read, without the files that belong to the
+     * device a vault is on (`pash.lock`, `pash.db.bak`).
+     * @details The name is checked again, since another profile may have taken it meanwhile. Afterwards the draft is
+     * done: destroying it changes nothing.
+     * @throws core::Error If it is not a profile, or the name is taken; the draft is still there to remove.
+     */
+    virtual ProfileInfo Publish() = 0;
+};
+
+/**
  * @brief A nested shell scoped to one entry, for plugins that want one (ARCHITECTURE.md §5.7).
  */
 struct NestedShellSpec
@@ -146,6 +175,13 @@ public:
      * longer than `limit` bytes.
      */
     virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;
+
+    /**
+     * @brief Start a new profile (ProfileDraft). Needs no profile access: the profile does not exist yet.
+     * @throws core::InvalidName If the name is not a profile name; core::AlreadyExists If a profile has it, also when
+     * only its case differs; core::IoError
+     */
+    virtual std::unique_ptr<ProfileDraft> DraftProfile(std::string_view name) = 0;
 
     /**
      * @brief This device's name: its host name up to the first dot, as the prompt's `\h` shows it. Empty if the

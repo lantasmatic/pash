@@ -13,6 +13,7 @@
 #include <iterator>
 #include <span>
 #include <system_error>
+#include <utility>
 
 namespace pash::plugins::git
 {
@@ -189,8 +190,12 @@ void RemoveTree(const std::filesystem::path& path) noexcept
 
 // ---------- Repo
 
-Repo::Repo(sdk::Context& ctx)
-    : _ctx(ctx), _profile(ctx.GetProfile()),
+Repo::Repo(sdk::Context& ctx) : Repo(ctx, ctx.GetProfile())
+{
+}
+
+Repo::Repo(sdk::Context& ctx, sdk::ProfileInfo profile)
+    : _ctx(ctx), _profile(std::move(profile)),
       _git(ctx, _profile.directory, Scope::Repository, CommitIdentity(ctx, _profile.name))
 {
 }
@@ -390,13 +395,18 @@ std::vector<std::filesystem::path> Repo::WriteSetupFiles() const
             created.push_back(file);
         }
     }
+    WriteInfoAttributes();
+    return created;
+}
+
+void Repo::WriteInfoAttributes() const
+{
     const std::filesystem::path info = Directory() / ".git" / "info";
     std::filesystem::create_directories(info);
     if (ReadText(info / "attributes") != kInfoAttributesFile)
     {
         WriteText(info / "attributes", kInfoAttributesFile);
     }
-    return created;
 }
 
 std::vector<std::string> Repo::TrackedPaths()

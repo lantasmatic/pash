@@ -41,9 +41,22 @@ bool HaveGit()
         return;                                                                                                        \
     }
 
-std::filesystem::path Dir(const CommandFixture& f)
+std::filesystem::path Dir(const CommandFixture& f, std::string_view profile = "alice")
 {
-    return f.home.dir / "vault" / "alice";
+    return f.home.dir / "vault" / std::string(profile);
+}
+
+/// What is in a data home's vault/ directory, hidden drafts included.
+std::vector<std::string> VaultRootEntries(const CommandFixture& f)
+{
+    std::vector<std::string> names;
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(f.home.dir / "vault", error))
+    {
+        names.push_back(entry.path().filename().string());
+    }
+    std::sort(names.begin(), names.end());
+    return names;
 }
 
 /**
@@ -112,11 +125,11 @@ struct Remote
     }
 };
 
-/// A second device: the remote's main cloned into an empty data home, as `git clone` will do it.
+/// A second device: the remote's vault cloned as alice into an empty data home.
 void CloneInto(CommandFixture& device, const Remote& remote)
 {
-    REQUIRE(platform::CreatePrivateDirectory(device.home.dir / "vault"));
-    Git(device.programs.gitConfig, { "clone", "-q", "-b", "main", remote.path.string(), Dir(device).string() });
+    REQUIRE(device.Run({ "git", "clone", remote.path.string(), "alice" }) == sdk::ExitCode::Ok);
+    device.ClearOutput();
 }
 
 /// The first device: alice's vault, shared on the remote.
@@ -542,6 +555,84 @@ TEST_CASE("git remote shows, sets and removes the remote, credentials masked")
     CHECK(f.Run({ "git", "remote", "--remove" }) == sdk::ExitCode::Ok);
     CHECK(f.Run({ "git", "remote", "--remove" }) == sdk::ExitCode::Error);
     CHECK(f.Run({ "git", "remote", "x", "--remove" }) == sdk::ExitCode::Usage);
+}
+
+TEST_CASE("git clone makes a profile of the remote's vault, named after the URL by default")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote; // its HEAD names master, while pash pushes main
+    CommandFixture a(FillVault, NoTerminal());
+    Share(a, remote);
+    CommandFixture b({}, SecondDevice());
+
+    CHECK(b.Run({ "git", "clone", remote.path.string() }) == sdk::ExitCode::Ok);
+    CHECK(b.Err() ==
+          "pash: cloned profile 'remote' from '" + remote.path.string() + "'\npash: use it with: pash -u remote ls\n");
+    CHECK(VaultRootEntries(b) == std::vector<std::string>{ "remote" });
+    CHECK(Git(b.programs.gitConfig,
+              { "-C", Dir(b, "remote").string(), "rev-parse", "--abbrev-ref", "main@{upstream}" }) == "origin/main");
+    b.ClearOutput();
+    CHECK(b.Run({ "ls", "/work" }) == sdk::ExitCode::Ok); // the only profile: picked, and opened with the password
+    CHECK(b.Out().find("github") != std::string::npos);
+    CHECK(b.Run({ "git", "status" }) == sdk::ExitCode::Ok);
+    CHECK(b.Out().find("sync    up to date (as of the last fetch)") != std::string::npos);
+
+    // A remote whose HEAD names the vault's branch; in the shell, the hint says how to switch to it.
+    Git(remote.dir / "gitconfig", { "--git-dir", remote.path.string(), "symbolic-ref", "HEAD", "refs/heads/main" });
+    b.ClearOutput();
+    CHECK(b.Repl({ "git", "clone", remote.path.string(), "work" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err().find("pash: use it with: profile use work\n") != std::string::npos);
+    CHECK(std::filesystem::exists(Dir(b, "work") / "pash.db"));
+    CHECK(std::filesystem::exists(Dir(b, "work") / ".git" / "info" / "attributes"));
+}
+
+TEST_CASE("a clone that fails leaves nothing behind")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    CommandFixture b({}, SecondDevice());
+    const auto clone = [&](std::vector<std::string> args) {
+        b.ClearOutput();
+        args.insert(args.begin(), { "git", "clone" });
+        return b.Run(args);
+    };
+
+    CHECK(clone({ remote.path.string(), "bob" }) == sdk::ExitCode::Error); // nothing shared there yet
+    CHECK(b.Err().find("the remote holds no vault yet") != std::string::npos);
+    CHECK(clone({ (remote.dir / "missing.git").string(), "bob" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("git clone failed") != std::string::npos);
+    CHECK(clone({ "ext::sh -c touch% /tmp/pwned", "bob" }) == sdk::ExitCode::Usage);
+    CHECK(clone({ (remote.dir / "my.vault.git").string() }) == sdk::ExitCode::Usage);
+    CHECK(b.Err().find("the URL does not end in a profile name") != std::string::npos);
+    CHECK(b.Err().find("hint: give one: git clone URL PROFILE") != std::string::npos);
+    CHECK(VaultRootEntries(b).empty());
+
+    // Something else than a vault, or with this device's files in it.
+    Share(a, remote);
+    {
+        std::ofstream(Dir(a) / "pash.lock") << "";
+    }
+    In(a, { "add", "-f", "pash.lock" });
+    In(a, { "commit", "-q", "-m", "Share the lock" });
+    In(a, { "push", "-q", "origin", "main" });
+    CHECK(clone({ remote.path.string(), "bob" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("'pash.lock' came with the vault of profile 'bob'") != std::string::npos);
+
+    {
+        std::ofstream(Dir(a) / "pash.db", std::ios::binary | std::ios::trunc) << "not a vault";
+    }
+    In(a, { "commit", "-q", "-am", "Break it" });
+    In(a, { "push", "-q", "origin", "main" });
+    CHECK(clone({ remote.path.string(), "bob" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("the vault on origin/main cannot be used: not a pash vault") != std::string::npos);
+    CHECK(VaultRootEntries(b).empty());
+
+    // A name that is taken, also in another case.
+    b.home.CreateProfile("bob", "password1");
+    CHECK(clone({ remote.path.string(), "BOB" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("profile 'bob' already exists") != std::string::npos);
+    CHECK(VaultRootEntries(b) == std::vector<std::string>{ "bob" });
 }
 
 TEST_CASE("git through a stand-in: interrupted, and a program that is not there")

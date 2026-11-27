@@ -50,6 +50,11 @@ public:
      */
     explicit Repo(sdk::Context& ctx);
 
+    /**
+     * @brief Another profile's directory: one being cloned, which is no profile yet.
+     */
+    Repo(sdk::Context& ctx, sdk::ProfileInfo profile);
+
     sdk::Context& Context() noexcept
     {
         return _ctx;
@@ -143,6 +148,9 @@ public:
      * @return The files it created in the working tree.
      */
     std::vector<std::filesystem::path> WriteSetupFiles() const;
+
+    /// Write `.git/info/attributes` if it differs: what a clone needs before its first checkout.
+    void WriteInfoAttributes() const;
 
     /// The paths git keeps: pash.db, archive/, .gitignore, .gitattributes, as far as they exist or are tracked.
     std::vector<std::string> TrackedPaths();

@@ -1,5 +1,7 @@
 #include "ServicesImpl.h"
 
+#include "ProfileStore.h"
+
 #include <pash/algo/SecureString.h>
 #include <pash/console/Secret.h>
 #include <pash/console/Text.h>
@@ -69,6 +71,60 @@ private:
     std::string& _text;
 };
 
+/**
+ * @brief A staging directory of the ProfileStore, removed unless it is published.
+ */
+class Draft final : public sdk::ProfileDraft
+{
+public:
+    Draft(const ProfileStore& store, std::string name)
+        : _store(store), _name(std::move(name)), _directory(store.CreateStaging(_name))
+    {
+    }
+
+    Draft(const Draft&) = delete;
+    Draft& operator=(const Draft&) = delete;
+
+    ~Draft() override
+    {
+        if (!_published)
+        {
+            try
+            {
+                platform::RemoveTree(_directory);
+            }
+            catch (const std::exception&)
+            {
+                // Left behind, hidden: List() never shows it.
+            }
+        }
+    }
+
+    const std::string& Name() const override
+    {
+        return _name;
+    }
+
+    const std::filesystem::path& Directory() const override
+    {
+        return _directory;
+    }
+
+    sdk::ProfileInfo Publish() override
+    {
+        const ProfileEntry entry = _store.Publish(_directory, _name);
+        _published = true;
+        const core::VaultStore store(entry.directory);
+        return { entry.name, store.Directory(), store.DatabaseFile() };
+    }
+
+private:
+    const ProfileStore& _store;
+    std::string _name;
+    std::filesystem::path _directory;
+    bool _published = false;
+};
+
 platform::ChildStream ToChildStream(sdk::ProcessStream stream) noexcept
 {
     return stream == sdk::ProcessStream::Inherit ? platform::ChildStream::Inherit : platform::ChildStream::Null;
@@ -114,6 +170,20 @@ void ServicesImpl::SetInputReader(InputReader reader)
 void ServicesImpl::SetSpawner(platform::Spawner spawner)
 {
     _spawn = std::move(spawner);
+}
+
+void ServicesImpl::SetProfiles(const ProfileStore* profiles) noexcept
+{
+    _profiles = profiles;
+}
+
+std::unique_ptr<sdk::ProfileDraft> ServicesImpl::DraftProfile(std::string_view name)
+{
+    if (!_profiles)
+    {
+        throw sdk::Error(sdk::ExitCode::Error, "profiles cannot be created here");
+    }
+    return std::make_unique<Draft>(*_profiles, std::string(name));
 }
 
 std::string ServicesImpl::DeviceName()

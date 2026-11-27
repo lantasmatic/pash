@@ -13,6 +13,9 @@ namespace pash::plugins::git
 /// `git init [URL]`: make the profile a repository of its own, and commit the vault.
 sdk::ExitCode Init(sdk::Context& ctx, const sdk::Arguments& args);
 
+/// `git clone URL [PROFILE]`: a new profile from a vault shared on a remote. Needs no profile.
+sdk::ExitCode Clone(sdk::Context& ctx, const sdk::Arguments& args);
+
 /// `git remote [URL | --remove]`: show, set or remove `origin`.
 sdk::ExitCode Remote(sdk::Context& ctx, const sdk::Arguments& args);
 

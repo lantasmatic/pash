@@ -85,6 +85,25 @@ public:
     std::filesystem::path CreateDirectory(std::string_view name) const;
 
     /**
+     * @brief An empty directory, private to the user, where a new profile is put together, such as by `git clone`.
+     * @details Named `.pash-new-<name>-<random>` in `vault/`: List() never shows it, and nothing finds it as a
+     * profile until Publish() moves it into place. It is on the same filesystem, so that is one rename.
+     * @throws core::InvalidName, core::AlreadyExists (also for a name that differs only in case), core::IoError
+     */
+    std::filesystem::path CreateStaging(std::string_view name) const;
+
+    /**
+     * @brief Make a staging directory the profile `name`, if what it holds is a profile: `pash.db` must be a vault
+     * file pash can read (core::VaultStore::Inspect()), not a link, and neither `pash.lock` nor `pash.db.bak` may be
+     * there, since those are this device's and never come with a vault.
+     * @details The name is checked again, as another profile may have taken it meanwhile. The rename is retried for a
+     * while on Windows, where scanners briefly hold new files open.
+     * @throws core::NotFound If there is no vault; core::FormatError If it is not one; core::AlreadyExists;
+     * core::InvalidOperation for this device's files; core::IoError
+     */
+    ProfileEntry Publish(const std::filesystem::path& staging, std::string_view name) const;
+
+    /**
      * @brief Rename a profile's directory. The caller makes sure no pash process holds its lock (on Windows a
      * directory with an open lock file cannot be renamed).
      * @details Changing only the case of a name is allowed.

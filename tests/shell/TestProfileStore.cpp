@@ -134,3 +134,63 @@ TEST_CASE("RemoveDirectory removes the profile with everything in it")
     CHECK(home.profiles.List().empty());
     CHECK_THROWS_AS(home.profiles.RemoveDirectory("alice"), core::NotFound);
 }
+
+TEST_CASE("a staging directory is private and hidden, and publishing it checks what it holds")
+{
+    TestHome home;
+    home.CreateProfile("alice", "password1");
+    CHECK_THROWS_AS((void)home.profiles.CreateStaging("a b"), core::InvalidName);
+    CHECK_THROWS_AS((void)home.profiles.CreateStaging("ALICE"), core::AlreadyExists);
+
+    const std::filesystem::path staging = home.profiles.CreateStaging("bob");
+    CHECK(std::filesystem::is_directory(staging));
+    CHECK(std::filesystem::is_empty(staging));
+    CHECK(staging.parent_path() == home.profiles.Root());
+    CHECK(staging.filename().string().starts_with(".pash-new-bob-"));
+#ifdef PASH_PLATFORM_POSIX
+    struct stat info = {};
+    REQUIRE(stat(staging.c_str(), &info) == 0);
+    CHECK((info.st_mode & 0777) == 0700);
+#endif
+    CHECK(Names(home.profiles.List()) == std::vector<std::string>{ "alice" });
+    CHECK_FALSE(home.profiles.Find("bob"));
+    CHECK(home.profiles.CreateStaging("bob") != staging); // two at a time do not meet
+
+    CHECK_THROWS_AS((void)home.profiles.Publish(staging, "bob"), core::NotFound);
+    {
+        std::ofstream(staging / "pash.db") << "not a vault";
+    }
+    CHECK_THROWS_AS((void)home.profiles.Publish(staging, "bob"), core::FormatError);
+
+    std::filesystem::copy_file(home.profiles.DirectoryOf("alice") / "pash.db", staging / "pash.db",
+                               std::filesystem::copy_options::overwrite_existing);
+    {
+        std::ofstream(staging / "pash.lock"); // this device's, never part of a vault
+    }
+    CHECK_THROWS_AS((void)home.profiles.Publish(staging, "bob"), core::InvalidOperation);
+    std::filesystem::remove(staging / "pash.lock");
+    CHECK_THROWS_AS((void)home.profiles.Publish(staging, "Alice"), core::AlreadyExists);
+    CHECK(std::filesystem::is_directory(staging)); // refused: still there, for the caller to remove
+
+    const ProfileEntry bob = home.profiles.Publish(staging, "bob");
+    CHECK(bob.name == "bob");
+    CHECK(bob.state == ProfileState::Ready);
+    CHECK(bob.directory == home.profiles.DirectoryOf("bob"));
+    CHECK_FALSE(std::filesystem::exists(staging));
+    CHECK(Names(home.profiles.List()) == std::vector<std::string>{ "alice", "bob" });
+}
+
+TEST_CASE("RemoveDirectory removes read-only files, as git makes them")
+{
+    TestHome home;
+    home.CreateProfile("alice", "password1");
+    const std::filesystem::path objects = home.profiles.DirectoryOf("alice") / ".git" / "objects" / "ab";
+    std::filesystem::create_directories(objects);
+    {
+        std::ofstream(objects / "cdef") << "object";
+    }
+    std::filesystem::permissions(objects / "cdef", std::filesystem::perms::owner_read,
+                                 std::filesystem::perm_options::replace);
+    home.profiles.RemoveDirectory("alice");
+    CHECK_FALSE(std::filesystem::exists(home.profiles.DirectoryOf("alice")));
+}

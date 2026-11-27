@@ -3,6 +3,7 @@
 Share a profile's vault between devices through a git remote. The vault is the encrypted `pash.db`, so git and the remote only ever see ciphertext, and none of these commands asks for the master password. Only the subcommands below exist; git's own are not passed through.
 
 - `git init [URL]` makes the profile directory a git repository of its own and commits the vault. With a URL, that is the remote to share it on.
+- `git clone URL [PROFILE]` makes a new profile of a vault shared on a remote, as on a second device; by default the profile is named after the URL's last part, without `.git`. The clone is put together in a hidden directory and becomes a profile only once its vault is checked, so a failed clone leaves nothing behind. It needs no profile, and asks for no password: the vault opens with the master password it was shared with.
 - `git remote [URL]` shows the remote, credentials masked, or sets it; `git remote --remove` removes it. A local path is made absolute.
 - `git status` shows the branch, the remote, whether the vault changed since the last commit, and how far this device and the remote are apart, as of the last fetch. It never goes to the network.
 - `git log [-n N]` shows the vault's history: commit, time (UTC) and message.

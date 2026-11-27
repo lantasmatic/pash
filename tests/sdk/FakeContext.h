@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -134,6 +135,11 @@ public:
             out.Clear();
             throw Error(ExitCode::Error, "the input is too long");
         }
+    }
+
+    std::unique_ptr<ProfileDraft> DraftProfile(std::string_view) override
+    {
+        throw Error(ExitCode::Error, "no new profiles in tests");
     }
 
     std::string DeviceName() override

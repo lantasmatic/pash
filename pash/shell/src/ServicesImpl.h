@@ -7,12 +7,16 @@
 
 #include "platform/Platform.h"
 
+#include <memory>
+
 #include <pash/sdk/Services.h>
 
 #include <functional>
 
 namespace pash::shell
 {
+
+class ProfileStore;
 
 /**
  * @brief Shell-wide services. Commands reach them through their Context, which adds the per-dispatch checks
@@ -53,6 +57,11 @@ public:
     void SetSpawner(platform::Spawner spawner);
 
     /**
+     * @brief Where DraftProfile() puts new profiles, or null for nowhere. Not owned.
+     */
+    void SetProfiles(const ProfileStore* profiles) noexcept;
+
+    /**
      * @throws sdk::Error If there is no clipboard.
      */
     sdk::Clipboard& GetClipboard() override;
@@ -65,6 +74,11 @@ public:
     bool ReadInputLine(console::SecretSink& out) override;
 
     void ReadInput(console::SecretSink& out, std::size_t limit) override;
+
+    /**
+     * @throws sdk::Error If there is no profile store.
+     */
+    std::unique_ptr<sdk::ProfileDraft> DraftProfile(std::string_view name) override;
 
     std::string DeviceName() override;
 
@@ -80,6 +94,7 @@ private:
     NestedRunner _nested;
     InputReader _input;
     platform::Spawner _spawn;
+    const ProfileStore* _profiles = nullptr;
 };
 
 } // namespace pash::shell

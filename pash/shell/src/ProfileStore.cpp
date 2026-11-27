@@ -4,12 +4,17 @@
 
 #include "platform/Platform.h"
 
+#include <pash/algo/Random.h>
 #include <pash/console/Text.h>
 #include <pash/core/Error.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <chrono>
+#include <cstddef>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 namespace pash::shell
@@ -166,6 +171,78 @@ std::filesystem::path ProfileStore::CreateDirectory(std::string_view name) const
     return directory;
 }
 
+std::filesystem::path ProfileStore::CreateStaging(std::string_view name) const
+{
+    ValidateName(name);
+    if (const auto existing = FindIgnoringCase(name))
+    {
+        throw core::AlreadyExists("profile " + Quote(existing->name) + " already exists");
+    }
+    CreatePrivateDirectories(_root);
+
+    std::array<std::byte, 8> random{};
+    algo::RandomBytes(random);
+    std::string suffix;
+    for (const std::byte b : random)
+    {
+        constexpr std::string_view kHex = "0123456789abcdef";
+        suffix += kHex[static_cast<unsigned>(b) >> 4];
+        suffix += kHex[static_cast<unsigned>(b) & 0x0f];
+    }
+    const std::filesystem::path staging = _root / (".pash-new-" + std::string(name) + "-" + suffix);
+    if (!platform::CreatePrivateDirectory(staging))
+    {
+        throw core::AlreadyExists("the directory '" + staging.string() + "' is there already");
+    }
+    return staging;
+}
+
+ProfileEntry ProfileStore::Publish(const std::filesystem::path& staging, std::string_view name) const
+{
+    ValidateName(name);
+    std::error_code error;
+    const std::filesystem::path vault = staging / core::VaultStore::kDatabaseName;
+    const std::filesystem::file_status status = std::filesystem::symlink_status(vault, error);
+    if (!std::filesystem::exists(status))
+    {
+        throw core::NotFound("there is no vault to make profile " + Quote(name) + " of");
+    }
+    if (!std::filesystem::is_regular_file(status))
+    {
+        throw core::InvalidOperation("the vault of profile " + Quote(name) + " is not a plain file");
+    }
+    (void)core::VaultStore(staging).Inspect();
+    for (const std::string_view own : { core::VaultStore::kLockName, core::VaultStore::kBackupName })
+    {
+        if (std::filesystem::exists(std::filesystem::symlink_status(staging / own, error)))
+        {
+            throw core::InvalidOperation("'" + std::string(own) + "' came with the vault of profile " + Quote(name) +
+                                         ", but it belongs to the device a vault is on");
+        }
+    }
+    if (const auto existing = FindIgnoringCase(name))
+    {
+        throw core::AlreadyExists("profile " + Quote(existing->name) + " already exists");
+    }
+
+    const std::filesystem::path target = DirectoryOf(name);
+    error.clear();
+    std::filesystem::rename(staging, target, error);
+#ifdef PASH_PLATFORM_WINDOWS
+    for (int attempt = 0; error && attempt < 20; ++attempt)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        error.clear();
+        std::filesystem::rename(staging, target, error);
+    }
+#endif
+    if (error)
+    {
+        throw Failure("rename", staging, error);
+    }
+    return Describe(std::string(name));
+}
+
 void ProfileStore::Rename(std::string_view from, std::string_view to) const
 {
     ValidateName(to);
@@ -212,12 +289,8 @@ void ProfileStore::RemoveDirectory(std::string_view name) const
     {
         throw core::NotFound("no profile named " + Quote(name));
     }
-    std::error_code error;
-    std::filesystem::remove_all(profile->directory, error);
-    if (error)
-    {
-        throw Failure("remove", profile->directory, error);
-    }
+    // A git clone has read-only files.
+    platform::RemoveTree(profile->directory);
 }
 
 std::string ProfileStore::NameList() const

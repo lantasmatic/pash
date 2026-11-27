@@ -97,6 +97,13 @@ std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& en
 bool CreatePrivateDirectory(const std::filesystem::path& directory);
 
 /**
+ * @brief Remove a directory and everything in it, read-only files too: git makes its objects read-only, and Windows
+ * does not delete such files as they are. Symbolic links are removed, never followed. Nothing if it does not exist.
+ * @throws core::IoError If something cannot be removed.
+ */
+void RemoveTree(const std::filesystem::path& directory);
+
+/**
  * @brief Read one line from a file descriptor, byte by byte and unbuffered, straight into a sink.
  * @details Nothing is read past the line feed, so the rest of the stream stays for whoever reads it next. The line
  * feed and a carriage return before it are not stored. The byte buffer is wiped.
