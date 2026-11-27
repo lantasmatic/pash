@@ -52,6 +52,11 @@ Tests never touch your own data:
 - Integration tests never reach a terminal prompt, which would wait forever on a machine with a
   controlling terminal. Passwords come from `--password-stdin`, and destructive steps pass
   `--yes` or `-f`. The prompts themselves are tested against a fake terminal.
+- The `git` plugin is tested against real git (`unit-commands-git`, and `cli-git` where CMake
+  finds git): remotes are bare repositories in temporary directories, never a network. git runs
+  without your configuration (`GIT_CONFIG_GLOBAL` points at a test file, `GIT_CONFIG_NOSYSTEM=1`),
+  your credential helpers or askpass programs, and is told never to ask (`GIT_TERMINAL_PROMPT=0`).
+  Without git installed, those cases pass without checking anything.
 
 Options:
 
@@ -111,6 +116,19 @@ printf 'correct horse\n' | p --password-stdin cat /work/github
 p generate -n 3
 p edit /work/github                # the form, on a terminal
 p                                  # the interactive shell, on a terminal
+```
+
+Syncing two scratch devices through a local bare repository (no network, no password for git):
+
+```sh
+git init -q --bare /tmp/pash-remote.git
+p git init /tmp/pash-remote.git && p git sync
+alias q='build/debug/bin/pash --home /tmp/pash-try-2'
+q git clone /tmp/pash-remote.git alice
+printf 'correct horse\n' | p --password-stdin touch /work/from-p && p git sync
+printf 'correct horse\n' | q --password-stdin touch /work/from-q && q git sync   # stops: both changed it
+printf 'correct horse\n' | q --password-stdin git merge && q git sync
+p git sync && p git log
 ```
 
 `--password-stdin` reads the master password from the first line of stdin; without it, pash

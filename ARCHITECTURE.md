@@ -9,9 +9,11 @@
 > - the basic commands (§12): navigation, groups and entries, shell variables, `config`, `clip`
 >   and `generate`;
 > - fields and notes: `edit`, one-shot and as a form on the terminal (§5.7), and plugin
->   settings in pash.conf (§11.1).
+>   settings in pash.conf (§11.1);
+> - sync through git: the `git` plugin's `init`, `clone`, `remote`, `status`, `log`, `commit`,
+>   `sync` and `merge`, with an entry-by-entry merge of two vaults (§12.2).
 >
-> `git`, import, export and archives are still the blueprint for
+> Import, export and archives are still the blueprint for
 > rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as pash. Code sketches
 > show intent and use the real cloader API. They are not final signatures.
 
@@ -341,9 +343,9 @@ its arguments (`Command::Required(args)`, §9.8): for example `gen` needs `None`
 | Level | The host guarantees | The command can reach | Examples |
 |---|---|---|---|
 | `None` | nothing | console, services | `help`, `version`, `gen`, `plugins`, `profile list`, `profile create` |
-| `Profile` | a profile is resolved; the vault stays **locked** (no key in memory) | `GetProfile()`: profile directory and encrypted files | `git`, `archive`, `profile info` |
+| `Profile` | a profile is resolved; the vault stays **locked** (no key in memory) | `GetProfile()`: profile directory and encrypted files | `git sync`, `archive`, `profile info` |
 | `Read` | the vault is unlocked | `GetVault()`: a `const core::Vault&` | `ls`, `cat`, `tree`, `find`, `clip ENTRY`, `export` |
-| `Write` | the vault is unlocked and a transaction is open | `EditVault()`: a `core::Vault&` | `mkdir`, `touch`, `rm`, `mv`, `edit`, `import`, `gen --set` |
+| `Write` | the vault is unlocked and a transaction is open | `EditVault()`: a `core::Vault&` | `mkdir`, `touch`, `rm`, `mv`, `edit`, `import`, `gen --set`, `git merge` |
 
 Levels are ordered: `None < Profile < Read < Write`. Each one implies the levels below it.
 
@@ -355,7 +357,7 @@ Levels are ordered: `None < Profile < Read < Write`. Each one implies the levels
 | `Destructive` | Confirm on a TTY, otherwise require `--yes` |
 | `Interactive` | Needs a TTY: the `edit` form, and `edit ENTRY FIELD` without a value. Fails with exit code 4 otherwise, before any password is asked for. |
 | `ReplOnly` | Meaningless one-shot (`cd`, `exit`, `lock`). Fails with a usage error outside the REPL. |
-| `ModifiesFiles` | At `Profile` level, take the **exclusive** lock (`git`, `archive` writes) |
+| `ModifiesFiles` | At `Profile` level, take the **exclusive** lock (`git init`, `commit`, `sync`, a change of remote; `archive` writes) |
 | `EntryScoped` | Offered in a nested shell scoped to an entry (§5.7) |
 | `Hidden` | Not listed by `help` |
 
@@ -463,11 +465,14 @@ at position 2 without touching commands (§15).
 - **Readers take a shared lock.** On Windows this also keeps a writer from replacing a file
   that is being read.
 - **The REPL holds no lock while idle.** Before each vault command it checks the header
-  `generation` (step 4), so changes made by another `pash` process or by `git pull` are picked
+  `generation` (step 4), so changes made by another `pash` process or by `git sync` are picked
   up.
-- **`git` runs with the `Profile` level and `ModifiesFiles`.** It holds the exclusive lock
-  while git runs, so no pash process saves in the middle of a pull. The next vault command
-  reloads through the stale check.
+- **`git` takes the lock each subcommand needs.** `status`, `log` and showing the remote only
+  read, so they take the shared lock (and pass `--no-optional-locks` to git). `init`, `commit`,
+  `sync` and a change of remote take the exclusive one (`ModifiesFiles`), and `merge` has
+  `Write`. So no pash process saves in the middle of a pull, and the next vault command reloads
+  through the stale check. The exclusive lock is held while git talks to the network, so
+  another pash process waits for it, and after 3 s it is "in use" (exit 5).
 
 ### 5.6 What "non-login" means
 
@@ -478,7 +483,7 @@ apart:
 - **unlocking the vault**: done just in time, and only when the command needs `Read` or
   higher.
 
-So `pash gen -n 5`, `pash help`, `pash profile list` and `pash git push` never ask for a
+So `pash gen -n 5`, `pash help`, `pash profile list` and `pash git sync` never ask for a
 password. `pash cat /work/github` asks once and exits. The REPL unlocks at the first command
 that needs the vault, or at start with `unlock-at-start = true` in `pash.conf`, and keeps the
 key until `lock`, auto-lock or exit.
@@ -1639,6 +1644,24 @@ public:
 
 struct NestedShellSpec { std::string prompt; core::VaultPath scope; std::uint32_t filter = CommandFlag::EntryScoped; };
 
+enum class ProcessStream : std::uint8_t { Null, Inherit, Capture };   // Capture: stdout only
+struct ProcessSpec {
+    std::vector<std::string> argv;            // never a shell; an absolute path, or a name looked up in PATH
+    std::vector<std::pair<std::string, std::string>> environment;      // added or replaced
+    std::vector<std::string> unsetEnvironment;                         // removed first
+    ProcessStream stdoutMode = ProcessStream::Null, stderrMode = ProcessStream::Inherit;
+    std::size_t maxOutput = 1 << 20;
+};   // no working directory: pass the directory as an argument (git -C DIR); posix_spawn's chdir is not portable
+struct ProcessResult { int exitCode; bool interrupted; bool outputTruncated; std::string output; };
+
+class PASH_SDK_API ProfileDraft {             // a profile being put together, hidden until published
+public:
+    virtual ~ProfileDraft();                  // unpublished: removed, with everything in it
+    virtual const std::string& Name() const = 0;
+    virtual const std::filesystem::path& Directory() const = 0;   // empty and private at first
+    virtual ProfileInfo Publish() = 0;        // checks the vault, then renames the directory into place
+};
+
 class PASH_SDK_API Services {
 public:
     virtual ~Services();
@@ -1646,8 +1669,14 @@ public:
     virtual ExitCode RunNested(const NestedShellSpec& spec) = 0;    // §5.7
     virtual bool ReadInputLine(console::SecretSink& out) = 0;        // the next line of stdin (--stdin); not a TTY
     virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;   // the rest of stdin, lines joined
-    // RunProcess(...): arrives with `git` (Phase 4); argv vector + cwd, never a shell
+    virtual std::unique_ptr<ProfileDraft> DraftProfile(std::string_view name) = 0;   // `git clone`; needs no profile
+    virtual std::string DeviceName() = 0;     // the host name up to its first dot, as the prompt's \h
+    virtual std::optional<std::filesystem::path> FindProgram(std::string_view name) = 0;
+    virtual ProcessResult RunProcess(const ProcessSpec& spec) = 0;   // in the foreground: Ctrl-C reaches it, not pash;
+                                                                     // stdin is the null device
 };
+
+struct VaultCopy { core::Vault vault; core::VaultHeader header; bool currentPassword; };
 
 class PASH_SDK_API Context {                  // implemented by the shell; one per dispatch
 public:
@@ -1662,6 +1691,12 @@ public:
     virtual bool Confirm(std::string_view question) = 0;   // --yes, or the terminal, or NeedsInteraction
     virtual std::optional<std::string> Setting(std::string_view key) const = 0;   // "cat.results", as written (§11.1)
     virtual std::optional<std::chrono::milliseconds> IdleTimeout() const = 0;    // auto-lock, for forms
+    // Needs Read. Another copy of the vault, such as a version in git: the vault's key, or one this command opened
+    // a copy with, or the password it was saved with, asked for while the lock is held ("... of 'alice' on origin/main").
+    virtual VaultCopy OpenVaultCopy(std::span<const std::byte> file, std::string_view origin) = 0;
+    // Needs Write. Run once the host has saved the changes (or found none), still under the lock; dropped if the
+    // command or the save fails. EditVault() throws inside it.
+    virtual void AfterSave(std::function<void()> action) = 0;
 };
 
 // Settings.h: ParseBool(text) and BoolSetting(ctx, key, fallback), which warns about a value that is not one;
@@ -1713,7 +1748,7 @@ boundary, and the SDK and plugins do not compile against CLI11.
   | `Flag(name, "-r,--recursive", help)` | a switch without a value, counted (`-vv`) | `Flag`, `Count` |
   | `Option(name, "-n,--count", help)` | a switch with one value, or `Values(min, max)` per occurrence; `Repeatable()` accumulates | `Get`, `GetOr`, `Integer`, `All` |
   | `Positional(name, help)` | optional unless `Required()`; `Many()` takes any number | `Get`, `All` |
-  | `Rest(name, help)` | everything from the first positional or unknown option on, untouched (`git ARGS...`) | `All` |
+  | `Rest(name, help)` | everything from the first positional or unknown option on, untouched (`test-run ARGS...`) | `All` |
   | `Subcommand(name, help)` | a nested spec (`profile rename OLD NEW`); `RequireSubcommand()` | `Subcommand()` |
   | `Setting(key, help, default, check)` | a setting of pash.conf the command reads, `<plugin>.<name>` (§11.1); help lists it under SETTINGS, `config --keys` too, and `config` runs `check` on a new value | `Context::Setting()` |
 
@@ -1901,10 +1936,11 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
     │   ├── pash.db           # encrypted vault (§6.4)
     │   ├── pash.db.bak       # previous version, written on each save
     │   ├── pash.lock         # advisory lock file
-    │   ├── .git/             # optional, managed by the `git` plugin
-    │   ├── .gitignore        # written by `git init`: pash.lock, *.bak, *.tmp
-    │   ├── .gitattributes    # written by `git init`: pash.db binary
+    │   ├── .git/             # optional, managed by the `git` plugin; info/attributes: nothing converted
+    │   ├── .gitignore        # written by `git init`: git sees only pash.db, archive/ and these two
+    │   ├── .gitattributes    # written by `git init`: * -text, pash.db binary
     │   └── archive/          # attachments managed by `archive`
+    ├── .pash-new-bob-<hex>/  # a `git clone` being put together: no profile until it is published
     └── bob/
 ```
 
@@ -1943,6 +1979,7 @@ start.
 | Plugin setting | Default | Meaning |
 |---|---|---|
 | `cat.results` | `false` | In the interactive shell, `cat ENTRY` keeps the first ten values as `$0`–`$9`, sensitive ones too, so `clip -r 1` copies the second |
+| `git.program` | `git` | The git program for the `git` plugin: a name looked up in PATH, or an absolute path |
 
 ### 11.2 Install and build layout
 
@@ -2030,14 +2067,48 @@ Implemented:
 | `echo` | None | | `echo [-n] [TEXT...]` |
 | `generate` (gen) | None; Write with `--set` | EntryScoped | `generate [-l N] [-n N] [--no-upper] [--no-lower] [--no-digits] [--no-symbols] [--no-ambiguous] [-c\|--copy] [--set [ENTRY] FIELD]`, from the OS random source without bias (`algo::GeneratePassword`), with every kind of character asked for; results `$0`–`$9`; `--copy` shows nothing; `--set` stores the password in a field, marked sensitive, and shows nothing |
 
+| `git` | None; Profile; Write for `merge` | ModifiesFiles for what writes; Destructive for `sync --keep-local`/`--take-remote` | `git init [URL]` / `clone URL [PROFILE]` / `remote [URL\|--remove]` / `status` / `log [-n N]` / `commit [-m TEXT]` / `sync [-m TEXT] [--keep-local\|--take-remote]` / `merge`: the vault shared through a git remote (below) |
+
 A command given several paths is all or nothing: if one fails, the transaction rolls back the
 whole command.
+
+**The `git` plugin** wraps git; only its own subcommands exist, and nothing is passed through.
+- **Each subcommand declares what it needs** (`Required()`, `Flags()`): `clone` needs no profile, since
+  it makes one; `status`, `log` and showing the remote read, under the shared lock; `init`, `commit`,
+  `sync` and a change of remote write files, under the exclusive lock; `merge` opens the vault (`Write`).
+  None but `merge` asks for the master password: git only sees the encrypted file.
+- **How git runs** (`Services::RunProcess()`, §9.8): `git.program` (§11.1), with `--no-pager`, hooks off,
+  no fsmonitor, symlinks and line endings left alone, `protocol.ext.allow=never`, no submodules and
+  no background gc. The repository is named exactly (`-C`, `GIT_DIR`, `GIT_WORK_TREE`), so a repository
+  around the profile directory is never used, and variables that would point git elsewhere are removed.
+  Standard input is empty: git asks for credentials on the terminal itself, and is told not to
+  (`GIT_TERMINAL_PROMPT=0`) when there is none. Commits are always the profile's on this device,
+  `alice <pash@DEVICE>` (`Services::DeviceName()`), whatever git's configuration or environment says.
+  Default messages never name an entry: "Add the vault", "Update the vault", "Merge origin/main".
+- **What git keeps:** `pash.db`, `archive/`, `.gitignore` and `.gitattributes`, staged by name. The
+  ignore file lists only those; the attributes, and `.git/info/attributes`, which a remote cannot
+  override, keep git from filtering or converting them. A URL starting with `-`, with control
+  characters, or with the `ext::` or `fd::` transport is refused, and a local path made absolute.
+- **`sync`** commits, fetches, then pushes, or fast-forwards after checking the incoming vault's header
+  and copying the current one to `pash.db.bak`. When both sides changed, it stops: `merge`, or
+  `--keep-local` / `--take-remote`, which make a merge commit of one side's files with both parents.
+- **`clone`** puts the clone together in a `ProfileDraft` (§9.8), without checkout until the vault is
+  checked and the attributes are written; a remote whose HEAD names a missing branch gets the only one,
+  or `main`. Published only once it holds a vault and none of a device's own files (`pash.lock`,
+  `pash.db.bak`); otherwise nothing is left.
+- **`merge`** opens the remote's vault and the last common one (`Context::OpenVaultCopy()`), and merges
+  them into the open vault, entry by entry (`core::ThreeWayMerge()`): what changed on one side only is
+  taken; an entry changed on both sides keeps both, the remote's beside it as `name (remote)`; a removal
+  loses to a change; a group goes only when nothing of ours is left in it. Merging the same versions
+  again changes nothing. It refuses to undo a master password changed on the remote: the remote's copy
+  must open with the current password, or still have the last common version's salt. The merge commit,
+  with both parents, is made by `Context::AfterSave()` once the merged vault is saved; if that fails,
+  the vault stays saved and running `merge` again makes the commit.
 
 Planned:
 
 | Plugin | Access | Flags | Synopsis |
 |---|---|---|---|
-| `git` | Profile | ModifiesFiles | `git ARGS...` runs real `git` in the profile directory, argv passed as-is. `git init` also writes `.gitignore` and `.gitattributes`. A skeleton exists. |
 | `export` | Read | (plaintext: Reauth, Destructive) | `export FILE` (encrypted copy) / `export --plain FILE` (XML, with warning) |
 | `import` | Write | Destructive | `import FILE` (pash.db or pash's plain XML), merged or replacing |
 | `import-legacy` | Write | | `import-legacy FILE [--into GROUP]` merges a PassBashPro `order 66` dump (§6.8); a name clash aborts the whole import; reminds the user to delete the plaintext file |
@@ -2077,7 +2148,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `copy`, `cp`, `c` | `clip` (copy) | Copies a field (`clip ENTRY [FIELD]`), a result (`clip -r N`) or text (`clip --text`), and clears the clipboard later. `cp` and `c` are freed, `cp` for a possible node-copy command. |
 | `echo` | `echo` plugin | Prints its arguments, after `$N` and `$NAME` expansion |
 | `flush`, `fl` | `flush` (fl) | Forgets `$0`–`$9`, which may hold passwords from `generate`; `history -c` forgets the history |
-| `git` | `git` plugin | No `system()`; argv is passed straight through; no lost edits. `git destroy` is dropped (remove `.git` manually). |
+| `git` | `git` plugin | No `system()`, and no argv passed through: only pash's own subcommands (`init`, `clone`, `remote`, `status`, `log`, `commit`, `sync`, `merge`). Two devices' changes are merged entry by entry instead of one overwriting the other; no lost edits. `git destroy` is dropped (remove `.git` manually). |
 | `tea`, `encrypt` | dropped | Legacy ECB file encryption |
 | `generate`, `gen` | `generate` (gen) | The OS random source, without bias, instead of `rand()`; the passwords become `$0`–`$9` as before; `--copy`, and `--set [ENTRY] FIELD` |
 | `archive`, `arv` | `archive` | |
@@ -2236,12 +2307,12 @@ CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctes
 | Suite | Implemented | Planned |
 |---|---|---|
 | `algo` | RNG fills buffers; secure wipe; `SecureBuffer`, `SecureString` and `Key` (zero-filling, deep clones, moves, growth, self-append, constant-time equality); Argon2id known answers (reference-implementation vectors, multiple lanes, memory rounding, default parameters) and parameter validation; the draft-irtf-cfrg-xchacha XChaCha20-Poly1305 vector; round-trip and in-place sealing; tampered ciphertext, tag, associated data or nonce and a wrong key rejected without writing output; bad buffers and empty keys rejected. Every expected value was also reproduced with OpenSSL (Python `cryptography`); generated passwords (length, every kind of character, policies, no look-alikes, refused policies) | |
-| `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key and number-key renames and rejections; positions as selectors, `ReplaceFields`, notes in the model, the codec and transactions | |
+| `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key and number-key renames and rejections; positions as selectors, `ReplaceFields`, notes in the model, the codec and transactions; headers read from bytes without a password, copies opened from memory with a key or a password, after a password change and damaged; the three-way merge (every rule, groups, a group against an entry both ways, renames, copy names, merging twice, an empty base) | |
 | `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, transient prompts and timeouts, terminals without escape sequences and no terminal at all; `ListView` (drawing, selection keys, skipped lines, windows of long lists, resizes, timeouts, suspending, closing); `Reveal` in the alternate screen; the spinner and the progress bar | |
 | `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run, `Required(args)` and `Flags(args)`; `HideChoices()`; declared settings and their keys; `ParseBool`, `BoolSetting` and the usual checks; `arg::EntryOrScope`; the `ui` labels; errors caught by base type | |
-| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command); reading standard input for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
-| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip -r`, `flush`). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
-| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; unknown options passed through to `git`; `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk, `edit` with `--stdin` after `--password-stdin`, positions, notes, `generate --set`, and a plugin setting through `config`. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
+| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands, an unknown one named, and `--` inside one; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources, copies of a vault and their prompt); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning (no shell, removed variables, no search of the current directory, Ctrl-C in the foreground reaching only the child); profile drafts, published or removed, and read-only files removed; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command, `AfterSave` and `OpenVaultCopy`); reading standard input and running programs for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
+| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip -r`, `flush`), `git` against real git, with a bare repository as the remote and two fixtures as two devices, isolated from the machine's git configuration (every subcommand and refusal, pulls the shell reloads, both overrides, clones that fail and leave nothing, merges with conflicts and with a password changed on the remote, a merge commit that failed and is made again, locks, an interrupted git; skipped without git). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
+| `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; options and subcommands `git` does not have refused, and `git clone` needing no profile; programs run for a plugin (not found, a relative path, captured output, an exit code); `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk, `edit` with `--stdin` after `--password-stdin`, positions, notes, `generate --set`, and a plugin setting through `config`. `GitCase.cmake`, where git is installed: two data homes sharing a vault through a bare repository: share, clone, change both, merge, sync both, keep one side, and what the remote holds. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
 
 The suites also pass, with no reports on any loading, rejection or unload path, under
 `PASH_SANITIZERS`:
@@ -2278,6 +2349,10 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 | 10 | Importing from PassBashPro needs a working PassBashPro (Windows) to run `order 66`, and the dump is a plaintext file. | Users without the old program can't migrate; a forgotten dump leaks every secret. | Documented in §6.8. `import-legacy` reminds the user to delete the dump. |
 | 11 | PassBashPro never set a console code page, so dumps from a non-UTF-8 Windows console (such as GBK) hold text that is not UTF-8. Unverified on a real dump. | `ParsePlainXml` rejects such values, naming the field. | `import-legacy` (Phase 4) can transcode with `MultiByteToWideChar` before parsing, for example with an `--encoding` option. |
 | 12 | `flock` is unreliable on network filesystems such as NFS, where it may fall back to per-process `fcntl` locks. | Two pash processes may write the same vault at once. | `Save` refuses to overwrite a file that changed since it was read (`ConflictError`). Keep `PASH_HOME` on a local disk; documented. |
+| 13 | `git sync`, `init` and a change of remote hold the vault's exclusive lock while git talks to the network, credential prompts included. | Another pash process waits, then is "in use" (exit 5). | Acceptable for v1, and documented: nothing else touches pash.db meanwhile. Shared-lock subcommands (`status`, `log`) are unaffected. |
+| 14 | git writes files in place on a fast-forward or `--take-remote`, not atomically. | A crash then can leave a partial `pash.db`. | The incoming vault's header is checked first, the current one is copied to `pash.db.bak`, and the version before is in git's history. |
+| 15 | A remote is trusted with the ciphertext, the history and its metadata: commit times and `pash@DEVICE`. | It learns when and from which device the vault changed, never what. | Messages never name entries. The ciphertext is authenticated, and its header checked before use. |
+| 16 | The `git` plugin's Windows code (program lookup, read-only pack files, Ctrl-C handling while git runs) has not been built or run yet. | Windows-only bugs surface only in CI. | Watch the Windows CI job. |
 
 ---
 
@@ -2289,7 +2364,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 | **1: algo + core** (done on Linux) | algo: secure memory, Argon2id, XChaCha20-Poly1305. core: model, `VaultPath`, transactions, codec, container v1, `VaultStore`, atomic save, lock, PassBashPro XML reader | `algo` and `core` tests green. Met on Linux (GCC, Clang with ASan and UBSan); the Windows and macOS file and lock code is covered only by CI. |
 | **2: console** (done on Linux) | Terminal (POSIX and Windows), key decoding, colors and styled output, PS1, line editor and multi-line text area, prompts and hidden input, spinner and progress bar, tables and trees; `--color` in the shell | The fake-terminal tests are green, and the REPL demo works on all three operating systems. Met on Linux (GCC; Clang with ASan, UBSan and TSan), where the demo was also driven through a pseudo-terminal, under bash job control included; macOS and Windows are covered only by CI. |
 | **3: sdk + shell** (done on Linux) | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL with lazy unlock and completion, nested shells, clipboard and its clearing helper, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass. Met on Linux (GCC, and Clang, both also with ASan and UBSan), with the REPL also driven through a pseudo-terminal. |
-| **4: plugins** (under way) | 1. navigation and nodes: done. `ls`, `tree`, `find`, `cat`, `touch`, `mkdir`, `mv`, `rm` and `echo` are plugins; `cd`, `pwd`, `set`, `unset`, `flush` and `config` are built-ins; `rename` is `mv`<br>2. fields and `edit`: done. Positions from 0, a note per entry, `edit` one-shot and as a form (§5.7), plugin settings (`cat.results`)<br>3. `generate`, and `clip` (a built-in): done, `generate --set` too<br>4. `git`: next<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
+| **4: plugins** (under way) | 1. navigation and nodes: done. `ls`, `tree`, `find`, `cat`, `touch`, `mkdir`, `mv`, `rm` and `echo` are plugins; `cd`, `pwd`, `set`, `unset`, `flush` and `config` are built-ins; `rename` is `mv`<br>2. fields and `edit`: done. Positions from 0, a note per entry, `edit` one-shot and as a form (§5.7), plugin settings (`cat.results`)<br>3. `generate`, and `clip` (a built-in): done, `generate --set` too<br>4. `git`: done. `init`, `clone`, `remote`, `status`, `log`, `commit`, `sync` and `merge`, on a process service, profile drafts, copies of a vault and an after-save hook in the SDK, and a three-way merge in core<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
 | **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
 
 ---
