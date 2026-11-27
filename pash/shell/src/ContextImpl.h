@@ -11,9 +11,11 @@
 
 #include <pash/sdk/Context.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace pash::shell
 {
@@ -55,6 +57,16 @@ public:
     std::optional<std::string> Setting(std::string_view key) const override;
 
     std::optional<std::chrono::milliseconds> IdleTimeout() const override;
+
+    sdk::VaultCopy OpenVaultCopy(std::span<const std::byte> file, std::string_view origin) override;
+
+    void AfterSave(std::function<void()> action) override;
+
+    /**
+     * @brief The dispatcher's part of AfterSave(): run the actions, once the vault is saved. From here on EditVault()
+     * throws.
+     */
+    void RunAfterSave();
 
     // ---------- for host code (the built-ins); plugins never see these
 
@@ -112,6 +124,9 @@ private:
     DispatchMode _mode;
     Shell* _shell;
     bool _nested = false; ///< RunNested() was called: the vault may have been replaced since.
+    bool _saved = false;  ///< RunAfterSave() was called: the vault must not change any more.
+    std::vector<std::function<void()>> _afterSave;
+    std::vector<OpenedCopy> _copies; ///< keys this dispatch opened copies with, for further copies
     ScopedServices _scopedServices;
 };
 

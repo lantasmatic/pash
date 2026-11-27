@@ -13,9 +13,13 @@
 
 #include <pash/console/Console.h>
 #include <pash/core/Vault.h>
+#include <pash/core/VaultHeader.h>
 
 #include <chrono>
+#include <cstddef>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -27,6 +31,16 @@ namespace pash::sdk
  * @details The accessors that need an access level throw sdk::AccessDenied when the command was granted less. That
  * is a bug in the plugin, which declared too low a level (CommandInfo::access, Command::Required()).
  */
+/**
+ * @brief Another copy of the open vault, decrypted (Context::OpenVaultCopy()).
+ */
+struct VaultCopy
+{
+    core::Vault vault;
+    core::VaultHeader header;
+    bool currentPassword = false; ///< whether it was saved with the current master password, under any salt
+};
+
 class PASH_SDK_API Context
 {
 public:
@@ -91,6 +105,26 @@ public:
      * @return Nothing when auto-lock is off.
      */
     virtual std::optional<std::chrono::milliseconds> IdleTimeout() const = 0;
+
+    /**
+     * @brief Open another copy of the vault, held in memory, such as a version of it in git. Needs Access::Read.
+     * @details With the vault's own key when the copy was saved under the same password setting; else with a key this
+     * command opened another copy with; else the master password it was saved with is asked for, naming `origin`
+     * ("Master password of 'alice' on origin/main"), while the command keeps its lock. Nothing of the copy is saved.
+     * @throws core::FormatError If it is not a vault. core::AuthError If the password was wrong. sdk::Error With
+     * ExitCode::NeedsInteraction if nobody can be asked. console::InterruptedError
+     */
+    virtual VaultCopy OpenVaultCopy(std::span<const std::byte> file, std::string_view origin) = 0;
+
+    /**
+     * @brief Run `action` once the host has saved this command's changes, or found none to save, still under the
+     * command's lock: for what must follow the save, such as committing the file it wrote. Needs Access::Write.
+     * @details Actions run in the order they were given. None runs if the command fails or throws, or if the save
+     * fails, so nothing outside the vault may change before it. An action must not change the vault: EditVault()
+     * throws inside it. If it throws, that is the command's failure, but the vault stays saved, so its message
+     * should say so.
+     */
+    virtual void AfterSave(std::function<void()> action) = 0;
 };
 
 } // namespace pash::sdk

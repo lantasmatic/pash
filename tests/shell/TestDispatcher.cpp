@@ -610,3 +610,128 @@ TEST_CASE("errors keep their codes and hints across the boundary")
     CHECK(f.Run({ "unknown" }) == sdk::ExitCode::Usage);
     CHECK(f.Run({}) == sdk::ExitCode::Usage);
 }
+
+TEST_CASE("AfterSave runs once the vault is saved, still under the lock, and only after a success")
+{
+    Fixture f;
+    const core::VaultStore store = f.home.profiles.StoreFor("alice");
+    const auto generation = [&] { return store.Inspect().header.generation; };
+    std::vector<std::string> events;
+    bool expectSaved = true;
+    f.Add("set", sdk::Access::Write, 0, [&](sdk::Context& ctx, const sdk::Arguments&) {
+        ctx.EditVault().SetField(P("/work/github"), "user", "octocat");
+        const auto before = generation();
+        ctx.AfterSave([&, before] {
+            events.push_back("after");
+            CHECK((generation() != before) == expectSaved); // saved already, when there was something to save
+            CHECK_THROWS_AS((void)store.Lock(core::LockMode::Shared, kShortLockTimeout), core::BusyError);
+            CHECK(ctx.GetVault().GetField(P("/work/github"), "user").value == "octocat");
+            CHECK_THROWS_AS((void)ctx.EditVault(), std::logic_error);
+        });
+        ctx.AfterSave([&] { events.push_back("second"); });
+        events.push_back("run");
+        return sdk::ExitCode::Ok;
+    });
+    CHECK(f.Run({ "set" }) == sdk::ExitCode::Ok);
+    CHECK(events == std::vector<std::string>{ "run", "after", "second" });
+
+    // Nothing to save: it runs all the same.
+    events.clear();
+    expectSaved = false;
+    CHECK(f.Run({ "set" }) == sdk::ExitCode::Ok);
+    CHECK(events == std::vector<std::string>{ "run", "after", "second" });
+}
+
+TEST_CASE("AfterSave actions are dropped when the command or the save fails")
+{
+    Fixture f;
+    bool ran = false;
+    const auto later = [&](sdk::Context& ctx) {
+        ctx.EditVault().CreateEntry(P("/half/done"));
+        ctx.AfterSave([&] { ran = true; });
+    };
+    f.Add("fail", sdk::Access::Write, 0, [&](sdk::Context& ctx, const sdk::Arguments&) {
+        later(ctx);
+        return sdk::ExitCode::Error;
+    });
+    f.Add("throw", sdk::Access::Write, 0, [&](sdk::Context& ctx, const sdk::Arguments&) -> sdk::ExitCode {
+        later(ctx);
+        throw sdk::Error(sdk::ExitCode::Error, "no");
+    });
+    const std::filesystem::path database = f.home.profiles.StoreFor("alice").DatabaseFile();
+    const std::vector<std::byte> original = core::ReadFile(database, 1 << 20);
+    f.home.EditElsewhere("alice", "password1", [](core::Vault& v) { v.CreateEntry(P("/other")); });
+    f.Add("conflict", sdk::Access::Write, 0, [&](sdk::Context& ctx, const sdk::Arguments&) {
+        later(ctx);
+        core::WriteFileAtomically(database, original); // replaced without the lock: the save is refused
+        return sdk::ExitCode::Ok;
+    });
+
+    CHECK(f.Run({ "fail" }) == sdk::ExitCode::Error);
+    CHECK(f.Run({ "throw" }) == sdk::ExitCode::Error);
+    CHECK(f.Run({ "conflict" }) == sdk::ExitCode::Busy);
+    CHECK_FALSE(ran);
+    CHECK(f.OnDisk().Find(P("/half")) == nullptr);
+}
+
+TEST_CASE("an AfterSave action that fails fails the command, and the vault stays saved")
+{
+    Fixture f;
+    f.Add("set", sdk::Access::Write, 0, [](sdk::Context& ctx, const sdk::Arguments&) {
+        ctx.EditVault().SetField(P("/work/github"), "user", "octocat");
+        ctx.AfterSave([] { throw sdk::Error(sdk::ExitCode::Busy, "the vault was saved, but the next step failed"); });
+        return sdk::ExitCode::Ok;
+    });
+    f.Add("show", sdk::Access::Read, 0, [](sdk::Context& ctx, const sdk::Arguments&) {
+        ctx.AfterSave([] {});
+        return sdk::ExitCode::Ok;
+    });
+    CHECK(f.Run({ "set" }) == sdk::ExitCode::Busy);
+    CHECK(Contains(f.Errors(), "pash: set: the vault was saved, but the next step failed"));
+    CHECK(f.OnDisk().GetField(P("/work/github"), "user").value == "octocat");
+
+    // Only a command with write access saves, so only one may wait for the save.
+    CHECK(f.Run({ "show" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Errors(), "declared access read but requested write"));
+}
+
+TEST_CASE("OpenVaultCopy uses the vault's key, or keys it opened before, and asks only when it must")
+{
+    Fixture f;
+    const core::VaultStore store = f.home.profiles.StoreFor("alice");
+    const std::vector<std::byte> sameSalt = core::ReadFile(store.DatabaseFile(), core::kMaxVaultFileSize);
+    {
+        // The same password set anew: the old copy has another salt.
+        const core::FileLock lock = store.Lock(core::LockMode::Exclusive, kShortLockTimeout);
+        core::UnlockedVault vault = store.Open(lock, algo::SecureString("password1"));
+        vault.GetVault().CreateEntry(P("/newer"));
+        (void)store.ChangePassword(lock, vault, algo::SecureString("password1"));
+    }
+    const std::vector<std::byte> current = core::ReadFile(store.DatabaseFile(), core::kMaxVaultFileSize);
+
+    f.Add("copies", sdk::Access::Read, 0, [&](sdk::Context& ctx, const sdk::Arguments&) {
+        const std::size_t asked = f.source.requests.size();
+        const sdk::VaultCopy mine = ctx.OpenVaultCopy(current, "origin/main");
+        CHECK(f.source.requests.size() == asked); // the vault's own key
+        CHECK(mine.currentPassword);
+        CHECK(mine.vault.Find(P("/newer")) != nullptr);
+
+        const sdk::VaultCopy older = ctx.OpenVaultCopy(sameSalt, "origin/main");
+        REQUIRE(f.source.requests.size() == asked + 1);
+        CHECK(f.source.requests.back().purpose == PasswordPurpose::Copy);
+        CHECK(older.currentPassword);
+        CHECK(older.vault.Find(P("/newer")) == nullptr);
+        CHECK(older.header.salt != mine.header.salt);
+
+        (void)ctx.OpenVaultCopy(sameSalt, "the last sync");
+        CHECK(f.source.requests.size() == asked + 1); // that copy's key, kept for this command
+        return sdk::ExitCode::Ok;
+    });
+    f.Add("profile-only", sdk::Access::Profile, 0, [&](sdk::Context& ctx, const sdk::Arguments&) {
+        (void)ctx.OpenVaultCopy(current, "origin/main");
+        return sdk::ExitCode::Ok;
+    });
+    CHECK(f.Run({ "copies" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "profile-only" }) == sdk::ExitCode::Error);
+    CHECK(Contains(f.Errors(), "declared access profile but requested read"));
+}

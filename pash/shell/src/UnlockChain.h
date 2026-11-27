@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,13 +37,21 @@ enum class PasswordPurpose : std::uint8_t
     Unlock,      ///< Open a locked vault.
     Reauth,      ///< Prove it is the user again (CommandFlag::Reauth): always checked against the file.
     NewPassword, ///< Set a master password (`profile create`, `profile passwd`).
+    Copy,        ///< Open a copy of the vault saved under another password setting, such as a version of it in git.
 };
 
 struct PasswordRequest
 {
+    PasswordRequest(std::string_view profile, PasswordPurpose purpose = PasswordPurpose::Unlock, int attempt = 1,
+                    std::string_view origin = {}) noexcept
+        : profile(profile), purpose(purpose), attempt(attempt), origin(origin)
+    {
+    }
+
     std::string_view profile;
     PasswordPurpose purpose = PasswordPurpose::Unlock;
-    int attempt = 1; ///< 1 for the first try at this source.
+    int attempt = 1;         ///< 1 for the first try at this source.
+    std::string_view origin; ///< For a copy: where it comes from, such as "origin/main".
 };
 
 /**
@@ -154,6 +163,15 @@ struct OpenedVault
 };
 
 /**
+ * @brief A copy of a vault opened with a password (UnlockChain::OpenCopy()).
+ */
+struct OpenedCopy
+{
+    core::UnlockedVault copy;     ///< with its own key, for further copies saved with the same one
+    bool currentPassword = false; ///< whether its password is also the current vault's
+};
+
+/**
  * @brief The ordered password sources, and the one way vaults get opened.
  * @details No lock is held while a source waits for the user: the password comes first, then the lock, then
  * core::VaultStore::Open(). A wrong password releases the lock before asking again.
@@ -186,6 +204,18 @@ public:
      * @throws sdk::Error If it is too short, or no source has one. console::Error If the entries never matched.
      */
     algo::SecureString NewPassword(std::string_view profile);
+
+    /**
+     * @brief Open a copy of a vault held in memory, such as a version of it in git, with the master password it was
+     * saved with: for a copy that the current vault's key does not open (core::UnlockedVault::OpenCopy() first).
+     * @details Asked as "Master password of 'alice' on origin/main". Unlike Open(), this is asked while the caller
+     * holds the vault's lock: the copy is not a file anyone else uses, and the command needs the lock throughout.
+     * @param current The vault it is a copy of, to tell whether the password is also its own.
+     * @throws core::FormatError If it is not a vault. core::AuthError If the password was wrong. sdk::Error With
+     * ExitCode::NeedsInteraction if no source has a password. console::InterruptedError
+     */
+    OpenedCopy OpenCopy(std::span<const std::byte> file, std::string_view profile, std::string_view origin,
+                        const core::UnlockedVault& current);
 
 private:
     std::vector<PasswordSource*> Candidates(PasswordPurpose purpose) const;

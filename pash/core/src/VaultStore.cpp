@@ -43,6 +43,21 @@ UnlockedVault::UnlockedVault(UnlockedVault&& other) noexcept = default;
 UnlockedVault& UnlockedVault::operator=(UnlockedVault&& other) noexcept = default;
 UnlockedVault::~UnlockedVault() = default;
 
+std::optional<Vault> UnlockedVault::OpenCopy(std::span<const std::byte> file) const
+{
+    const detail::ParsedContainer parsed = detail::ParseContainer(file);
+    if (parsed.header.salt != _header.salt || parsed.header.kdf != _header.kdf)
+    {
+        return std::nullopt;
+    }
+    return detail::OpenContainer(file, parsed, _key);
+}
+
+bool UnlockedVault::HasPassword(const algo::SecureString& password) const
+{
+    return detail::DeriveVaultKey(password, _header) == _key;
+}
+
 // ---- VaultStore ----------------------------------------------------------------------------------------------------
 
 namespace
@@ -175,6 +190,14 @@ UnlockedVault VaultStore::Open(const FileLock& lock, const algo::SecureString& p
     algo::Key key = detail::DeriveVaultKey(password, snapshot.parsed.header);
     Vault vault = detail::OpenContainer(snapshot.bytes, snapshot.parsed, key);
     return UnlockedVault(std::move(vault), snapshot.parsed.header, std::move(key));
+}
+
+UnlockedVault VaultStore::OpenBytes(std::span<const std::byte> file, const algo::SecureString& password)
+{
+    const detail::ParsedContainer parsed = detail::ParseContainer(file);
+    algo::Key key = detail::DeriveVaultKey(password, parsed.header);
+    Vault vault = detail::OpenContainer(file, parsed, key);
+    return UnlockedVault(std::move(vault), parsed.header, std::move(key));
 }
 
 RefreshResult VaultStore::Refresh(const FileLock& lock, UnlockedVault& vault) const

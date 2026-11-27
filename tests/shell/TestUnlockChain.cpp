@@ -4,6 +4,7 @@
 
 #include <pash/console/Error.h>
 #include <pash/core/Error.h>
+#include <pash/core/Files.h>
 #include <pash/sdk/Error.h>
 
 #include <doctest/doctest.h>
@@ -343,3 +344,70 @@ TEST_CASE("FdPasswordSource reads one line per password")
     CHECK(FdPasswordSource(0).Describe() == "standard input");
 }
 #endif
+
+TEST_CASE("OpenCopy opens a copy with the password it was saved with, and tells whether that is the current one")
+{
+    TestHome home;
+    home.CreateProfile("alice", "password1", [](core::Vault& v) { v.CreateEntry(P("/work/github")); });
+    const core::VaultStore store = home.profiles.StoreFor("alice");
+    const core::FileLock lock = store.Lock(core::LockMode::Exclusive, kShortLockTimeout);
+    core::UnlockedVault current = store.Open(lock, algo::SecureString("password1"));
+    const std::vector<std::byte> copy = core::ReadFile(store.DatabaseFile(), core::kMaxVaultFileSize);
+    // The same password set anew: another salt, so the key does not open the copy, but the password does.
+    (void)store.ChangePassword(lock, current, algo::SecureString("password1"));
+    REQUIRE_FALSE(current.OpenCopy(copy));
+
+    FakeConsole fake = Headless();
+    {
+        UnlockChain chain(fake.console, kShortLockTimeout);
+        ScriptedSource& source = AddScripted(chain, { "wrong password", "password1" }, false, 2);
+        const OpenedCopy opened = chain.OpenCopy(copy, "alice", "origin/main", current);
+        CHECK(opened.copy.GetVault().Find(P("/work/github")) != nullptr);
+        CHECK(opened.currentPassword);
+        REQUIRE(source.requests.size() == 2);
+        CHECK(source.requests[0].purpose == PasswordPurpose::Copy);
+        CHECK(source.requests[0].origin == "origin/main");
+        CHECK(source.requests[1].attempt == 2);
+        CHECK(fake.err.str().find("wrong password, try again") != std::string::npos);
+        // Its key opens further copies with that salt.
+        CHECK(opened.copy.OpenCopy(copy));
+    }
+
+    // Changed here since: the copy's password is not the current one any more.
+    (void)store.ChangePassword(lock, current, algo::SecureString("password2"));
+    {
+        UnlockChain chain(fake.console, kShortLockTimeout);
+        AddScripted(chain, { "password1" });
+        CHECK_FALSE(chain.OpenCopy(copy, "alice", "origin/main", current).currentPassword);
+    }
+    {
+        UnlockChain chain(fake.console, kShortLockTimeout);
+        AddScripted(chain, { "password2" }, true);
+        CHECK_THROWS_AS((void)chain.OpenCopy(copy, "alice", "origin/main", current), core::AuthError);
+    }
+    {
+        UnlockChain chain(fake.console, kShortLockTimeout);
+        try
+        {
+            (void)chain.OpenCopy(copy, "alice", "origin/main", current);
+            FAIL("no error");
+        }
+        catch (const sdk::Error& e)
+        {
+            CHECK(e.Code() == sdk::ExitCode::NeedsInteraction);
+            CHECK(std::string(e.what()) ==
+                  "cannot ask for the master password of 'alice' on origin/main: there is no terminal");
+        }
+    }
+}
+
+TEST_CASE("TerminalPasswordSource names where a copy comes from")
+{
+    FakeConsole fake({ 70, 10 }, false, true);
+    fake.Fake().Type("password1").Type("\r");
+    TerminalPasswordSource source(fake.console);
+    const auto password = source.Take({ "alice", PasswordPurpose::Copy, 1, "origin/main" });
+    REQUIRE(password);
+    CHECK(password->View() == "password1");
+    CHECK(fake.Fake().screen.Row(0).find("Master password of 'alice' on origin/main:") == 0);
+}

@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -335,4 +337,45 @@ TEST_CASE("a store needs its directory")
     const VaultStore store(dir / "missing");
     CHECK_FALSE(store.Exists());
     CHECK_THROWS_AS((void)store.Lock(LockMode::Exclusive, 0ms), core::NotFound);
+}
+
+TEST_CASE("a copy of a vault in memory: its header without a password, opened with the key or a password")
+{
+    const tests::TempDir dir;
+    const VaultStore store(dir.Path());
+    const algo::SecureString password("password1");
+    const core::FileLock lock = store.Lock(LockMode::Exclusive, 0ms);
+    core::UnlockedVault vault = store.Create(lock, password, kTiny);
+    vault.GetVault().CreateEntry(P("/github"));
+    (void)store.Save(lock, vault);
+    const std::vector<std::byte> saved = core::ReadFile(store.DatabaseFile(), core::kMaxVaultFileSize);
+
+    // The header needs no password, and anything else is refused.
+    CHECK(core::ReadVaultHeader(saved) == vault.GetHeader());
+    const std::string junk = "not a vault";
+    CHECK_THROWS_AS((void)core::ReadVaultHeader(std::as_bytes(std::span(junk.data(), junk.size()))), core::FormatError);
+
+    // A copy saved with the same salt opens with the vault's own key.
+    const std::optional<core::Vault> copy = vault.OpenCopy(saved);
+    REQUIRE(copy);
+    CHECK(copy->Find(P("/github")) != nullptr);
+
+    // Opened from memory with a password, it keeps its key.
+    core::UnlockedVault opened = VaultStore::OpenBytes(saved, password);
+    CHECK(opened.GetVault().Find(P("/github")) != nullptr);
+    CHECK(opened.HasPassword(password));
+    CHECK_FALSE(opened.HasPassword(algo::SecureString("password2")));
+    CHECK_THROWS_AS((void)VaultStore::OpenBytes(saved, algo::SecureString("password2")), core::AuthError);
+
+    // After a password change, the old copy has another salt: the key no longer applies, the old password does.
+    (void)store.ChangePassword(lock, vault, algo::SecureString("password2"));
+    CHECK_FALSE(vault.OpenCopy(saved));
+    CHECK(vault.HasPassword(algo::SecureString("password2")));
+    CHECK_FALSE(vault.HasPassword(password));
+    CHECK(VaultStore::OpenBytes(saved, password).GetVault().Find(P("/github")) != nullptr);
+
+    // Same salt, but damaged: the key fails.
+    std::vector<std::byte> damaged = core::ReadFile(store.DatabaseFile(), core::kMaxVaultFileSize);
+    damaged[damaged.size() - 1] ^= std::byte{ 1 };
+    CHECK_THROWS_AS((void)vault.OpenCopy(damaged), core::AuthError);
 }
