@@ -137,6 +137,12 @@ public:
      */
     void CheckVaultIn(const std::string& commit, std::string_view label);
 
+    /// The vault file in a commit, checked as CheckVaultIn() does it.
+    std::string VaultIn(const std::string& commit, std::string_view label);
+
+    /// The same, or nothing if the commit has no vault file.
+    std::optional<std::string> VaultIfAnyIn(const std::string& commit, std::string_view label);
+
     /**
      * @brief Copy pash.db to pash.db.bak, atomically: git replaces files in place, and this keeps the version before.
      */
@@ -163,6 +169,19 @@ public:
      * @return Whether there was anything to commit.
      */
     bool CommitChanges(std::string_view message);
+
+    /// Stage the tracked paths, as they are in the directory. @return False if there are none.
+    bool Stage();
+
+    /**
+     * @brief A commit of a tree with these parents, made with plumbing: no hook runs, and the branch does not move.
+     * @return Its id.
+     */
+    std::string MakeCommit(const std::string& tree, const std::vector<std::string>& parents,
+                           const std::string& message);
+
+    /// Move the branch from one commit to another, only if it is still on the first; `why` goes in the reflog.
+    void MoveBranch(const std::string& commit, const std::string& from, const std::string& why);
 
     /**
      * @brief This device's changes, as `git commit` and `git sync` commit them: the setup files put back if they are

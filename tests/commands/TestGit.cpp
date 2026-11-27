@@ -635,6 +635,234 @@ TEST_CASE("a clone that fails leaves nothing behind")
     CHECK(VaultRootEntries(b) == std::vector<std::string>{ "bob" });
 }
 
+/// Two devices that changed the vault since the last sync: the first has shared its change, the second has not.
+void Diverge(CommandFixture& a, CommandFixture& b, const std::vector<std::vector<std::string>>& onA,
+             const std::vector<std::vector<std::string>>& onB)
+{
+    for (const std::vector<std::string>& line : onA)
+    {
+        REQUIRE(a.Run(line) == sdk::ExitCode::Ok);
+    }
+    REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    for (const std::vector<std::string>& line : onB)
+    {
+        REQUIRE(b.Run(line) == sdk::ExitCode::Ok);
+    }
+    REQUIRE(b.Run({ "git", "sync" }) == sdk::ExitCode::Error); // stops: both changed it
+    a.ClearOutput();
+    b.ClearOutput();
+}
+
+TEST_CASE("git merge brings both devices' changes together, and git sync shares the merge")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    Share(a, remote);
+    CommandFixture b({}, SecondDevice());
+    CloneInto(b, remote);
+    Diverge(a, b, { { "edit", "/work/github", "user", "from-a" }, { "touch", "/work/only-a" } },
+            { { "edit", "/home/mail", "user", "from-b" }, { "touch", "/work/only-b" } });
+
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err() == "pash: merged origin/main: 2 changes taken\npash: share the merge with: git sync\n");
+    const core::Vault merged = b.OnDisk();
+    CHECK(merged.GetField(P("/work/github"), "user").value == "from-a");
+    CHECK(merged.GetField(P("/home/mail"), "user").value == "from-b");
+    CHECK(Has(merged, "/work/only-a"));
+    CHECK(Has(merged, "/work/only-b"));
+    CHECK(In(b, { "log", "-1", "--format=%s|%an" }) == "Merge origin/main|alice");
+    CHECK(In(b, { "log", "-1", "--format=%p" }).find(' ') != std::string::npos); // two parents
+    CHECK(In(b, { "status", "--porcelain" }).empty());
+
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err() == "pash: pushed 2 commits to origin/main\n");
+    CHECK(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    CHECK(Has(a.OnDisk(), "/work/only-b"));
+    CHECK(In(a, { "rev-parse", "HEAD^{tree}" }) == In(b, { "rev-parse", "HEAD^{tree}" }));
+
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("nothing to merge: origin/main has nothing this device lacks") != std::string::npos);
+}
+
+TEST_CASE("git merge keeps both versions of an entry changed on both sides, and lets a change beat a removal")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    Share(a, remote);
+    CommandFixture b({}, SecondDevice());
+    CloneInto(b, remote);
+    Diverge(a, b,
+            { { "edit", "/work/github", "user", "from-a" },
+              { "rm", "-f", "/home/mail" },
+              { "edit", "/work/gitlab", "user", "from-a" } },
+            { { "edit", "/work/github", "user", "from-b" },
+              { "edit", "/home/mail", "user", "from-b" },
+              { "rm", "-f", "/work/gitlab" } });
+
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err() == "pash: merged origin/main: 0 changes taken, 1 conflict\n"
+                     "  /home/mail: removed on origin/main, but changed here: kept\n"
+                     "  /work/github: changed on both sides; the version on origin/main is /work/github (remote)\n"
+                     "  /work/gitlab: removed here, but changed on origin/main: back from there\n"
+                     "pash: keep what you need of each copy; then share the merge with: git sync\n");
+    const core::Vault merged = b.OnDisk();
+    CHECK(merged.GetField(P("/work/github"), "user").value == "from-b");
+    CHECK(merged.GetField(P("/work/github (remote)"), "user").value == "from-a");
+    CHECK(merged.GetField(P("/home/mail"), "user").value == "from-b");
+    CHECK(merged.GetField(P("/work/gitlab"), "user").value == "from-a");
+}
+
+TEST_CASE("a merge that cannot be committed leaves the merged vault saved, and running it again commits it")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    Share(a, remote);
+    CommandFixture b({}, SecondDevice());
+    CloneInto(b, remote);
+    Diverge(a, b, { { "touch", "/from-a" } }, { { "touch", "/from-b" } });
+    const std::string head = In(b, { "rev-parse", "HEAD" });
+
+    *b.programs.standIn = [config = b.programs.gitConfig](const platform::SpawnSpec& spec) {
+        if (std::find(spec.argv.begin(), spec.argv.end(), "update-ref") != spec.argv.end())
+        {
+            platform::SpawnResult refused;
+            refused.exitCode = 1;
+            return refused;
+        }
+        platform::SpawnSpec isolated = spec;
+        Programs::Isolate(isolated, config);
+        return platform::Spawn(isolated);
+    };
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(
+        b.Err().find("pash: git: the merged vault is saved, but the merge was not committed: git update-ref failed") !=
+        std::string::npos);
+    CHECK(b.Err().find("hint: run git merge again, then git sync") != std::string::npos);
+    CHECK(Has(b.OnDisk(), "/from-a"));
+    CHECK(In(b, { "rev-parse", "HEAD" }) == head);
+
+    *b.programs.standIn = {};
+    const auto generation = [&] { return b.home.profiles.StoreFor("alice").Inspect().header.generation; };
+    const auto saved = generation();
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err().find("pash: merged origin/main: 0 changes taken\n") == 0);
+    CHECK(generation() == saved); // merged already: nothing new to save
+    CHECK(In(b, { "rev-parse", "HEAD^1" }) == head);
+    CHECK(In(b, { "status", "--porcelain" }).empty());
+}
+
+TEST_CASE("git merge never undoes a master password changed on the remote")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    Share(a, remote);
+    CommandOptions options = SecondDevice();
+    options.passwords = {
+        "password1",                           // touch
+        "password1", "password2",              // merge: unlock, then the copy on origin/main
+        "password1", "password2",              // profile passwd: the current one, then the new one
+        "password2", "password2", "password1", // merge: unlock, the copy on origin/main, the last common version
+    };
+    CommandFixture b({}, options);
+    CloneInto(b, remote);
+    {
+        // Then the first device adds an entry and sets another master password.
+        const core::VaultStore store = a.home.profiles.StoreFor("alice");
+        const core::FileLock lock = store.Lock(core::LockMode::Exclusive, kShortLockTimeout);
+        core::UnlockedVault vault = store.Open(lock, algo::SecureString("password1"));
+        vault.GetVault().CreateEntry(P("/from-a"));
+        (void)store.ChangePassword(lock, vault, algo::SecureString("password2"));
+    }
+    REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    REQUIRE(b.Run({ "touch", "/from-b" }) == sdk::ExitCode::Ok);
+    REQUIRE(b.Run({ "git", "sync" }) == sdk::ExitCode::Error);
+
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("the master password was changed on origin/main") != std::string::npos);
+    CHECK(b.Err().find("hint: set the same here with: profile passwd; then run git merge again") != std::string::npos);
+    REQUIRE(b.source->requests.size() == 3);
+    CHECK(b.source->requests[2].purpose == PasswordPurpose::Copy);
+
+    REQUIRE(b.Run({ "profile", "passwd" }) == sdk::ExitCode::Ok);
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Ok);
+    CHECK(b.Err().find("pash: merged origin/main: 1 change taken") == 0);
+    const core::VaultStore store = b.home.profiles.StoreFor("alice");
+    const core::FileLock lock = store.Lock(core::LockMode::Shared, kShortLockTimeout);
+    const core::UnlockedVault merged = store.Open(lock, algo::SecureString("password2"));
+    CHECK(Has(merged.GetVault(), "/from-a"));
+    CHECK(Has(merged.GetVault(), "/from-b"));
+}
+
+TEST_CASE("git merge needs something to merge, and a vault on the remote")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    REQUIRE(a.Run({ "git", "init", remote.path.string() }) == sdk::ExitCode::Ok);
+    a.ClearOutput();
+    CHECK(a.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(a.Err().find("nothing to merge: origin/main was never fetched") != std::string::npos);
+    REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+
+    CommandFixture b({}, SecondDevice());
+    CloneInto(b, remote);
+    REQUIRE(a.Run({ "touch", "/from-a" }) == sdk::ExitCode::Ok);
+    REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    REQUIRE(b.Run({ "git", "sync" }) == sdk::ExitCode::Ok); // pulls, nothing to merge
+    REQUIRE(a.Run({ "touch", "/again" }) == sdk::ExitCode::Ok);
+    REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    In(b, { "fetch", "-q", "origin" }); // fetched, and only the remote changed since
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("nothing to merge: only origin/main changed the vault") != std::string::npos);
+    CHECK(b.Err().find("hint: take its vault with: git sync") != std::string::npos);
+
+    // A remote whose vault was removed.
+    In(a, { "rm", "-q", "pash.db" });
+    In(a, { "commit", "-q", "-m", "Remove the vault" });
+    In(a, { "push", "-q", "origin", "main" });
+    REQUIRE(b.Run({ "touch", "/from-b" }) == sdk::ExitCode::Ok);
+    REQUIRE(b.Run({ "git", "sync" }) == sdk::ExitCode::Error);
+    b.ClearOutput();
+    CHECK(b.Run({ "git", "merge" }) == sdk::ExitCode::Error);
+    CHECK(b.Err().find("origin/main has no vault") != std::string::npos);
+    CHECK(b.Err().find("hint: keep this device's vault there with: git sync --keep-local") != std::string::npos);
+}
+
+TEST_CASE("git merge also joins a vault with a history of its own")
+{
+    SKIP_WITHOUT_GIT();
+    Remote remote;
+    CommandFixture a(FillVault, NoTerminal());
+    REQUIRE(a.Run({ "touch", "/only-a" }) == sdk::ExitCode::Ok);
+    Share(a, remote);
+    CommandFixture c(FillVault, NoTerminal()); // another vault: its own salt, the same password
+    REQUIRE(c.Run({ "touch", "/only-c" }) == sdk::ExitCode::Ok);
+    REQUIRE(c.Run({ "git", "init", remote.path.string() }) == sdk::ExitCode::Ok);
+    c.ClearOutput();
+    CHECK(c.Run({ "git", "sync" }) == sdk::ExitCode::Error);
+    CHECK(c.Err().find("origin/main holds another vault, with a history of its own") != std::string::npos);
+    CHECK(c.Err().find("hint: merge the two with: git merge") != std::string::npos);
+
+    c.ClearOutput();
+    CHECK(c.Run({ "git", "merge" }) == sdk::ExitCode::Ok);
+    CHECK(c.Err().find("pash: merged origin/main: 1 change taken") == 0); // what both have alike is no change
+    CHECK(Has(c.OnDisk(), "/only-a"));
+    CHECK(Has(c.OnDisk(), "/only-c"));
+    CHECK(c.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    CHECK(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
+    CHECK(Has(a.OnDisk(), "/only-c"));
+}
+
 TEST_CASE("git through a stand-in: interrupted, and a program that is not there")
 {
     SKIP_WITHOUT_GIT();

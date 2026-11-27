@@ -49,21 +49,13 @@ void Track(Repo& repo, const std::string& branch)
  */
 void Join(Repo& repo, const std::string& head, const std::string& theirs, bool takeTheirs, const std::string& message)
 {
-    git::Git& git = repo.Git();
-    const std::string tree = (takeTheirs ? theirs : head) + "^{tree}";
-    std::string commit = git.Run({ .args = { "commit-tree", tree, "-p", head, "-p", theirs, "-m", message } });
-    while (!commit.empty() && (commit.back() == '\n' || commit.back() == '\r'))
-    {
-        commit.pop_back();
-    }
+    const std::string commit = repo.MakeCommit((takeTheirs ? theirs : head) + "^{tree}", { head, theirs }, message);
     if (takeTheirs)
     {
         // From HEAD's files to the merge's: files the remote removed go too, which `checkout -- PATHS` would miss.
-        git.Run({ .args = { "read-tree", "-m", "-u", head, commit }, .out = sdk::ProcessStream::Null });
+        repo.Git().Run({ .args = { "read-tree", "-m", "-u", head, commit }, .out = sdk::ProcessStream::Null });
     }
-    // Only if the branch is still where it was.
-    git.Run(
-        { .args = { "update-ref", "-m", "pash: " + message, "HEAD", commit, head }, .out = sdk::ProcessStream::Null });
+    repo.MoveBranch(commit, head, message);
 }
 
 } // namespace
@@ -144,7 +136,7 @@ sdk::ExitCode Sync(sdk::Context& ctx, const sdk::Arguments& args)
     if (!related)
     {
         throw sdk::Error(sdk::ExitCode::Error, remote + " holds another vault, with a history of its own",
-                         "to put this vault there instead: git sync --keep-local");
+                         "merge the two with: git merge; or put this vault there instead: git sync --keep-local");
     }
     if (diverged)
     {

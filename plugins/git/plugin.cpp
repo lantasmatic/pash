@@ -69,12 +69,20 @@ public:
             .Excludes("take-remote");
         sync.Flag("take-remote", "--take-remote",
                   "When the vault changed on both sides: take the remote's. This device's stays in the history");
+
+        spec.Subcommand("merge", "Merge the remote's vault into this one, entry by entry, as of the last fetch: when "
+                                 "both changed it. Asks for the master password");
     }
 
     sdk::Access Required(const sdk::Arguments& args) const override
     {
-        // A clone makes a profile, so there is none to resolve yet.
-        return args.Subcommand() == "clone" ? sdk::Access::None : sdk::Access::Profile;
+        // A clone makes a profile, so there is none to resolve yet; a merge opens the vault and changes it.
+        const std::string sub(args.Subcommand());
+        if (sub == "clone")
+        {
+            return sdk::Access::None;
+        }
+        return sub == "merge" ? sdk::Access::Write : sdk::Access::Profile;
     }
 
     std::uint32_t Flags(const sdk::Arguments& args) const override
@@ -119,6 +127,10 @@ public:
         if (sub == "commit")
         {
             return git::Commit(ctx, args);
+        }
+        if (sub == "merge")
+        {
+            return git::Merge(ctx, args);
         }
         return git::Sync(ctx, args);
     }

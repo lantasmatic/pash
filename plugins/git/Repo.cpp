@@ -351,11 +351,26 @@ std::optional<std::string> Repo::BlobId(const std::string& commit, std::string_v
 
 void Repo::CheckVaultIn(const std::string& commit, std::string_view label)
 {
-    const std::optional<std::string> blob = BlobId(commit, kVaultName);
-    if (!blob)
+    (void)VaultIn(commit, label);
+}
+
+std::string Repo::VaultIn(const std::string& commit, std::string_view label)
+{
+    std::optional<std::string> bytes = VaultIfAnyIn(commit, label);
+    if (!bytes)
     {
         throw sdk::Error(sdk::ExitCode::Error, std::string(label) + " has no vault",
                          "keep this device's vault there with: git sync --keep-local");
+    }
+    return std::move(*bytes);
+}
+
+std::optional<std::string> Repo::VaultIfAnyIn(const std::string& commit, std::string_view label)
+{
+    const std::optional<std::string> blob = BlobId(commit, kVaultName);
+    if (!blob)
+    {
+        return std::nullopt;
     }
     const std::size_t size = ParseCount(_git.Query({ "cat-file", "-s", *blob }), "size");
     if (size > core::kMaxVaultFileSize)
@@ -374,6 +389,7 @@ void Repo::CheckVaultIn(const std::string& commit, std::string_view label)
         throw sdk::Error(sdk::ExitCode::Error, "the vault on " + std::string(label) + " cannot be used: " + e.what(),
                          "nothing was changed");
     }
+    return bytes;
 }
 
 void Repo::BackUpVault() const
@@ -455,7 +471,7 @@ bool Repo::Commit(std::optional<std::string_view> message)
     return CommitChanges(message.value_or(fallback));
 }
 
-bool Repo::CommitChanges(std::string_view message)
+bool Repo::Stage()
 {
     const std::vector<std::string> paths = TrackedPaths();
     if (paths.empty())
@@ -465,6 +481,33 @@ bool Repo::CommitChanges(std::string_view message)
     std::vector<std::string> add = { "add", "-A", "-f", "--" };
     add.insert(add.end(), paths.begin(), paths.end());
     _git.Run({ .args = add, .out = sdk::ProcessStream::Null });
+    return true;
+}
+
+std::string Repo::MakeCommit(const std::string& tree, const std::vector<std::string>& parents,
+                             const std::string& message)
+{
+    std::vector<std::string> args = { "commit-tree", tree };
+    for (const std::string& parent : parents)
+    {
+        args.insert(args.end(), { "-p", parent });
+    }
+    args.insert(args.end(), { "-m", message });
+    return Trimmed(_git.Run({ .args = args }));
+}
+
+void Repo::MoveBranch(const std::string& commit, const std::string& from, const std::string& why)
+{
+    // Compare and swap: only if the branch is still where this command found it.
+    _git.Run({ .args = { "update-ref", "-m", "pash: " + why, "HEAD", commit, from }, .out = sdk::ProcessStream::Null });
+}
+
+bool Repo::CommitChanges(std::string_view message)
+{
+    if (!Stage())
+    {
+        return false;
+    }
     if (HasCommits() && _git.Holds({ "diff", "--cached", "--quiet" }))
     {
         return false;
