@@ -89,9 +89,11 @@ Shell::~Shell()
 
 std::string Shell::VersionText()
 {
-    return std::string("pash ") + PASH_VERSION + "\n" + "SDK API " + PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR) "." +
-           PASH_DETAIL_STRINGIFY(PASH_SDK_API_MINOR) ", ABI " PASH_ABI_TAG "\n" + "cloader " + CLOADER_VERSION +
-           ", CLI11 " + CLI11_VERSION;
+    std::string text = "pash " PASH_VERSION "\n" PASH_COPYRIGHT "\n";
+    text += "SDK API " PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR) "." PASH_DETAIL_STRINGIFY(PASH_SDK_API_MINOR)
+            ", ABI " PASH_ABI_TAG "\n";
+    text += std::string("cloader ") + CLOADER_VERSION + ", CLI11 " + CLI11_VERSION;
+    return text;
 }
 
 void Shell::Warn(const std::string& message) const
@@ -208,7 +210,8 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
 
     CLI::App root("PassBash: a light-weight cross-platform command-line password manager.", "pash");
     root.usage("pash [OPTIONS] COMMAND [ARGS...]");
-    root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.");
+    root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.\n\n"
+                PASH_COPYRIGHT);
     root.allow_windows_style_options(false);
     root.formatter(std::make_shared<HelpFormatter>());
     // Stop at the first positional: everything from the command name on is handed to that command untouched.

@@ -15,6 +15,10 @@ set(PASH_SDK_API_MAJOR "${PROJECT_VERSION_MAJOR}")
 set(PASH_SDK_API_MINOR "${PROJECT_VERSION_MINOR}")
 set(PASH_SDK_API_PATCH "${PROJECT_VERSION_PATCH}")
 
+# Shown by `pash -V`, `pash version`, `pash --help` and `pash help` (generated into pash/sdk/Version.h).
+set(PASH_AUTHOR "Tony Lewis & Claude")
+set(PASH_COPYRIGHT_YEAR "2026")
+
 include(GNUInstallDirs)
 
 # ========== DETECT PLATFORM

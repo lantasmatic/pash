@@ -223,6 +223,9 @@ visible in `ps` and lands in shell history. PassBashPro's `-p`, `export <pw>` an
   such a combination, naming both. A long list of choices can be left out with
   `HideChoices()` (§9.9), as `config` does: `config --keys` lists its keys instead.
 - Help never triggers a password prompt.
+- `pash --help`, `pash help` and the interactive shell's `help` end with the copyright line,
+  `Copyright (C) 2026 Tony Lewis & Claude` (`PASH_COPYRIGHT`, §13). A nested shell's
+  `help` leaves it out.
 
 ### 4.4 Errors and exit codes
 
@@ -2034,7 +2037,7 @@ Unix, `plugins` on Windows.
 | Command | Access, flags | Notes |
 |---|---|---|
 | `help [CMD]` (h) | None, EntryScoped | §4.3 |
-| `version` (ver) | None | Also `pash -V` |
+| `version` (ver) | None | Also `pash -V`. The version, then the copyright line, then the SDK API, ABI tag and vendor versions |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
 | `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
@@ -2222,7 +2225,9 @@ them.
 
 **`version.cmake`** generates `pash/sdk/Version.h`. It contains `PASH_VERSION_*`,
 `PASH_SDK_API_MAJOR`, `PASH_SDK_API_MINOR` and `PASH_ABI_TAG` (the tag's preprocessor
-logic lives in the header).
+logic lives in the header), and `PASH_AUTHOR`, `PASH_COPYRIGHT_YEAR` and the line built from
+them, `PASH_COPYRIGHT`. The author and the year are set once, as `PASH_AUTHOR` and
+`PASH_COPYRIGHT_YEAR` in the top-level `CMakeLists.txt`.
 
 **`cmake/common.cmake` helpers:**
 
