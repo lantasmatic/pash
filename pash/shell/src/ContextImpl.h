@@ -91,6 +91,7 @@ private:
         sdk::ExitCode RunNested(const sdk::NestedShellSpec& spec) override;
         bool ReadInputLine(console::SecretSink& out) override;
         void ReadInput(console::SecretSink& out, std::size_t limit) override;
+        std::unique_ptr<sdk::ProfileDraft> DraftProfile(std::string_view name) override;
         std::string DeviceName() override;
         std::optional<std::filesystem::path> FindProgram(std::string_view name) override;
         sdk::ProcessResult RunProcess(const sdk::ProcessSpec& spec) override;

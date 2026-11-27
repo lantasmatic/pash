@@ -325,6 +325,7 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
     }
 
     _profiles = std::make_unique<ProfileStore>(VaultRoot(_home.directory));
+    _services.SetProfiles(_profiles.get());
 
     const platform::Spawner spawn = _hooks && _hooks->spawn ? _hooks->spawn : platform::Spawner(&platform::Spawn);
     _services.SetSpawner(spawn);
@@ -483,6 +484,7 @@ void Shell::Shutdown() noexcept
     // 1. Wipe the session: the key, the decrypted vault and `$N`, and the history with the interactive shell.
     _services.SetNestedRunner({});
     _services.SetClipboard(nullptr);
+    _services.SetProfiles(nullptr);
     _repl.reset();
     if (_session)
     {

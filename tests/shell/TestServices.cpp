@@ -1,5 +1,8 @@
 #include "ServicesImpl.h"
 
+#include "ProfileStore.h"
+#include "ShellTest.h"
+
 #include <pash/algo/SecureString.h>
 #include <pash/console/Secret.h>
 #include <pash/core/Error.h>
@@ -8,6 +11,8 @@
 #include <doctest/doctest.h>
 
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -169,3 +174,39 @@ TEST_CASE("RunProcess runs a real program")
 }
 
 #endif // defined(PASH_PLATFORM_POSIX)
+
+TEST_CASE("a draft profile is removed unless it is published")
+{
+    ServicesImpl services;
+    CHECK_THROWS_AS((void)services.DraftProfile("bob"), sdk::Error); // no profile store
+
+    test::TestHome home;
+    home.CreateProfile("alice", "password1");
+    services.SetProfiles(&home.profiles);
+    CHECK_THROWS_AS((void)services.DraftProfile("Alice"), core::AlreadyExists);
+
+    std::filesystem::path directory;
+    {
+        const std::unique_ptr<sdk::ProfileDraft> draft = services.DraftProfile("bob");
+        CHECK(draft->Name() == "bob");
+        directory = draft->Directory();
+        const std::filesystem::path objects = directory / ".git" / "objects";
+        std::filesystem::create_directories(objects);
+        {
+            std::ofstream(objects / "packed") << "read-only, as git makes it";
+        }
+        std::filesystem::permissions(objects / "packed", std::filesystem::perms::owner_read,
+                                     std::filesystem::perm_options::replace);
+    }
+    CHECK_FALSE(std::filesystem::exists(directory));
+
+    {
+        const std::unique_ptr<sdk::ProfileDraft> draft = services.DraftProfile("bob");
+        std::filesystem::copy_file(home.profiles.DirectoryOf("alice") / "pash.db", draft->Directory() / "pash.db");
+        const sdk::ProfileInfo info = draft->Publish();
+        CHECK(info.name == "bob");
+        CHECK(info.directory == home.profiles.DirectoryOf("bob"));
+        CHECK(info.vaultFile == home.profiles.DirectoryOf("bob") / "pash.db");
+    }
+    CHECK(home.profiles.Find("bob")); // destroying a published draft changes nothing
+}

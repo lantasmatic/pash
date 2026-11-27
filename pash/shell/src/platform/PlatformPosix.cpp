@@ -240,6 +240,17 @@ bool ReadLineFromFd(int fd, console::SecretSink& out)
     return any || lineFeed;
 }
 
+void RemoveTree(const std::filesystem::path& directory)
+{
+    // A read-only file goes with its directory on POSIX: only the directory's permissions count.
+    std::error_code error;
+    std::filesystem::remove_all(directory, error);
+    if (error)
+    {
+        throw core::IoError("cannot remove '" + directory.string() + "'", error);
+    }
+}
+
 std::optional<std::filesystem::path> FindProgram(std::string_view name)
 {
     if (name.empty())

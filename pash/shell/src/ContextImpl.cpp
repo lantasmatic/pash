@@ -182,6 +182,11 @@ void ContextImpl::ScopedServices::ReadInput(console::SecretSink& out, std::size_
     _context._services.ReadInput(out, limit);
 }
 
+std::unique_ptr<sdk::ProfileDraft> ContextImpl::ScopedServices::DraftProfile(std::string_view name)
+{
+    return _context._services.DraftProfile(name);
+}
+
 std::string ContextImpl::ScopedServices::DeviceName()
 {
     return _context._services.DeviceName();

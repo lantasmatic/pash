@@ -110,6 +110,26 @@ std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& en
     return std::nullopt;
 }
 
+void RemoveTree(const std::filesystem::path& directory)
+{
+    std::error_code error;
+    for (auto it = std::filesystem::recursive_directory_iterator(directory, error);
+         !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error))
+    {
+        const DWORD attributes = GetFileAttributesW(it->path().c_str());
+        if (attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_READONLY) != 0)
+        {
+            SetFileAttributesW(it->path().c_str(), attributes & ~static_cast<DWORD>(FILE_ATTRIBUTE_READONLY));
+        }
+    }
+    error.clear();
+    std::filesystem::remove_all(directory, error);
+    if (error)
+    {
+        throw core::IoError("cannot remove '" + detail::Narrow(directory.native()) + "'", error);
+    }
+}
+
 bool CreatePrivateDirectory(const std::filesystem::path& directory)
 {
     // The new directory inherits the ACL of its parent, which under %APPDATA% admits only the user.

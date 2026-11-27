@@ -37,6 +37,12 @@ public:
         init.Positional("url", "The remote to share the vault on, such as git@example.com:me/vault.git")
             .Placeholder("URL");
 
+        sdk::ArgSpec& clone =
+            spec.Subcommand("clone", "Make a new profile of a vault shared on a remote, as on another device");
+        clone.Positional("url", "The remote the vault is shared on").Placeholder("URL").Required();
+        clone.Positional("profile", "The new profile's name; by default the URL's last part, without .git")
+            .Kind(sdk::ValueKind::Profile);
+
         sdk::ArgSpec& remote =
             spec.Subcommand("remote", "Show the remote the vault is shared on, set it, or remove it");
         remote.Positional("url", "The remote's new URL").Placeholder("URL");
@@ -65,9 +71,10 @@ public:
                   "When the vault changed on both sides: take the remote's. This device's stays in the history");
     }
 
-    sdk::Access Required(const sdk::Arguments&) const override
+    sdk::Access Required(const sdk::Arguments& args) const override
     {
-        return sdk::Access::Profile;
+        // A clone makes a profile, so there is none to resolve yet.
+        return args.Subcommand() == "clone" ? sdk::Access::None : sdk::Access::Profile;
     }
 
     std::uint32_t Flags(const sdk::Arguments& args) const override
@@ -92,6 +99,10 @@ public:
         if (sub == "init")
         {
             return git::Init(ctx, args);
+        }
+        if (sub == "clone")
+        {
+            return git::Clone(ctx, args);
         }
         if (sub == "remote")
         {
