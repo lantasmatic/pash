@@ -411,7 +411,7 @@ TEST_CASE("help knows where it runs")
     }
 }
 
-TEST_CASE("version and help show the author and the copyright")
+TEST_CASE("version shows the author and the copyright, and help does not")
 {
     CHECK(std::string(PASH_COPYRIGHT) == "Copyright (C) 2026 Tony Lewis & Claude");
     CHECK(Shell::VersionText().starts_with("pash " PASH_VERSION "\n" PASH_COPYRIGHT "\n"));
@@ -420,16 +420,14 @@ TEST_CASE("version and help show the author and the copyright")
     CHECK(f.Run({ "version" }) == sdk::ExitCode::Ok);
     CHECK(f.Out() == Shell::VersionText() + "\n");
 
-    // Last, after a blank line.
     f.ClearOutput();
     CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
-    CHECK(f.Out().ends_with("\n\n" PASH_COPYRIGHT "\n"));
+    CHECK_FALSE(Contains(f.Out(), "Copyright"));
 
     f.ClearOutput();
     CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
-    CHECK(f.Out().ends_with("\n\n" PASH_COPYRIGHT "\n"));
+    CHECK_FALSE(Contains(f.Out(), "Copyright"));
 
-    // A nested shell's help is about its own commands.
     f.ClearOutput();
     CHECK(f.Run({ "help" }, DispatchMode::Nested(sdk::CommandFlag::EntryScoped)) == sdk::ExitCode::Ok);
     CHECK_FALSE(Contains(f.Out(), "Copyright"));
@@ -457,8 +455,7 @@ TEST_CASE("help lists names only, in columns that line up across headings")
                      "  config     (flush)    (history)  plugins    (unlock)   version\n"
                      "\n"
                      "(name) not available here\n"
-                     "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n"
-                     "\n" PASH_COPYRIGHT "\n");
+                     "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n");
 }
 
 TEST_CASE("help marks what asks for the master password, until the vault is unlocked")
