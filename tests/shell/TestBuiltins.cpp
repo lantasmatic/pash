@@ -9,6 +9,7 @@
 #include <pash/console/History.h>
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
+#include <pash/sdk/Version.h>
 
 #include <doctest/doctest.h>
 
@@ -406,6 +407,30 @@ TEST_CASE("help knows where it runs")
     {
         CHECK(Contains(f.Out(), subcommand));
     }
+}
+
+TEST_CASE("version and help show the author and the copyright")
+{
+    CHECK(std::string(PASH_COPYRIGHT) == "Copyright (C) 2026 Tony Lewis & Claude");
+    CHECK(Shell::VersionText().starts_with("pash " PASH_VERSION "\n" PASH_COPYRIGHT "\n"));
+
+    ShellFixture f;
+    CHECK(f.Run({ "version" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == Shell::VersionText() + "\n");
+
+    // Last, after a blank line.
+    f.ClearOutput();
+    CHECK(f.Run({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().ends_with("\n\n" PASH_COPYRIGHT "\n"));
+
+    f.ClearOutput();
+    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().ends_with("\n\n" PASH_COPYRIGHT "\n"));
+
+    // A nested shell's help is about its own commands.
+    f.ClearOutput();
+    CHECK(f.Run({ "help" }, DispatchMode::Nested(sdk::CommandFlag::EntryScoped)) == sdk::ExitCode::Ok);
+    CHECK_FALSE(Contains(f.Out(), "Copyright"));
 }
 
 TEST_CASE("clip copies a field: the first sensitive one, or the one named")

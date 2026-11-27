@@ -188,6 +188,13 @@ pash_add_cli_test(unknown-command ARGS helo EXPECT_CODE 2 EXPECT_STDERR "did you
 pash_add_cli_test(help-lists-builtins ARGS help EXPECT_CODE 0 EXPECT_STDOUT "plugins +List plugins")
 pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "unknown command 'nope'")
 
+# Author and copyright: under the version, and at the end of the help
+set(pash_copyright_line "^Copyright \\(C\\) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}$")
+pash_add_cli_test(version-flag-copyright ARGS -V EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
+pash_add_cli_test(version-command-copyright ARGS version EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
+pash_add_cli_test(global-help-copyright ARGS --help EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
+pash_add_cli_test(help-copyright ARGS help EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
+
 # Colors: forced on into a pipe, forced off, and a bad value
 pash_add_cli_test(color-always ARGS --color always helo EXPECT_CODE 2 EXPECT_STDERR "\\[[0-9]+m")
 pash_add_cli_test(color-never ARGS --color never helo EXPECT_CODE 2 EXPECT_STDERR "unknown command"

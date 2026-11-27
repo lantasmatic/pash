@@ -202,6 +202,11 @@ ExitCode ShowOverview(sdk::Context& ctx, const Shell& shell, DispatchMode mode)
     {
         out << failed << " plugin(s) could not be loaded; run 'pash plugins' for details.\n";
     }
+    // Like `pash --help`, pash's own help ends with the copyright; a nested shell's is about its commands only.
+    if (mode.kind != DispatchMode::Kind::Nested)
+    {
+        out << '\n' << PASH_COPYRIGHT << '\n';
+    }
     return ExitCode::Ok;
 }
 
