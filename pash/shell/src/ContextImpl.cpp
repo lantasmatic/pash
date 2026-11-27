@@ -182,6 +182,11 @@ void ContextImpl::ScopedServices::ReadInput(console::SecretSink& out, std::size_
     _context._services.ReadInput(out, limit);
 }
 
+std::string ContextImpl::ScopedServices::DeviceName()
+{
+    return _context._services.DeviceName();
+}
+
 std::optional<std::filesystem::path> ContextImpl::ScopedServices::FindProgram(std::string_view name)
 {
     return _context._services.FindProgram(name);

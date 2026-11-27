@@ -66,6 +66,8 @@ public:
 
     void ReadInput(console::SecretSink& out, std::size_t limit) override;
 
+    std::string DeviceName() override;
+
     std::optional<std::filesystem::path> FindProgram(std::string_view name) override;
 
     /**

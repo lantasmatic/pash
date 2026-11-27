@@ -148,6 +148,12 @@ public:
     virtual void ReadInput(console::SecretSink& out, std::size_t limit) = 0;
 
     /**
+     * @brief This device's name: its host name up to the first dot, as the prompt's `\h` shows it. Empty if the
+     * system does not say.
+     */
+    virtual std::string DeviceName() = 0;
+
+    /**
      * @brief Look a program up the way RunProcess() does, so a command can say what to install or configure.
      * @return Its path, or nothing if there is none, or it is a relative path such as `bin/git`.
      */
