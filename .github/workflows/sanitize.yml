@@ -50,4 +50,4 @@ jobs:
         run: cmake --build --preset sanitize --parallel
 
       - name: Test
-        run: ctest --preset sanitize
+        run: ctest --preset sanitize --parallel
