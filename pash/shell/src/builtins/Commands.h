@@ -201,6 +201,19 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+// ---------- EasterEgg.cpp
+
+/**
+ * @brief `pash`: the easter egg of PassBashPro, the PassBash logo full screen in a moving rainbow until a key is
+ * pressed. Hidden from `help`.
+ */
+class PashCommand final : public BuiltinCommand
+{
+public:
+    PashCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 /**
  * @brief Print a notice ("pash: ...") on stderr, unless -q was given.
  */
