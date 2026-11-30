@@ -2063,6 +2063,7 @@ Unix, `plugins` on Windows.
 | `clear` (cls) | None, ReplOnly, EntryScoped | Clears the scrollback too, which may show secrets |
 | `history [-c]` | None, ReplOnly | |
 | `lock` / `unlock` | None / Read, ReplOnly | Wipe the key now, or unlock now |
+| `pash` | None, Hidden, Interactive | The easter egg of PassBashPro, built in so that it never shows: not in `help`, completion or `plugins`. The logo full screen on the alternate screen, centered, in a rainbow that moves every frame (25 a second) until a key is pressed; colors only where the terminal has them. A window smaller than 100x29 gets a compact logo and a hint to enlarge it; `TERM=dumb` gets the logo as plain lines. |
 
 ### 12.2 Plugins (one command each, in `plugins/<cmd>/`)
 
@@ -2167,7 +2168,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `tea`, `encrypt` | dropped | Legacy ECB file encryption |
 | `generate`, `gen` | `generate` (gen) | The OS random source, without bias, instead of `rand()`; the passwords become `$0`–`$9` as before; `--copy`, and `--set [ENTRY] FIELD` |
 | `archive`, `arv` | `archive` | |
-| `pash` | dropped | The banner moves into `version` |
+| `pash` | built-in, hidden | The easter egg: the logo, now full screen and animated (§12.1). The version and the copyright are also in `version` |
 | `order` (incl. `66`/`99`) | dropped | Dumped the vault as plaintext. Use `export --plain`, which requires reauthentication. PassBashPro's own `order 66` is how data leaves PassBashPro: its dump is the input of `import-legacy` (§6.8). |
 
 **Editor** (the `editor` table). Edit mode is gone: its commands are `edit`'s one-shot forms,
