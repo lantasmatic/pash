@@ -3,8 +3,11 @@
 #
 #   cmake -DPASH=<exe> -DGIT=<git> -DWORK_DIR=<scratch dir> -P GitCase.cmake
 #
-# Passwords come from --password-stdin and destructive steps pass --yes, so nothing waits for a terminal. git never sees
-# the machine's own configuration, credential helpers or askpass programs, and never asks for anything.
+# Passwords come from --password-stdin and destructive steps pass --yes, so nothing waits for a terminal: pash asks its
+# confirmations on the controlling terminal even when stdin is redirected, and a developer's machine has one, so a step
+# that expects "no terminal to ask" would wait there forever instead. That refusal is covered by the unit tests
+# (tests/commands/TestGit.cpp). git never sees the machine's own configuration, credential helpers or askpass programs,
+# and never asks for anything.
 cmake_minimum_required(VERSION 3.21)
 
 set(a "${WORK_DIR}/a") # one data home per device
@@ -127,7 +130,6 @@ step("the first device changes it again" CODE 0 STDIN "${in}" ARGS --home "${a}"
 step("and shares it" CODE 0 ARGS --home "${a}" git sync)
 step("so does the second" CODE 0 STDIN "${in}" ARGS --home "${b}" -u alice --password-stdin touch /work/b2)
 step("which stops again" CODE 1 ARGS --home "${b}" -u alice git sync)
-step("choosing a side is confirmed" CODE 4 STDERR "pass --yes" ARGS --home "${b}" -u alice git sync --take-remote)
 step("git sync --take-remote" CODE 0 STDERR "took the vault from origin/main; this device's stays in the history"
      ARGS --home "${b}" -u alice --yes git sync --take-remote)
 step("the remote's vault, without this device's change" CODE 0 STDIN "${in}" STDOUT "a2" NOT_STDOUT "b2"

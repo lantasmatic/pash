@@ -52,7 +52,7 @@ jobs:
         run: cmake --build --preset ${{ matrix.preset }} --parallel
 
       - name: Test
-        run: ctest --preset ${{ matrix.preset }}
+        run: ctest --preset ${{ matrix.preset }} --parallel
 
       - name: Install
         run: cmake --install build/${{ matrix.preset }} --prefix "${{ runner.temp }}/pash-install" --config ${{ matrix.preset == 'debug' && 'Debug' || 'Release' }}
