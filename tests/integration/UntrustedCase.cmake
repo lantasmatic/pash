@@ -27,7 +27,8 @@ execute_process(
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err
 )
-if(NOT code EQUAL 0 OR NOT out MATCHES "untrusted +test-good[^\n]*writable by everyone")
+# The status and name, then the path and the reason on the two lines below.
+if(NOT code EQUAL 0 OR NOT out MATCHES "untrusted +test-good[^\n]*\n +[^\n]*\n +[^\n]*writable by everyone")
     message(FATAL_ERROR "expected the copy to be untrusted (exit ${code})\n--- stdout:\n${out}--- stderr:\n${err}")
 endif()
 

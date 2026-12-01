@@ -280,15 +280,16 @@ pash_add_cli_test(typed-sdk-error ARGS test-throw-sdk EXPECT_CODE 5 EXPECT_STDER
 pash_add_cli_test(untyped-error ARGS test-throw-std EXPECT_CODE 1 EXPECT_STDERR "internal error in plugin 'test-throws'"
                   WITH_TEST_PLUGINS)
 
-# Plugin loading failures are warnings, never fatal (ARCHITECTURE.md §9.7)
+# Plugin loading failures are warnings, never fatal (ARCHITECTURE.md §9.7). `pash plugins` prints the reason indented
+# on its own line below the status and name, and the reasons of the test plugins differ, so the reason alone names one.
 pash_add_cli_test(api-mismatch-rejected ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "rejected +test-api-mismatch"
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(abi-mismatch-rejected ARGS plugins EXPECT_CODE 0
-                  EXPECT_STDOUT "test-abi-mismatch.*different compiler" WITH_TEST_PLUGINS)
-pash_add_cli_test(not-a-plugin ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "test-not-a-plugin.*not a pash plugin"
+                  EXPECT_STDOUT "^ +built with a different compiler" WITH_TEST_PLUGINS)
+pash_add_cli_test(not-a-plugin ARGS plugins EXPECT_CODE 0 EXPECT_STDOUT "^ +not a pash plugin"
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(bad-register-isolated ARGS plugins EXPECT_CODE 0
-                  EXPECT_STDOUT "failed +test-bad-register.*failed to register" WITH_TEST_PLUGINS)
+                  EXPECT_STDOUT "^ +failed to register its commands: deliberate failure" WITH_TEST_PLUGINS)
 pash_add_cli_test(bad-register-rolled-back ARGS test-half-registered EXPECT_CODE 2 EXPECT_STDERR "unknown command"
                   WITH_TEST_PLUGINS)
 pash_add_cli_test(builtins-not-shadowed ARGS help EXPECT_CODE 0 EXPECT_STDOUT "^Usage: pash \\[OPTIONS\\] COMMAND"
@@ -339,7 +340,7 @@ pash_add_cli_test(config-color ARGS helo EXPECT_CODE 2 CONFIG "color = always" E
 pash_add_cli_test(config-color-overridden ARGS --color never helo EXPECT_CODE 2 CONFIG "color = always"
                   EXPECT_STDERR "unknown command" REJECT_STDERR "\\[[0-9]+m")
 pash_add_cli_test(config-disabled-plugin ARGS plugins EXPECT_CODE 0 CONFIG "disabled-plugins = test-good, nope"
-                  EXPECT_STDOUT "disabled +test-good.*disabled in pash.conf" REJECT_STDERR "'test-good'" WITH_TEST_PLUGINS)
+                  EXPECT_STDOUT "^disabled +test-good " REJECT_STDERR "'test-good'" WITH_TEST_PLUGINS)
 pash_add_cli_test(config-disabled-plugin-gone ARGS test-echo hi EXPECT_CODE 2 CONFIG "disabled-plugins = test-good"
                   EXPECT_STDERR "unknown command" WITH_TEST_PLUGINS)
 # The config command

@@ -401,20 +401,36 @@ ExitCode PluginsCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
         width = std::max(width, record.name.size());
     }
 
-    // One line per candidate, so the output is easy to grep.
+    // Per candidate, its status, name and version on one line, then indented below it the file it came from, why it
+    // is not loaded and what went wrong without stopping it.
     for (const PluginRecord& record : shell.Plugins().Records())
     {
-        out << std::left << std::setw(10) << ToString(record.status) << std::setw(static_cast<int>(width))
-            << record.name << "  " << std::setw(8) << (record.version.empty() ? "-" : record.version) << "  "
-            << (record.builtin ? std::string("(built in)") : record.path.string());
+        // clang-format off
+        out << std::left
+            << std::setw(10) << ToString(record.status)
+            << std::setw(static_cast<int>(width)) << record.name << "  "
+            << std::setw(8) << (record.version.empty() ? "-" : record.version) << "  ";
+        // clang-format on
+        if (record.builtin)
+        {
+            out << "(built-in)";
+        }
+        else
+        {
+            out << '\n';
+            out << std::string(10, ' ') << record.path.string();
+        }
+
         if (!record.reason.empty())
         {
-            out << ": " << record.reason;
+            out << "\n";
+            out << std::string(10, ' ') << console::Styled{ record.reason, console::styles::Error };
         }
         out << '\n';
         for (const std::string& warning : record.warnings)
         {
-            out << std::string(10, ' ') << "warning: " << warning << '\n';
+            out << std::string(10, ' ') << console::Styled{ "warning:", console::styles::Warning } << ' ' << warning
+                << '\n';
         }
     }
     return ExitCode::Ok;
