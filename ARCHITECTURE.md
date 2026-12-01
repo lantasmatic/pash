@@ -1118,7 +1118,8 @@ implementation, so they can grow without changing the layout plugins see (§9.3)
   `WriteConsoleW`; the width is that of the screen buffer, where conhost wraps.
 - **Ctrl-C** arrives as a key, because `ISIG` is off. Readers turn it into `Interrupted` or
   `InterruptedError`.
-- **Waiting:** `ReadKey` waits with `poll` or `WaitForSingleObject`, until a deadline that serves
+- **Waiting:** `ReadKey` waits with `poll` (`select` on macOS, whose `poll` does not support
+  devices and fails at once on a terminal) or `WaitForSingleObject`, until a deadline that serves
   both the caller's timeout (auto-lock) and the escape timeout. A lone ESC counts as a key only
   after 100 ms without a following byte. On POSIX a self-pipe written by the SIGWINCH and SIGCONT
   handlers wakes the wait and becomes `Key::Resize` or `Key::Resume`; Windows reports resizes as

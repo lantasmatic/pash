@@ -23,6 +23,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/ioctl.h>
+#include <sys/select.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -188,6 +189,57 @@ void WriteAll(int fd, std::string_view bytes) noexcept
     }
 }
 
+/**
+ * @brief Wait until the terminal has input (or has hung up) or the wake pipe has a byte, for at most `waitMs`
+ * milliseconds, or forever when it is negative.
+ * @param wakeFd The read end of the wake pipe, or -1 for none.
+ * @return As poll: the number of descriptors ready, 0 on a timeout, -1 with errno on an error.
+ * @details macOS's poll does not support devices: on a terminal it returns at once with POLLNVAL, so a timed wait
+ * would turn into a blocking read and never time out. select does work on terminals there.
+ */
+int WaitForInput(int fd, int wakeFd, int waitMs, bool& input, bool& woken) noexcept
+{
+    input = false;
+    woken = false;
+#ifdef PASH_PLATFORM_MACOS
+    if (fd < FD_SETSIZE && wakeFd < FD_SETSIZE)
+    {
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(fd, &readable);
+        if (wakeFd >= 0)
+        {
+            FD_SET(wakeFd, &readable);
+        }
+        timeval interval{};
+        timeval* timeout = nullptr;
+        if (waitMs >= 0)
+        {
+            interval.tv_sec = waitMs / 1000;
+            interval.tv_usec = static_cast<decltype(interval.tv_usec)>((waitMs % 1000) * 1000);
+            timeout = &interval;
+        }
+        const int ready = select(std::max(fd, wakeFd) + 1, &readable, nullptr, nullptr, timeout);
+        if (ready > 0)
+        {
+            input = FD_ISSET(fd, &readable);
+            woken = wakeFd >= 0 && FD_ISSET(wakeFd, &readable);
+        }
+        return ready;
+    }
+    // A descriptor too high for an fd_set: poll, which at least reads keys, if without timeouts.
+#endif
+    pollfd fds[2] = { { fd, POLLIN, 0 }, { wakeFd, POLLIN, 0 } };
+    const nfds_t count = wakeFd >= 0 ? 2 : 1;
+    const int ready = poll(fds, count, waitMs);
+    if (ready > 0)
+    {
+        input = (fds[0].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) != 0;
+        woken = count == 2 && (fds[1].revents & POLLIN) != 0;
+    }
+    return ready;
+}
+
 int ParsePositive(const std::optional<std::string>& text) noexcept
 {
     if (!text || text->empty() || text->size() > 5)
@@ -287,9 +339,10 @@ public:
                 waitMs = static_cast<int>(std::clamp<long long>(remaining, 0, 24 * 60 * 60 * 1000));
             }
 
-            pollfd fds[2] = { { _fd, POLLIN, 0 }, { g_state.wakeRead, POLLIN, 0 } };
-            const nfds_t count = g_state.wakeRead >= 0 ? 2 : 1;
-            const int ready = poll(fds, count, waitMs);
+            const int wakeFd = g_state.wakeRead;
+            bool input = false;
+            bool woken = false;
+            const int ready = WaitForInput(_fd, wakeFd, waitMs, input, woken);
             if (ready < 0)
             {
                 if (errno == EINTR)
@@ -316,7 +369,7 @@ public:
                 continue;
             }
 
-            if (count == 2 && (fds[1].revents & POLLIN))
+            if (woken)
             {
                 bool resized = false;
                 bool resumed = false;
@@ -342,7 +395,7 @@ public:
                 }
             }
 
-            if (fds[0].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL))
+            if (input)
             {
                 char buffer[256];
                 const ssize_t got = read(_fd, buffer, sizeof(buffer));
