@@ -21,7 +21,7 @@ using sdk::ExitCode;
 
 ClipCommand::ClipCommand()
     : BuiltinCommand("clip", category::Secrets, "Copy a field to the clipboard, which is cleared after a while",
-                     { "copy" }, sdk::Access::None, sdk::CommandFlag::EntryScoped)
+                     { "copy", "cp" }, sdk::Access::None, sdk::CommandFlag::EntryScoped)
 {
 }
 
