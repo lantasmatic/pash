@@ -1,5 +1,6 @@
 #include "builtins/Banner.h"
 
+#include <pash/console/Text.h>
 #include <pash/sdk/Version.h>
 
 #include <algorithm>
@@ -62,6 +63,9 @@ constexpr std::array<std::string_view, 5> kCompactLogo = {
 constexpr std::string_view kThanks = "Thanks for your using";
 
 constexpr std::string_view kHint = "Press any key to return.";
+
+constexpr int kPreambleMargin = 1; ///< Columns left of the start-up banner.
+constexpr int kPreambleGap = 4;    ///< Columns between its logo and its info.
 
 constexpr int kHues = 72;           ///< Steps round the rainbow.
 constexpr int kFramesPerTurn = 100; ///< Frames for the colors to go once round.
@@ -302,6 +306,37 @@ int LeftOf(const Line& line, const Block& block, int columns)
 }
 
 /**
+ * @brief Append characters [first, end) of a line in the rainbow.
+ * @param x The column of the line's first character in the block, for the gradient.
+ * @param y The line's place in the block.
+ */
+void AppendRainbow(std::string& bytes, const Line& line, int first, int end, int x, const Block& block, int y,
+                   std::size_t frame, Palette& palette)
+{
+    // One SGR for each run of a color; spaces show none, so they do not end a run.
+    const std::string* current = nullptr;
+    for (int i = first; i < end; ++i)
+    {
+        const char c = line.text[static_cast<std::size_t>(i)];
+        if (c != ' ')
+        {
+            const bool dark = line.ink == Ink::Shaded && c != ':';
+            const std::string& sgr = palette.Sgr(HueAt(x + i, y, block, frame), dark);
+            if (&sgr != current)
+            {
+                bytes += sgr;
+                current = &sgr;
+            }
+        }
+        bytes += c;
+    }
+    if (current)
+    {
+        bytes += console::kSgrReset;
+    }
+}
+
+/**
  * @brief Draw what fits of a line, starting at a column that may be off the screen.
  * @param y The line's place in the block, for the gradient.
  */
@@ -324,28 +359,8 @@ void DrawLine(std::string& bytes, const Line& line, int row, int left, int colum
         return;
     }
 
-    // One SGR for each run of a color; spaces show none, so they do not end a run.
     const int blockLeft = (columns - block.width) / 2;
-    const std::string* current = nullptr;
-    for (int i = first; i < end; ++i)
-    {
-        const char c = line.text[static_cast<std::size_t>(i)];
-        if (c != ' ')
-        {
-            const bool dark = line.ink == Ink::Shaded && c != ':';
-            const std::string& sgr = palette.Sgr(HueAt(left + i - blockLeft, y, block, frame), dark);
-            if (&sgr != current)
-            {
-                bytes += sgr;
-                current = &sgr;
-            }
-        }
-        bytes += c;
-    }
-    if (current)
-    {
-        bytes += console::kSgrReset;
-    }
+    AppendRainbow(bytes, line, first, end, left - blockLeft, block, y, frame, palette);
 }
 
 } // namespace
@@ -418,6 +433,131 @@ std::string PlainText(TerminalSize size)
         text += "\r\n";
     }
     return text;
+}
+
+namespace
+{
+
+/**
+ * @brief A line of the start-up banner's info: its bytes, colors included, and its width on the screen.
+ */
+struct InfoLine
+{
+    std::string bytes;
+    int width = 0;
+
+    void Add(std::string_view text, const console::Style& style, ColorDepth depth)
+    {
+        bytes += console::Paint(text, style, depth);
+        width += static_cast<int>(console::DisplayWidth(text));
+    }
+};
+
+std::vector<InfoLine> PreambleInfoLines(const PreambleInfo& info, ColorDepth depth)
+{
+    std::vector<InfoLine> lines(4);
+    lines[0].Add("pash " PASH_VERSION, console::styles::Strong, depth);
+    lines[1].Add(PASH_COPYRIGHT, console::styles::Muted, depth);
+
+    lines[2].Add("home     ", console::styles::Muted, depth);
+    lines[2].Add(console::EscapeControls(info.home), console::Style(), depth);
+    if (!info.homeSource.empty())
+    {
+        lines[2].Add(" (" + info.homeSource + ")", console::styles::Muted, depth);
+    }
+
+    lines[3].Add("plugins  ", console::styles::Muted, depth);
+    lines[3].Add(std::to_string(info.plugins) + " loaded", console::Style(), depth);
+    if (info.pluginProblems > 0)
+    {
+        lines[3].Add(", " + std::to_string(info.pluginProblems) + " not: see 'plugins'", console::styles::Warning,
+                     depth);
+    }
+    return lines;
+}
+
+const Block& PreambleLogo()
+{
+    static const Block block = [] {
+        std::vector<Line> lines;
+        AddLogo(lines, kCompactLogo, Ink::Rainbow);
+        return Make(std::move(lines));
+    }();
+    return block;
+}
+
+void AppendLogoRow(std::string& bytes, const Block& logo, int y, ColorDepth depth, Palette& palette)
+{
+    const Line& line = logo.lines[static_cast<std::size_t>(y)];
+    if (depth == ColorDepth::None)
+    {
+        bytes += line.text;
+    }
+    else
+    {
+        AppendRainbow(bytes, line, 0, Width(line.text), 0, logo, y, 0, palette);
+    }
+}
+
+} // namespace
+
+std::string Preamble(const PreambleInfo& info, TerminalSize size, ColorDepth depth)
+{
+    const Block& logo = PreambleLogo();
+    const std::vector<InfoLine> infoLines = PreambleInfoLines(info, depth);
+    int infoWidth = 0;
+    for (const InfoLine& line : infoLines)
+    {
+        infoWidth = std::max(infoWidth, line.width);
+    }
+    const bool beside = size.columns >= kPreambleMargin + logo.logoWidth + kPreambleGap + infoWidth;
+
+    const std::string margin(kPreambleMargin, ' ');
+    Palette palette(depth);
+    std::string bytes;
+    if (beside)
+    {
+        const int rows = std::max(logo.Height(), static_cast<int>(infoLines.size()));
+        for (int y = 0; y < rows; ++y)
+        {
+            bytes += margin;
+            int width = 0;
+            if (y < logo.Height())
+            {
+                AppendLogoRow(bytes, logo, y, depth, palette);
+                width = Width(logo.lines[static_cast<std::size_t>(y)].text);
+            }
+            if (y < static_cast<int>(infoLines.size()))
+            {
+                bytes.append(static_cast<std::size_t>(logo.logoWidth - width + kPreambleGap), ' ');
+                bytes += infoLines[static_cast<std::size_t>(y)].bytes;
+            }
+            bytes += "\r\n";
+        }
+    }
+    else
+    {
+        for (int y = 0; y < logo.Height(); ++y)
+        {
+            bytes += margin;
+            AppendLogoRow(bytes, logo, y, depth, palette);
+            bytes += "\r\n";
+        }
+        bytes += "\r\n";
+        for (const InfoLine& line : infoLines)
+        {
+            bytes += margin + line.bytes + "\r\n";
+        }
+    }
+
+    bytes += "\r\n" + margin + "Type '";
+    bytes += console::Paint("help", console::styles::Hint, depth);
+    bytes += "' for commands, ";
+    bytes += console::Paint("Tab", console::styles::Hint, depth);
+    bytes += " to complete, ";
+    bytes += console::Paint("Ctrl-D", console::styles::Hint, depth);
+    bytes += " to exit.\r\n\r\n";
+    return bytes;
 }
 
 } // namespace pash::shell::builtins::banner

@@ -2,6 +2,7 @@
 
 #include "Shell.h"
 #include "Tokenizer.h"
+#include "builtins/Banner.h"
 #include "platform/Platform.h"
 
 #include <pash/algo/Wipe.h>
@@ -89,6 +90,10 @@ int Repl::Run()
 {
     SessionImpl& session = _shell.GetSession();
     session.SetInteractive(true);
+    if (!_shell.Options().quiet && _shell.Settings().banner)
+    {
+        PrintBanner();
+    }
     if (const auto stop = ChooseProfile())
     {
         return *stop;
@@ -112,6 +117,70 @@ int Repl::Run()
     return code;
 }
 
+void Repl::PrintBanner()
+{
+    console::Console& console = _shell.GetConsole();
+    console::Terminal* terminal = console.GetTerminal();
+    if (!terminal)
+    {
+        return;
+    }
+    builtins::banner::PreambleInfo info;
+    info.home = _shell.Home().directory.string();
+    info.homeSource = std::string(ToString(_shell.Home().source));
+    for (const PluginRecord& record : _shell.Plugins().Records())
+    {
+        if (record.builtin)
+        {
+            continue;
+        }
+        if (record.status == PluginStatus::Loaded)
+        {
+            ++info.plugins;
+        }
+        else if (record.Failed())
+        {
+            ++info.pluginProblems;
+        }
+    }
+    console.Flush(); // the warnings of start-up come first
+    terminal->Write(builtins::banner::Preamble(info, terminal->Size(), console.TerminalColor()));
+}
+
+std::optional<int> Repl::OfferProfile()
+{
+    console::Console& console = _shell.GetConsole();
+    if (!console::Confirm(console, "There is no profile yet. Create one now?", true))
+    {
+        return std::nullopt;
+    }
+
+    Dispatcher& dispatcher = _shell.GetDispatcher();
+    std::string name = _shell.GetSession().RequestedProfile().value_or("");
+    for (;;)
+    {
+        name = console::ReadLine(console, "Name of the new profile: ", name);
+        try
+        {
+            ProfileStore::ValidateName(name);
+            break;
+        }
+        catch (const core::Error& e)
+        {
+            dispatcher.Report({}, e.what());
+        }
+    }
+
+    // Through the dispatcher, as if typed: `profile create` asks for the password twice and reports its own errors.
+    const sdk::ExitCode created = dispatcher.Dispatch({ "profile", "create", name }, DispatchMode::Repl());
+    if (created != sdk::ExitCode::Ok)
+    {
+        return static_cast<int>(created);
+    }
+    _shell.GetSession().UseProfile(name);
+    return std::nullopt;
+}
+
 std::optional<int> Repl::ChooseProfile()
 {
     SessionImpl& session = _shell.GetSession();
@@ -128,6 +197,19 @@ std::optional<int> Repl::ChooseProfile()
 
     try
     {
+        if (names.empty())
+        {
+            if (const auto stop = OfferProfile())
+            {
+                return stop;
+            }
+            if (session.CurrentProfile())
+            {
+                return std::nullopt; // created
+            }
+            // Declined: the usual error, below.
+        }
+
         std::string name;
         try
         {

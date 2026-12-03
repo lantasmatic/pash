@@ -7,6 +7,7 @@
 
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
+#include <pash/sdk/Version.h>
 
 #include <doctest/doctest.h>
 
@@ -192,13 +193,88 @@ TEST_CASE("the REPL ends with the status of its last command, or the one given t
     }
 }
 
-TEST_CASE("the REPL needs a profile; a wrong password fails only that command")
+TEST_CASE("the interactive shell starts with the banner, on the terminal, unless told to be quiet")
 {
     {
         ReplFixture f;
+        f.home.CreateProfile("alice", "password1");
+        CHECK(f.Run() == 0);
+        const std::string screen = f.Terminal();
+        CHECK(Contains(screen, "|  _ \\ / \\  / ___|| | | |"));
+        CHECK(Contains(screen, "pash " PASH_VERSION));
+        CHECK(Contains(screen, "Type 'help' for commands, Tab to complete, Ctrl-D to exit."));
+        CHECK(screen.find("pash " PASH_VERSION) < screen.find("alice:/$"));
+        CHECK(Count(screen, "pash " PASH_VERSION) == 1);
+        CHECK_FALSE(Contains(f.fake.out.str(), PASH_VERSION)); // never into stdout
+    }
+    {
+        ReplFixture f({ "-q" });
+        f.home.CreateProfile("alice", "password1");
+        CHECK(f.Run() == 0);
+        CHECK_FALSE(Contains(f.Terminal(), "Type 'help'"));
+        CHECK(Contains(f.Terminal(), "alice:/$"));
+    }
+    {
+        ReplFixture f({}, "banner = false\n");
+        f.home.CreateProfile("alice", "password1");
+        CHECK(f.Run() == 0);
+        CHECK_FALSE(Contains(f.Terminal(), "Type 'help'"));
+    }
+}
+
+TEST_CASE("with no profile, the REPL offers to create one")
+{
+    {
+        ReplFixture f;
+        f.Keys().Type("y").Type("carol\r").Type("password1\r").Type("password1\r");
+        f.Keys().Type("test-read\r").Type("password1\r");
+        CHECK(f.Run() == 0);
+        const std::string screen = f.Terminal();
+        CHECK(Contains(screen, "There is no profile yet. Create one now?"));
+        CHECK(Contains(screen, "Name of the new profile: carol"));
+        CHECK(Count(screen, "New master password for 'carol':") == 1);
+        CHECK(Contains(f.fake.err.str(), "created profile 'carol'"));
+        CHECK(Contains(screen, "carol:/$ test-read"));
+        CHECK(f.OnDisk("carol", "password1").Find(P("/")) != nullptr);
+    }
+    {
+        // A name pash cannot take is asked again, as typed, so it can be corrected.
+        ReplFixture f;
+        f.Keys().Type("y").Type("no way\r").Type("\x15").Type("dave\r").Type("password1\r").Type("password1\r");
+        CHECK(f.Run() == 0);
+        CHECK(Count(f.Terminal(), "Name of the new profile:") == 2);
+        CHECK(f.home.profiles.Find("dave"));
+    }
+    {
+        // The name asked for with -u is offered.
+        ReplFixture f({ "-u", "bob" });
+        f.Keys().Type("y").Type("\r").Type("password1\r").Type("password1\r");
+        CHECK(f.Run() == 0);
+        CHECK(f.home.profiles.Find("bob"));
+        CHECK(Contains(f.Terminal(), "bob:/$"));
+    }
+    {
+        // Saying no ends the shell as before.
+        ReplFixture f;
+        f.Keys().Type("n");
         CHECK(f.Run() == 1);
         CHECK(Contains(f.fake.err.str(), "no profile found"));
     }
+    {
+        ReplFixture f;
+        f.Keys().Type("y").Type("carol\r").Type("pass").Type("\x03");
+        CHECK(f.Run() == 130);
+        CHECK_FALSE(f.home.profiles.Find("carol")); // nothing left behind
+    }
+    {
+        ReplFixture f;
+        f.Keys().Type("\x03");
+        CHECK(f.Run() == 130);
+    }
+}
+
+TEST_CASE("a wrong password fails only that command")
+{
     {
         ReplFixture f;
         f.home.CreateProfile("alice", "password1");

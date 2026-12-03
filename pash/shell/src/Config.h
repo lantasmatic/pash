@@ -31,6 +31,7 @@ struct Config
     std::chrono::seconds clipboardClear{ 30 };  ///< clipboard-clear; 0 disables it
     std::optional<std::string> passwordCommand; ///< password-command
     bool unlockAtStart = false;                 ///< unlock-at-start: ask for the master password when the REPL starts
+    bool banner = true;                         ///< banner: print the banner when the REPL starts
     bool allowUserPlugins = false;              ///< allow-user-plugins
     std::vector<std::string> disabledPlugins;   ///< disabled-plugins, comma-separated
 

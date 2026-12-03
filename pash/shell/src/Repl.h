@@ -43,9 +43,10 @@ public:
     Repl& operator=(const Repl&) = delete;
 
     /**
-     * @brief The interactive shell: choose the profile and run lines until `exit` or Ctrl-D.
-     * @details The vault is unlocked by the first command that needs it, or at once with `unlock-at-start = true` in
-     * pash.conf; then a wrong password or Ctrl-C at the prompt ends the shell.
+     * @brief The interactive shell: print the banner, choose the profile and run lines until `exit` or Ctrl-D.
+     * @details The banner is left out with --quiet or `banner = false` in pash.conf. The vault is unlocked by the
+     * first command that needs it, or at once with `unlock-at-start = true` in pash.conf; then a wrong password or
+     * Ctrl-C at the prompt ends the shell.
      * @return pash's exit status.
      */
     int Run();
@@ -65,10 +66,24 @@ private:
     };
 
     /**
-     * @brief Choose the profile at start-up: the usual rules, or a question when there are several.
+     * @brief The banner (banner::Preamble()), on the terminal: never into a redirected stdout.
+     */
+    void PrintBanner();
+
+    /**
+     * @brief Choose the profile at start-up: the usual rules, or a question when there are several. With none, offer
+     * to create one.
      * @return An exit status if the shell cannot start.
      */
     std::optional<int> ChooseProfile();
+
+    /**
+     * @brief With no profile yet: ask whether to create one and its name, run `profile create` for it, and use it.
+     * @return The status of a `profile create` that failed. None when the profile was created, and when the user
+     * would rather not (then there is still no current profile).
+     * @throws console::InterruptedError On Ctrl-C.
+     */
+    std::optional<int> OfferProfile();
 
     /**
      * @brief Run lines in a frame until it is left.

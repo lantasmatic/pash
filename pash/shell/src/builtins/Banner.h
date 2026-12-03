@@ -1,8 +1,8 @@
 /**
  * @file Banner.h
- * @brief The screen of the `pash` easter egg: the PassBash logo, centered, in a moving rainbow (ARCHITECTURE.md
- * §12.1).
- * @details Pure: a window size, a frame number and a color depth in, the bytes to write out. The texts are ASCII, so
+ * @brief The PassBash logo in a rainbow: the screen of the `pash` easter egg, centered and moving (ARCHITECTURE.md
+ * §12.1), and the banner the interactive shell prints when it starts (§4.7).
+ * @details Pure: a window size, a frame number and a color depth in, the bytes to write out. The logos are ASCII, so
  * one byte is one column.
  */
 
@@ -49,5 +49,25 @@ std::string Frame(console::TerminalSize size, std::size_t frame, console::ColorD
  * @brief The screen as plain lines, each centered in the window's width, for a terminal without escape sequences.
  */
 std::string PlainText(console::TerminalSize size);
+
+/**
+ * @brief What the start-up banner tells besides the version.
+ */
+struct PreambleInfo
+{
+    std::string home;               ///< The data home, as it is: escaped when drawn.
+    std::string homeSource;         ///< How it was chosen (ToString(HomeSource)).
+    std::size_t plugins = 0;        ///< Plugins loaded, not counting the built-ins.
+    std::size_t pluginProblems = 0; ///< Plugins that failed, were rejected or are untrusted.
+};
+
+/**
+ * @brief The banner the interactive shell prints when it starts: the compact logo in a rainbow that stands still,
+ * with the version, the copyright, the data home and the plugins beside it (below it, in a narrow window), then a
+ * line on how to get help and leave.
+ * @param depth The terminal's colors. ColorDepth::None gives plain text.
+ * @return Lines ending in "\r\n", without cursor movement.
+ */
+std::string Preamble(const PreambleInfo& info, console::TerminalSize size, console::ColorDepth depth);
 
 } // namespace pash::shell::builtins::banner

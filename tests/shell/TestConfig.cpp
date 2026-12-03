@@ -41,6 +41,7 @@ TEST_CASE("an empty pash.conf gives the defaults")
     CHECK(config.clipboardClear == std::chrono::seconds(30));
     CHECK_FALSE(config.passwordCommand);
     CHECK_FALSE(config.unlockAtStart);
+    CHECK(config.banner);
     CHECK_FALSE(config.allowUserPlugins);
     CHECK(config.disabledPlugins.empty());
 }
@@ -56,6 +57,7 @@ TEST_CASE("pash.conf sets every known key")
                                       "clipboard-clear = 45\n"
                                       "password-command = secret-tool lookup pash #main\n"
                                       "unlock-at-start = on\n"
+                                      "banner = off\n"
                                       "allow-user-plugins = yes\n"
                                       "disabled-plugins = git, archive,,\n",
                                       "pash.conf", warnings);
@@ -67,6 +69,7 @@ TEST_CASE("pash.conf sets every known key")
     // '#' is a comment only at the start of a line.
     CHECK(config.passwordCommand == "secret-tool lookup pash #main");
     CHECK(config.unlockAtStart);
+    CHECK_FALSE(config.banner);
     CHECK(config.allowUserPlugins);
     CHECK(config.disabledPlugins == std::vector<std::string>{ "git", "archive" });
 }

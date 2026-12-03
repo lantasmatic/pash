@@ -149,6 +149,12 @@ public:
     std::string ResolveProfile() const;
 
     /**
+     * @brief The profile asked for by name, without looking at the profiles there are: -u, then PASH_USER, then
+     * default-profile, as ResolveProfile() takes them.
+     */
+    std::optional<std::string> RequestedProfile() const;
+
+    /**
      * @brief The profile of this name, if pash can use it.
      * @throws sdk::Error With hints, if it does not exist or is a PassBashPro profile. core::InvalidName
      */

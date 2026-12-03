@@ -217,17 +217,9 @@ std::string SessionImpl::ResolveProfile() const
         // Chosen at start-up or with `profile use`: that choice beats -u and PASH_USER from then on.
         return *_current;
     }
-    if (NonEmpty(_settings.user))
+    if (auto requested = RequestedProfile())
     {
-        return *_settings.user;
-    }
-    if (NonEmpty(_settings.userVariable))
-    {
-        return *_settings.userVariable;
-    }
-    if (NonEmpty(_settings.defaultProfile))
-    {
-        return *_settings.defaultProfile;
+        return std::move(*requested);
     }
 
     std::vector<ProfileEntry> profiles = _profiles.List();
@@ -242,6 +234,19 @@ std::string SessionImpl::ResolveProfile() const
     }
     throw sdk::Error(sdk::ExitCode::Error, "which profile? There are several: " + _profiles.NameList(),
                      "pass -u NAME, set PASH_USER, or set default-profile in pash.conf");
+}
+
+std::optional<std::string> SessionImpl::RequestedProfile() const
+{
+    for (const std::optional<std::string>* name :
+         { &_settings.user, &_settings.userVariable, &_settings.defaultProfile })
+    {
+        if (NonEmpty(*name))
+        {
+            return *name;
+        }
+    }
+    return std::nullopt;
 }
 
 ProfileEntry SessionImpl::RequireProfile(std::string_view name) const

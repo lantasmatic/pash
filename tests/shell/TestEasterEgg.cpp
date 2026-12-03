@@ -305,3 +305,38 @@ TEST_CASE("a frame of the banner moves only the colors, round the rainbow in 100
     CHECK(plain.starts_with("\x1b[?2026h\x1b[H\x1b[2J"));
     CHECK(WithoutSgr(plain) == plain);
 }
+
+TEST_CASE("the start-up banner puts the info beside the compact logo, or below it in a narrow window")
+{
+    using console::ColorDepth;
+    banner::PreambleInfo info;
+    info.home = "/home/tony/.pash";
+    info.homeSource = "default";
+    info.plugins = 12;
+
+    const std::string wide = banner::Preamble(info, { 100, 30 }, ColorDepth::None);
+    CHECK(WithoutSgr(wide) == wide);
+    CHECK(Contains(wide, "  ____   _    ____  _   _     pash " PASH_VERSION "\r\n"));
+    CHECK(Contains(wide, "|  __/ ___ \\ ___) |  _  |    plugins  12 loaded\r\n"));
+    CHECK(Contains(wide, "home     /home/tony/.pash (default)\r\n"));
+    CHECK(Contains(wide, PASH_COPYRIGHT));
+    CHECK(wide.ends_with("\r\n Type 'help' for commands, Tab to complete, Ctrl-D to exit.\r\n\r\n"));
+
+    const std::string narrow = banner::Preamble(info, { 40, 30 }, ColorDepth::None);
+    CHECK(Contains(narrow, " |_| /_/   \\_\\____/|_| |_|\r\n\r\n pash " PASH_VERSION "\r\n"));
+
+    info.pluginProblems = 2;
+    CHECK(Contains(banner::Preamble(info, { 100, 30 }, ColorDepth::None), "12 loaded, 2 not: see 'plugins'"));
+}
+
+TEST_CASE("the start-up banner colors the logo in a rainbow and escapes the data home")
+{
+    using console::ColorDepth;
+    banner::PreambleInfo info;
+    info.home = "/tmp/\x1b]52;c;x\x07";
+    const std::string colored = banner::Preamble(info, { 100, 30 }, ColorDepth::TrueColor);
+    CHECK(Contains(colored, "\x1b[38;2;"));
+    CHECK(WithoutSgr(colored) == banner::Preamble(info, { 100, 30 }, ColorDepth::None));
+    CHECK_FALSE(Contains(colored, "\x1b]"));
+    CHECK(Contains(colored, "/tmp/^[]52;c;x^G"));
+}
