@@ -4,7 +4,7 @@ set(PASH_PROJECT_NAME "PassBash")
 
 project(
     ${PASH_PROJECT_NAME}
-    VERSION 1.1.0
+    VERSION 1.2.0
     DESCRIPTION "A light-weight cross-platform command-line password manager."
     HOMEPAGE_URL "https://github.com/Lord-Turmoil/pash"
     LANGUAGES C CXX
@@ -108,6 +108,14 @@ endif()
 add_subdirectory(vendors) # 3rd-party dependencies
 add_subdirectory(pash)    # main source code
 add_subdirectory(plugins) # plugins
+
+# ========== INSTALL
+# Windows: the MSVC runtime goes next to pash.exe, so an installed folder runs on machines without the
+# Visual C++ Redistributable (the release packages, .github/workflows/release.yml).
+if(PASH_PLATFORM_WINDOWS)
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${PASH_INSTALL_BINDIR}")
+    include(InstallRequiredSystemLibraries)
+endif()
 
 if(PASH_BUILD_TESTS)
     enable_testing()

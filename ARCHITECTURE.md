@@ -149,7 +149,7 @@ which they get through cloader's headers-only target `cloader::headers`.
 ```
 pash/
 ├── CMakeLists.txt  version.cmake  CMakePresets.json  .clang-format
-├── .github/workflows/ci.yml
+├── .github/workflows/ci.yml  sanitize.yml  release.yml
 ├── cmake/layout.cmake          # build/install directories, RPATHs, plugin suffix
 ├── cmake/common.cmake          # pash_configure_target / pash_add_library / pash_add_executable / pash_add_plugin
 ├── cmake/sanitizers.cmake      # PASH_SANITIZERS, applied to every target
@@ -2356,6 +2356,17 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
   Clang. It builds and runs the tests; any sanitizer report fails the test that triggered it.
   The runner's mmap randomisation is lowered (`vm.mmap_rnd_bits=28`) first, because recent
   kernels randomise with more bits than some sanitizer runtimes expect.
+
+**Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed:
+- **`package`:** on Ubuntu, macOS and Windows, it builds the `portable` preset, runs the tests and
+  installs into `pash-<version>-<os>-<arch>/`, with `README.md` and `DEVELOPMENT.md` added. The
+  folder is packed as `.tar.gz` (or `.zip` on Windows). The archive is then unpacked somewhere
+  else and checked: `pash --version` must match the tag, and `git` must be among the loaded
+  plugins. On Windows the MSVC runtime DLLs are installed next to `pash.exe`
+  (`InstallRequiredSystemLibraries`).
+- **`publish`:** writes `SHA256SUMS` and attaches it and the three archives to the tag's GitHub
+  release. It creates the release with generated notes, or replaces the files when the release
+  already exists. A tag with a `-` (`v1.2.0-rc1`) becomes a pre-release of `1.2.0`.
 
 `CMakePresets.json` follows cloader's, and `.clang-format` is cloader's.
 

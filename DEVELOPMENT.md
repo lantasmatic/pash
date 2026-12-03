@@ -98,6 +98,21 @@ libraries are static and their install rules are left out.
 cmake --install build/release --prefix ~/.local
 ```
 
+On Windows the install also copies the MSVC runtime DLLs next to `pash.exe`.
+
+### Releases
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`. It builds and tests the `portable`
+preset on Linux, macOS and Windows, and attaches the archives to the GitHub release of the tag:
+`pash-X.Y.Z-linux-x64.tar.gz`, `pash-X.Y.Z-macos-arm64.tar.gz` and `pash-X.Y.Z-windows-x64.zip`,
+with `SHA256SUMS`. Each archive is one folder that runs from wherever it is unpacked. The tag must
+match `project(VERSION)` in `CMakeLists.txt`, or the workflow fails. A tag like `vX.Y.Z-rc1` is
+published as a pre-release.
+
+```sh
+git tag v1.1.0 && git push origin v1.1.0
+```
+
 `compile_commands.json` is written to the build directory for editors and clang tools.
 Format code with `clang-format` and the repository's `.clang-format`.
 
