@@ -290,9 +290,9 @@ hint: create one with 'pash profile create <name>'
   only once, since the form asks before it saves anything, and `v` shows the old one on the
   alternate screen (§8.6).
 - **The clipboard.**
-  - `clip [ENTRY] [FIELD]` (alias `copy`) copies a field, by default the first sensitive one.
+  - `clip --entry ENTRY [--field FIELD]` (alias `copy`) copies a field, by default the first sensitive one.
     `clip -r N` copies result `$N`, such as a password from `generate`, without it ever being
-    on the command line. `clip --text TEXT` copies text, which stays in the history: not for
+    on the command line. `clip TEXT` copies text, which stays in the history: not for
     secrets. `clip --clear` clears the clipboard now.
   - The backends are the Windows clipboard (kept out of the clipboard history and cloud
     sync), `pbcopy`, `wl-copy`, `xclip` and `xsel`, and last OSC 52 on a terminal.
@@ -2066,7 +2066,7 @@ Unix, `plugins` on Windows.
 | `passwd [--rehash]` | None, Reauth | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
 | `cd [GROUP\|-]` | Read, ReplOnly | No argument: the root. `-`: the previous group, which it prints. |
 | `pwd` | None, ReplOnly | |
-| `clip [ENTRY] [FIELD]` (copy), `clip -r N`, `clip --text TEXT`, `clip --clear` | None, Read for a field; EntryScoped | The clipboard, cleared after `clipboard-clear` seconds (§4.6) |
+| `clip TEXT` (copy), `clip --entry ENTRY [--field FIELD]`, `clip --clear` | None, Read for a field; EntryScoped | The clipboard, cleared after `clipboard-clear` seconds (§4.6) |
 | `set [NAME [VALUE]]` / `unset NAME...` | None, ReplOnly | Shell variables (§4.7) |
 | `flush` (fl) | None, ReplOnly, EntryScoped | Forgets `$0`–`$9` |
 | `exit [CODE]` (quit, q) | None, ReplOnly, EntryScoped | Leaves the REPL, or a nested shell |
@@ -2171,7 +2171,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `checkout` | `profile use` (REPL) or `-u` (one-shot) | |
 | `import` | `import` plugin | No password argument; any file path |
 | `export` | `export` plugin | No password argument; any file path |
-| `copy`, `cp`, `c` | `clip` (copy) | Copies a field (`clip ENTRY [FIELD]`), a result (`clip -r N`) or text (`clip --text`), and clears the clipboard later. `cp` and `c` are freed, `cp` for a possible node-copy command. |
+| `copy`, `cp`, `c` | `clip` (copy) | Copies a field (`clip --entry ENTRY [--field FIELD]`) or text (`clip TEXT`), and clears the clipboard later. `cp` and `c` are freed, `cp` for a possible node-copy command. |
 | `echo` | `echo` plugin | Prints its arguments, after `$N` and `$NAME` expansion |
 | `flush`, `fl` | `flush` (fl) | Forgets `$0`–`$9`, which may hold passwords from `generate`; `history -c` forgets the history |
 | `git` | `git` plugin | No `system()`, and no argv passed through: only pash's own subcommands (`init`, `clone`, `remote`, `status`, `log`, `commit`, `sync`, `merge`). Two devices' changes are merged entry by entry instead of one overwriting the other; no lost edits. `git destroy` is dropped (remove `.git` manually). |

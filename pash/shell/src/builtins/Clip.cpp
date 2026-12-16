@@ -14,6 +14,30 @@
 #include <cstdint>
 #include <string>
 
+namespace
+{
+
+#define THUNK(EXPR) [&]() -> decltype(auto) { return EXPR; }
+
+/// @brief Tries to execute the first function, and if it fails, executes the second function.
+/// @tparam T The type of the value to return.
+/// @tparam F1 The type of the first function.
+/// @tparam F2 The type of the second function.
+/// @param first The first function to try.
+/// @param second The second function to try if the first fails.
+/// @return The value returned by the first function, or the value returned by the second function if the first fails.
+template <typename T, typename F1, typename F2>
+std::optional<T> Or(F1&& first, F2&& second)
+{
+    if (const auto value = first())
+    {
+        return value;
+    }
+    return second();
+}
+
+} // namespace
+
 namespace pash::shell::builtins
 {
 
@@ -27,26 +51,24 @@ ClipCommand::ClipCommand()
 
 void ClipCommand::Define(sdk::ArgSpec& spec) const
 {
-    spec.Positional("entry", "Entry to copy from (in a nested shell: its entry)").Kind(sdk::ValueKind::Entry);
-    spec.Positional("field", "Field to copy (default: the first sensitive field)").Kind(sdk::ValueKind::Field);
-    spec.Option("result", "-r,--result", "Copy result $N, such as a password from 'generate'")
-        .Integer(0, static_cast<std::int64_t>(sdk::kResultCount) - 1)
-        .Placeholder("N")
+    spec.Positional("text", "Copy the given text into the clipboard, may use $N results")
+        .Kind(sdk::ValueKind::Text)
         .Excludes("entry")
-        .Excludes("field")
+        .Excludes("field");
+    spec.Option("entry", "-e,--entry", "Copy a field of this entry")
+        .Kind(sdk::ValueKind::Entry)
         .Excludes("text")
         .Excludes("clear");
-    spec.Option("text", "-t,--text", "Copy this text instead. It stays in the shell history: not for secrets")
-        .Placeholder("TEXT")
-        .Excludes("entry")
-        .Excludes("field")
+    spec.Option("field", "-f,--field", "Copy this field of the entry")
+        .Kind(sdk::ValueKind::Field)
+        .Excludes("text")
         .Excludes("clear");
-    spec.Flag("clear", "-c,--clear", "Clear the clipboard now").Excludes("entry").Excludes("field");
+    spec.Flag("clear", "-c,--clear", "Clear the clipboard now").Excludes("text").Excludes("entry").Excludes("field");
 }
 
 sdk::Access ClipCommand::Required(const sdk::Arguments& args) const
 {
-    return args.Has("text") || args.Has("result") || args.Flag("clear") ? sdk::Access::None : sdk::Access::Read;
+    return (args.Has("entry") || args.Has("field")) ? sdk::Access::Read : sdk::Access::None;
 }
 
 ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
@@ -66,31 +88,9 @@ ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         result = clipboard.Copy(*text);
         what = "the text";
     }
-    else if (const auto n = args.GetInteger("result"))
-    {
-        // Straight from the session: the value never goes through the command line.
-        const SessionImpl& session = ContextImpl::From(ctx).GetSessionImpl();
-        const auto index = static_cast<std::size_t>(*n);
-        const std::string name = "$" + std::to_string(index);
-        const algo::SecureString* value = session.ResultValue(index);
-        if (!value)
-        {
-            if (session.ResultGone(index))
-            {
-                throw sdk::Error(ExitCode::Error, "result " + name + " is gone");
-            }
-            if (session.ResultPath(index))
-            {
-                throw sdk::Error(ExitCode::Error, name + " is a path, not a value",
-                                 "copy a field of an entry with 'clip " + name + " [FIELD]'");
-            }
-            throw sdk::Error(ExitCode::Error, "no result " + name, "'generate' keeps its passwords as $0 to $9");
-        }
-        result = clipboard.Copy(value->View());
-        what = name;
-    }
     else
     {
+        // if entry not given, will throw an error
         const core::VaultPath path = sdk::arg::EntryOrScope(ctx, args, "entry");
         const core::Entry& entry = ctx.GetVault().GetEntry(path);
         const core::Field* field = nullptr;

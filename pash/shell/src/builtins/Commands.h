@@ -190,7 +190,7 @@ public:
 // ---------- Clip.cpp
 
 /**
- * @brief `clip [ENTRY] [FIELD]`, `clip --result N`, `clip --text TEXT`, `clip --clear`.
+ * @brief `clip TEXT`, `clip --entry ENTRY [--field FIELD]`, `clip --clear`.
  */
 class ClipCommand final : public BuiltinCommand
 {

@@ -303,12 +303,18 @@ DetectedClipboard DetectClipboard(const EnvironmentLookup& env, const ProgramFin
             return found;
         }
     }
+
+    // We've tried everything... use osc52 as the last resort...
     if (terminal && terminal->SupportsVt())
     {
         return MakeClipboard("osc52", find, terminal);
     }
-    return { nullptr, "install wl-clipboard (Wayland), xclip or xsel (X11), or set PASH_CLIPBOARD=osc52 to use the "
-                      "terminal's clipboard" };
+    
+#ifdef PASH_PLATFORM_WINDOWS
+    return { nullptr, "clipboard service not available" };
+#else
+    return { nullptr, "install wl-clipboard (Wayland), xclip or xsel (X11) for clipboard support" };
+#endif
 }
 
 #ifndef PASH_PLATFORM_WINDOWS
