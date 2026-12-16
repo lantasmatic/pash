@@ -360,17 +360,17 @@ TEST_CASE("a second device pulls what the first pushed, and the shell reloads it
     Share(a, remote);
     CommandFixture b({}, SecondDevice());
     CloneInto(b, remote);
-    REQUIRE(b.Repl({ "ls", "/work" }) == sdk::ExitCode::Ok); // unlocked from here on
+    REQUIRE(b.Repl("ls /work") == sdk::ExitCode::Ok); // unlocked from here on
 
     REQUIRE(a.Run({ "touch", "/work/added-on-a" }) == sdk::ExitCode::Ok);
     REQUIRE(a.Run({ "git", "sync" }) == sdk::ExitCode::Ok);
 
     b.ClearOutput();
-    CHECK(b.Repl({ "git", "sync" }) == sdk::ExitCode::Ok);
+    CHECK(b.Repl("git sync") == sdk::ExitCode::Ok);
     CHECK(b.Err() == "pash: pulled 1 commit from origin/main; the vault changed\n");
     CHECK(std::filesystem::exists(Dir(b) / "pash.db.bak")); // the version before the pull
     b.ClearOutput();
-    CHECK(b.Repl({ "ls", "/work" }) == sdk::ExitCode::Ok);
+    CHECK(b.Repl("ls /work") == sdk::ExitCode::Ok);
     CHECK(b.Err().find("the vault changed on disk and was reloaded") != std::string::npos);
     CHECK(b.Out().find("added-on-a") != std::string::npos);
     CHECK(Has(b.OnDisk(), "/work/added-on-a"));
@@ -580,7 +580,7 @@ TEST_CASE("git clone makes a profile of the remote's vault, named after the URL 
     // A remote whose HEAD names the vault's branch; in the shell, the hint says how to switch to it.
     Git(remote.dir / "gitconfig", { "--git-dir", remote.path.string(), "symbolic-ref", "HEAD", "refs/heads/main" });
     b.ClearOutput();
-    CHECK(b.Repl({ "git", "clone", remote.path.string(), "work" }) == sdk::ExitCode::Ok);
+    CHECK(b.Repl("git clone " + QuoteWord(remote.path.string()) + " work") == sdk::ExitCode::Ok);
     CHECK(b.Err().find("pash: use it with: profile use work\n") != std::string::npos);
     CHECK(std::filesystem::exists(Dir(b, "work") / "pash.db"));
     CHECK(std::filesystem::exists(Dir(b, "work") / ".git" / "info" / "attributes"));

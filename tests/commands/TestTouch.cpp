@@ -31,6 +31,6 @@ TEST_CASE("touch is relative to the current group")
 {
     CommandFixture f(FillVault);
     f.shell.GetSession().SetCwd(core::VaultPath::Parse("/work"));
-    CHECK(f.Repl({ "touch", "fresh" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("touch fresh") == sdk::ExitCode::Ok);
     CHECK(f.OnDisk().Find(core::VaultPath::Parse("/work/fresh")) != nullptr);
 }

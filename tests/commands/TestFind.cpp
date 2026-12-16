@@ -54,12 +54,12 @@ TEST_CASE("find -r takes a regular expression")
 TEST_CASE("find numbers its results in the interactive shell, and keeps the old ones when nothing matches")
 {
     CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
-    CHECK(f.Repl({ "find", "git" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("find git") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "$0 /work/github\n$1 /work/gitlab\n"); // always one per line: paths are long
     CHECK(f.shell.GetSession().Result(1) == "/work/gitlab");
 
     // Nothing found changes no result.
-    CHECK(f.Repl({ "find", "nothing-like-it" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("find nothing-like-it") == sdk::ExitCode::Error);
     CHECK(f.Err().find("pash: find: nothing matches 'nothing-like-it'") != std::string::npos);
     CHECK(f.shell.GetSession().Result(0) == "/work/github");
 }

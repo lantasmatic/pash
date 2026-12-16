@@ -94,7 +94,7 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
     session.SetResults({ core::VaultPath::Parse("/a"), core::VaultPath::Parse("/b"), core::VaultPath::Parse("/c"),
                          core::VaultPath::Parse("/d") });
 
-    CHECK(f.Repl({ "gen", "-n", "3", "-l", "10" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("gen -n 3 -l 10") == sdk::ExitCode::Ok);
     const std::vector<std::string> lines = Lines(f.Out());
     REQUIRE(lines.size() == 3);
     for (std::size_t i = 0; i < 3; ++i)
@@ -107,7 +107,7 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
 
     // More than ten: the rest are shown, aligned, but not kept.
     f.ClearOutput();
-    CHECK(f.Repl({ "gen", "-n", "12", "-l", "6" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("gen -n 12 -l 6") == sdk::ExitCode::Ok);
     const std::vector<std::string> many = Lines(f.Out());
     REQUIRE(many.size() == 12);
     CHECK(many[9].starts_with("$9 "));
@@ -115,38 +115,37 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
     CHECK(many[10].substr(3).size() == 6);
 }
 
-TEST_CASE("clip -r copies a generated password without it ever being on the command line, and flush forgets them")
+TEST_CASE("clip copies a generated password without it ever being on the command line, and flush forgets them")
 {
     CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
-    CHECK(f.Repl({ "generate", "-n", "2" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("generate -n 2") == sdk::ExitCode::Ok);
     REQUIRE(session.ResultValue(1));
     const std::string second(session.ResultValue(1)->View());
 
-    CHECK(f.Repl({ "clip", "-r", "1" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("clip $1") == sdk::ExitCode::Ok);
     CHECK(f.clipboard.state->text == second);
-    CHECK(f.Err().find("copied $1; the clipboard is cleared in 30 s") != std::string::npos);
+    CHECK(f.Err().find("copied the text; the clipboard is cleared in 30 s") != std::string::npos);
     CHECK(f.source->requests.empty()); // no password needed for a value
 
-    CHECK(f.Repl({ "clip", "-r", "5" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("clip $5") == sdk::ExitCode::Usage);
     CHECK(f.Err().find("no result $5") != std::string::npos);
     session.SetResults({ core::VaultPath::Parse("/somewhere") });
-    CHECK(f.Repl({ "clip", "-r", "0" }) == sdk::ExitCode::Error);
-    CHECK(f.Err().find("$0 is a path, not a value") != std::string::npos);
-    CHECK(f.Repl({ "clip", "-r", "10" }) == sdk::ExitCode::Usage);
-    CHECK(f.Repl({ "clip", "-r", "1", "/entry" }) == sdk::ExitCode::Usage);
+    CHECK(f.Repl("clip $0") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("clip $10") == sdk::ExitCode::Usage);
+    CHECK(f.Repl("clip $1 --entry /entry") == sdk::ExitCode::Usage);
 
-    CHECK(f.Repl({ "flush" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("flush") == sdk::ExitCode::Ok);
     CHECK_FALSE(session.Result(0));
     CHECK_FALSE(session.Result(1));
-    CHECK(f.Repl({ "clip", "-r", "1" }) == sdk::ExitCode::Error);
-    CHECK(f.Run({ "flush" }) == sdk::ExitCode::Usage); // one-shot: nothing to forget
+    CHECK(f.Repl("clip $1") == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "flush" }) == sdk::ExitCode::Usage); // flush can only called interactively
 }
 
 TEST_CASE("generate --copy and a one-shot run keep no results")
 {
     CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
-    CHECK(f.Repl({ "generate", "--copy" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("generate --copy") == sdk::ExitCode::Ok);
     CHECK_FALSE(f.shell.GetSession().Result(0));
 
     CHECK(f.Run({ "generate", "-n", "2" }) == sdk::ExitCode::Ok);
