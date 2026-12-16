@@ -1,6 +1,6 @@
 # core
 
-The vault model and its storage. See [ARCHITECTURE.md §6](../../ARCHITECTURE.md#6-core-data-model-and-storage).
+The vault model and its storage. See [ARCHITECTURE.md §6](../../docs/ARCHITECTURE.md#6-core-data-model-and-storage).
 
 | Header | Contents |
 |---|---|

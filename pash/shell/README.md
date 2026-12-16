@@ -18,4 +18,4 @@ commands:
   `profile`, `passwd`, `cd`, `pwd`, `clip`, `set`, `unset`, `flush`, `exit`, `clear`, `history`, `lock` and
   `unlock`.
 
-See ARCHITECTURE.md §4, §5 and §10.
+See [ARCHITECTURE.md §4, §5 and §10](../../docs/ARCHITECTURE.md).

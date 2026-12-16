@@ -60,6 +60,7 @@ endif()
 
 # ========== OPTIONS
 option(PASH_BUILD_TESTS "Build the unit and integration tests" OFF)
+option(PASH_BUILD_DOCS "Build the API documentation with Doxygen" OFF)
 
 set(PASH_PLUGINS "all" CACHE STRING "Semicolon-separated list of plugins to build, or 'all' to build all of them")
 
@@ -115,6 +116,11 @@ add_subdirectory(plugins) # plugins
 if(PASH_PLATFORM_WINDOWS)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${PASH_INSTALL_BINDIR}")
     include(InstallRequiredSystemLibraries)
+endif()
+
+# ========== DOCUMENTATION
+if(PASH_BUILD_DOCS)
+    add_subdirectory(docs)
 endif()
 
 if(PASH_BUILD_TESTS)

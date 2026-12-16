@@ -21,4 +21,4 @@ Except shell built-in commands, all functionalities are implemented as extension
 
 Each directory has its own `CMakeLists.txt`, and `-DPASH_PLUGINS="ls;cat"` builds only those. A plugin's tests live in
 `tests/commands/Test<Plugin>.cpp`. A plugin's settings are `<plugin>.<name>` keys of `pash.conf`, described in its
-help and by `config --keys`. See DEVELOPMENT.md, "Writing a Plugin".
+help and by `config --keys`. See [DEVELOPMENT.md](../docs/DEVELOPMENT.md), "Writing a Plugin".

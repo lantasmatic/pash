@@ -9,7 +9,7 @@ with.
 
 The SDK has no argument parser of its own and does not depend on CLI11: a command declares
 its arguments as plain data, and the shell parses command lines against that declaration
-(see [ARCHITECTURE.md §9.9](../../ARCHITECTURE.md#99-argument-specs-and-completion)).
+(see [ARCHITECTURE.md §9.9](../../docs/ARCHITECTURE.md#99-argument-specs-and-completion)).
 
-See [ARCHITECTURE.md §9](../../ARCHITECTURE.md#9-plugin-system) for the binary-boundary
-rules and [§9.10](../../ARCHITECTURE.md#910-writing-a-plugin) for a plugin walkthrough.
+See [ARCHITECTURE.md §9](../../docs/ARCHITECTURE.md#9-plugin-system) for the binary-boundary
+rules and [§9.10](../../docs/ARCHITECTURE.md#910-writing-a-plugin) for a plugin walkthrough.
