@@ -1,6 +1,6 @@
 # algo
 
-The cryptography behind the vault format. See [ARCHITECTURE.md §7](../../ARCHITECTURE.md#7-algo-cryptography).
+The cryptography behind the vault format. See [ARCHITECTURE.md §7](../../docs/ARCHITECTURE.md#7-algo-cryptography).
 
 | Header | Contents |
 |---|---|

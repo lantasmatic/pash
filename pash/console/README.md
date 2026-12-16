@@ -5,7 +5,7 @@ bash-like line editor and multi-line text area, prompts and hidden input, inline
 and forms, PS1 prompts, a spinner and a progress bar, tables and trees. It runs on Linux, macOS and Windows, and
 depends on no other pash component.
 
-See [ARCHITECTURE.md §8](../../ARCHITECTURE.md#8-console-terminal-io) for the design.
+See [ARCHITECTURE.md §8](../../docs/ARCHITECTURE.md#8-console-terminal-io) for the design.
 
 ## Using it
 

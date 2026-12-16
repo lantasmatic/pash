@@ -1,22 +1,5 @@
 # PassBash Architecture
 
-> Status: **Phases 0 to 3 implemented, Phase 4 under way** (§15). These exist and are tested:
-> - the build system, the vendors, the plugin SDK and plugin loading (§9);
-> - the `algo` cryptography (§7), the `core` vault model and storage (§6), and the `console`
->   terminal library (§8);
-> - the shell (§4, §5, §10): profiles, sessions and the unlock chain, the dispatcher, one-shot
->   runs, the interactive shell with completion, and the clipboard;
-> - the basic commands (§12): navigation, groups and entries, shell variables, `config`, `clip`
->   and `generate`;
-> - fields and notes: `edit`, one-shot and as a form on the terminal (§5.7), and plugin
->   settings in pash.conf (§11.1);
-> - sync through git: the `git` plugin's `init`, `clone`, `remote`, `status`, `log`, `commit`,
->   `sync` and `merge`, with an entry-by-entry merge of two vaults (§12.2).
->
-> Import, export and archives are still the blueprint for
-> rewriting [PassBashPro](https://github.com/Lord-Turmoil/PassBashPro) as pash. Code sketches
-> show intent and use the real cloader API. They are not final signatures.
-
 ## Contents
 
 1. [Goals and non-goals](#1-goals-and-non-goals)
