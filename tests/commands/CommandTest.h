@@ -15,6 +15,7 @@
 #include "platform/Platform.h"
 
 #include <pash/core/Vault.h>
+#include <pash/sdk/Error.h>
 #include <pash/sdk/ExitCode.h>
 
 #include <doctest/doctest.h>
@@ -146,9 +147,19 @@ struct CommandFixture
     /**
      * @brief Run a command as a line of the interactive shell.
      */
-    sdk::ExitCode Repl(std::vector<std::string> args)
+    sdk::ExitCode Repl(std::string command)
     {
         shell.GetSession().SetInteractive(true);
+        std::vector<std::string> args;
+        try
+        {
+            args = Tokenize(command, shell.GetSession().LineExpansions());
+        }
+        catch (const sdk::Error& e)
+        {
+            shell.GetDispatcher().Report({}, e.what(), e.Hint());
+            return sdk::ExitCode::Usage;
+        }
         return shell.GetDispatcher().Dispatch(args, DispatchMode::Repl());
     }
 

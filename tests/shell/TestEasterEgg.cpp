@@ -54,10 +54,11 @@ struct EggFixture
         return shell.GetDispatcher().Dispatch(args, DispatchMode::OneShot());
     }
 
-    sdk::ExitCode Repl(std::vector<std::string> args)
+    sdk::ExitCode Repl(std::string command)
     {
         shell.GetSession().SetInteractive(true);
-        return shell.GetDispatcher().Dispatch(args, DispatchMode::Repl());
+        return shell.GetDispatcher().Dispatch(Tokenize(command, shell.GetSession().LineExpansions()),
+                                              DispatchMode::Repl());
     }
 
     FakeTerminal& Keys()
@@ -261,7 +262,7 @@ TEST_CASE("pash needs a terminal, and leaves when the terminal closes")
 
     EggFixture f; // no keys: the input has ended
     CHECK(f.Run({ "pash" }) == sdk::ExitCode::Ok);
-    CHECK(f.Repl({ "pash" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("pash") == sdk::ExitCode::Ok);
 }
 
 TEST_CASE("pash is a hidden built-in: not in help, and no plugin of its own")

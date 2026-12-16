@@ -61,10 +61,10 @@ struct ShellFixture
         return shell.GetDispatcher().Dispatch(args, mode);
     }
 
-    sdk::ExitCode Repl(std::vector<std::string> args)
+    sdk::ExitCode Repl(std::string command)
     {
         shell.GetSession().SetInteractive(true);
-        return Run(std::move(args), DispatchMode::Repl());
+        return Run(Tokenize(command, shell.GetSession().LineExpansions()), DispatchMode::Repl());
     }
 
     std::string Out() const
@@ -243,8 +243,8 @@ TEST_CASE("profile delete needs a confirmation and the profile's password")
         f.home.CreateProfile("alice", "password1");
         f.shell.GetSession().SetInteractive(true);
         f.shell.GetSession().UseProfile("alice");
-        CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
-        CHECK(f.Repl({ "profile", "delete", "alice" }) == sdk::ExitCode::Ok);
+        CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
+        CHECK(f.Repl("profile delete alice") == sdk::ExitCode::Ok);
         CHECK_FALSE(f.shell.GetSession().CurrentProfile());
         CHECK_FALSE(f.shell.GetSession().IsUnlocked());
     }
@@ -261,12 +261,12 @@ TEST_CASE("profile rename moves a profile, and the session follows")
 
     f.shell.GetSession().SetInteractive(true);
     f.shell.GetSession().UseProfile("alice");
-    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
-    CHECK(f.Repl({ "profile", "rename", "alice", "carol" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("profile rename alice carol") == sdk::ExitCode::Ok);
     CHECK(f.home.profiles.Find("carol"));
     CHECK_FALSE(f.home.profiles.Find("alice"));
     CHECK(f.shell.GetSession().CurrentProfile() == "carol");
-    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok); // still unlocked, no new password
+    CHECK(f.Repl("unlock") == sdk::ExitCode::Ok); // still unlocked, no new password
     CHECK(f.source->requests.size() == 1);
 }
 
@@ -309,9 +309,9 @@ TEST_CASE("profile passwd asks for the current password, then the new one")
         f.home.CreateProfile("alice", "password1");
         f.shell.GetSession().SetInteractive(true);
         f.shell.GetSession().UseProfile("alice");
-        CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
-        CHECK(f.Repl({ "profile", "passwd" }) == sdk::ExitCode::Ok);
-        CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
+        CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
+        CHECK(f.Repl("profile passwd") == sdk::ExitCode::Ok);
+        CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
         CHECK(f.source->requests.size() == 3);
     }
 }
@@ -322,9 +322,9 @@ TEST_CASE("profile use switches the interactive shell only")
     f.home.CreateProfile("alice", "password1");
     f.home.CreateProfile("bob", "password1");
     CHECK(f.Run({ "profile", "use", "bob" }) == sdk::ExitCode::Usage);
-    CHECK(f.Repl({ "profile", "use", "bob" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("profile use bob") == sdk::ExitCode::Ok);
     CHECK(f.shell.GetSession().CurrentProfile() == "bob");
-    CHECK(f.Repl({ "profile", "use", "nobody" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("profile use nobody") == sdk::ExitCode::Error);
     CHECK(f.shell.GetSession().CurrentProfile() == "bob");
 }
 
@@ -333,13 +333,13 @@ TEST_CASE("lock and unlock")
     ShellFixture f({ "password1", "password1" });
     f.home.CreateProfile("alice", "password1");
     CHECK(f.Run({ "lock" }) == sdk::ExitCode::Usage);
-    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
     CHECK(f.shell.GetSession().IsUnlocked());
     CHECK(Contains(f.Err(), "unlocked 'alice'"));
-    CHECK(f.Repl({ "lock" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("lock") == sdk::ExitCode::Ok);
     CHECK_FALSE(f.shell.GetSession().IsUnlocked());
     CHECK(Contains(f.Err(), "locked; the next vault command asks for the master password"));
-    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
     CHECK(f.source->requests.size() == 2);
 }
 
@@ -348,26 +348,26 @@ TEST_CASE("exit asks the interactive shell to stop, with a status")
     ShellFixture f;
     CHECK(f.Run({ "exit" }) == sdk::ExitCode::Usage);
     CHECK_FALSE(f.shell.TakeExitRequest());
-    CHECK(f.Repl({ "exit" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("exit") == sdk::ExitCode::Ok);
     CHECK(f.shell.TakeExitRequest() == 0);
     CHECK_FALSE(f.shell.TakeExitRequest());
-    CHECK(f.Repl({ "quit", "3" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("quit 3") == sdk::ExitCode::Ok);
     CHECK(f.shell.TakeExitRequest() == 3);
-    CHECK(f.Repl({ "q", "256" }) == sdk::ExitCode::Usage);
+    CHECK(f.Repl("q 256") == sdk::ExitCode::Usage);
 }
 
 TEST_CASE("history lists and forgets the lines of the interactive shell")
 {
     ShellFixture f;
-    CHECK(f.Repl({ "history" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("history") == sdk::ExitCode::Error);
 
     console::History history;
     history.Add("ls /work");
     history.Add("cat \x1b[31mred");
     f.shell.SetHistory(&history);
-    CHECK(f.Repl({ "history" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("history") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "    1  ls /work\n    2  cat ^[[31mred\n");
-    CHECK(f.Repl({ "history", "-c" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("history -c") == sdk::ExitCode::Ok);
     CHECK(history.Empty());
     f.shell.SetHistory(nullptr);
 }
@@ -375,7 +375,7 @@ TEST_CASE("history lists and forgets the lines of the interactive shell")
 TEST_CASE("clear erases the screen and the scrollback")
 {
     ShellFixture f({}, {}, true);
-    CHECK(f.Repl({ "cls" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cls") == sdk::ExitCode::Ok);
     CHECK(Contains(f.fake.Fake().output, "\x1b[2J"));
     CHECK(Contains(f.fake.Fake().output, "\x1b[3J"));
 }
@@ -390,7 +390,7 @@ TEST_CASE("help knows where it runs")
     CHECK_FALSE(Contains(f.Out(), "quit")); // names only
 
     f.ClearOutput();
-    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "  exit "));
     CHECK_FALSE(Contains(f.Out(), "(exit)"));
 
@@ -425,7 +425,7 @@ TEST_CASE("version shows the author and the copyright, and help does not")
     CHECK_FALSE(Contains(f.Out(), "Copyright"));
 
     f.ClearOutput();
-    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK_FALSE(Contains(f.Out(), "Copyright"));
 
     f.ClearOutput();
@@ -462,7 +462,7 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
 {
     ShellFixture f({ "password1" });
     f.home.CreateProfile("alice", "password1");
-    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "\nNavigation:\n  cd*      pwd\n"));
     CHECK(Contains(f.Out(), "  config   flush    history  plugins  unlock*  version\n"));
     CHECK(Contains(f.Out(), "  passwd*  profile\n"));
@@ -470,9 +470,9 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
     CHECK_FALSE(Contains(f.Out(), "not available here"));
     CHECK(f.source->requests.empty()); // help never asks
 
-    CHECK(f.Repl({ "unlock" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
     f.ClearOutput();
-    CHECK(f.Repl({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "\nNavigation:\n  cd       pwd\n")); // as wide as passwd*, still
     CHECK(Contains(f.Out(), " unlock "));
     CHECK(Contains(f.Out(), "  passwd*  profile\n")); // passwd always asks for the current password
@@ -507,17 +507,17 @@ TEST_CASE("clip copies a field: the first sensitive one, or the one named")
         v.SetField(P("/work/plain"), "url", "https://example.com");
     });
 
-    CHECK(f.Run({ "clip", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "clip", "--entry", "/work/github" }) == sdk::ExitCode::Ok);
     CHECK(clipboard.state->text == "hunter2");
     CHECK(Contains(f.Err(), "copied 'password' of /work/github; the clipboard is cleared in 30 s"));
     REQUIRE(clipboard.requests->size() == 1);
     CHECK(clipboard.requests->at(0).delay == std::chrono::seconds(30));
 
-    CHECK(f.Run({ "copy", "/work/github", "user" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "copy", "--entry", "/work/github", "--field", "user" }) == sdk::ExitCode::Ok);
     CHECK(clipboard.state->text == "tony");
 
     f.ClearOutput();
-    CHECK(f.Run({ "clip", "/work/plain" }) == sdk::ExitCode::Error);
+    CHECK(f.Run({ "clip", "--entry", "/work/plain" }) == sdk::ExitCode::Error);
     CHECK(Contains(f.Err(), "'/work/plain' has no sensitive field"));
     CHECK(Contains(f.Err(), "hint: name the field to copy: clip /work/plain FIELD"));
     CHECK(clipboard.state->text == "tony");
@@ -525,28 +525,28 @@ TEST_CASE("clip copies a field: the first sensitive one, or the one named")
     // Outside a nested shell the entry must be named.
     CHECK(f.Run({ "clip" }) == sdk::ExitCode::Usage);
     CHECK(Contains(f.Err(), "missing ENTRY"));
-    CHECK(f.source->requests.size() == 4);
+    CHECK(f.source->requests.size() == 3);
 }
 
-TEST_CASE("clip --text and --clear need no profile and no password")
+TEST_CASE("clip TEXT and --clear need no profile and no password")
 {
     ClipboardFixture clipboard;
     ShellFixture f({}, {}, false, clipboard.Hooks());
-    CHECK(f.Run({ "clip", "--text", "some text" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "clip", "some text" }) == sdk::ExitCode::Ok);
     CHECK(clipboard.state->text == "some text");
     CHECK(Contains(f.Err(), "copied the text"));
     CHECK(f.Run({ "clip", "--clear" }) == sdk::ExitCode::Ok);
     CHECK_FALSE(clipboard.state->text);
     CHECK(f.source->requests.empty());
 
-    CHECK(f.Run({ "clip", "--text", "x", "/work/github" }) == sdk::ExitCode::Usage);
-    CHECK(f.Run({ "clip", "--text", "x", "--clear" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "clip", "x", "--entry", "/work/github" }) == sdk::ExitCode::Usage);
+    CHECK(f.Run({ "clip", "x", "--clear" }) == sdk::ExitCode::Usage);
 }
 
 TEST_CASE("clip without a clipboard fails cleanly")
 {
     ShellFixture f; // tests have no clipboard unless they bring one
-    CHECK(f.Run({ "clip", "--text", "x" }) == sdk::ExitCode::Error);
+    CHECK(f.Run({ "clip", "x" }) == sdk::ExitCode::Error);
     CHECK(Contains(f.Err(), "pash: clip: no clipboard is available"));
 }
 
@@ -582,23 +582,23 @@ TEST_CASE("cd changes the current group, cd - goes back, and pwd shows it")
     });
     const SessionImpl& session = f.shell.GetSession();
 
-    CHECK(f.Repl({ "cd", "work" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cd work") == sdk::ExitCode::Ok);
     CHECK(session.Cwd() == P("/work"));
-    CHECK(f.Repl({ "cd", "../home" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cd ../home") == sdk::ExitCode::Ok);
     CHECK(session.Cwd() == P("/home"));
-    CHECK(f.Repl({ "pwd" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("pwd") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "/home\n");
 
     f.ClearOutput();
-    CHECK(f.Repl({ "cd", "-" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cd -") == sdk::ExitCode::Ok);
     CHECK(session.Cwd() == P("/work"));
     CHECK(f.Out() == "/work\n"); // cd - says where it went
-    CHECK(f.Repl({ "cd" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cd") == sdk::ExitCode::Ok);
     CHECK(session.Cwd() == core::VaultPath());
 
     // Only into groups that exist; the current group stays otherwise.
-    CHECK(f.Repl({ "cd", "/work/github" }) == sdk::ExitCode::Error);
-    CHECK(f.Repl({ "cd", "/nowhere" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("cd /work/github") == sdk::ExitCode::Error);
+    CHECK(f.Repl("cd /nowhere") == sdk::ExitCode::Error);
     CHECK(session.Cwd() == core::VaultPath());
     CHECK(f.source->requests.size() == 1); // unlocked once, at the first cd
 
@@ -611,24 +611,24 @@ TEST_CASE("set and unset manage shell variables")
 {
     ShellFixture f;
     SessionImpl& session = f.shell.GetSession();
-    CHECK(f.Repl({ "set", "e", "/work/my entry" }) == sdk::ExitCode::Ok);
-    CHECK(f.Repl({ "set", "n", "" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("set e '/work/my entry'") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("set n ''") == sdk::ExitCode::Ok);
     CHECK(session.Variable("e") == "/work/my entry");
 
-    CHECK(f.Repl({ "set" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("set") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "e=/work/my\\ entry\nn=''\n"); // quoted, to be typed back as it is
     f.ClearOutput();
-    CHECK(f.Repl({ "set", "e" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("set e") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "/work/my entry\n");
 
-    CHECK(f.Repl({ "set", "1x", "v" }) == sdk::ExitCode::Usage);
+    CHECK(f.Repl("set 1x v") == sdk::ExitCode::Usage);
     CHECK(Contains(f.Err(), "'1x' is not a variable name"));
-    CHECK(f.Repl({ "set", "missing" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("set missing") == sdk::ExitCode::Error);
     CHECK(Contains(f.Err(), "no variable $missing"));
 
-    CHECK(f.Repl({ "unset", "e", "never-set" }) == sdk::ExitCode::Usage); // never-set is not a name
-    CHECK(session.Variable("e"));                                         // nothing was unset
-    CHECK(f.Repl({ "unset", "e", "nope" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("unset e never-set") == sdk::ExitCode::Usage); // never-set is not a name
+    CHECK(session.Variable("e"));                               // nothing was unset
+    CHECK(f.Repl("unset e nope") == sdk::ExitCode::Ok);
     CHECK_FALSE(session.Variable("e"));
     CHECK(f.Run({ "set", "x", "1" }) == sdk::ExitCode::Usage); // one-shot: nothing would remember it
 }
@@ -742,7 +742,7 @@ TEST_CASE("config reads, writes and removes plugin settings as they are, never c
 
     // Plugin settings are read when they are used, so a change needs no restart.
     f.ClearOutput();
-    CHECK(f.Repl({ "config", "x.y", "2" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("config x.y 2") == sdk::ExitCode::Ok);
     CHECK_FALSE(Contains(f.Err(), "takes effect"));
 }
 
@@ -775,9 +775,9 @@ TEST_CASE("config keeps a pash.conf that is a symlink, and changes the file it p
 TEST_CASE("in the interactive shell, config says which settings wait for the next start")
 {
     ShellFixture f;
-    CHECK(f.Repl({ "config", "auto-lock", "3" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("config auto-lock 3") == sdk::ExitCode::Ok);
     CHECK_FALSE(Contains(f.Err(), "takes effect"));
-    CHECK(f.Repl({ "config", "default-profile", "alice" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("config default-profile alice") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Err(), "'default-profile' takes effect when pash starts again"));
     f.ClearOutput();
     f.shell.GetSession().SetInteractive(false);

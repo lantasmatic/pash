@@ -235,7 +235,7 @@ TEST_CASE("edit ENTRY shows a form: the fields as cat shows them, then the note,
     CommandFixture f(WithNote);
     f.Keys().recordScreens = true;
     f.Keys().Type("q");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     REQUIRE(f.Keys().screens.size() == 1);
     CHECK(f.Keys().screens[0] == "edit /work/github\n"
                                  "\xE2\x9D\xAF 0  user      tony\n"
@@ -259,7 +259,7 @@ TEST_CASE("in the form, Alt+Up, Shift+Down, K and J move a field; saving keeps t
     // Select the password, move it up; select the notes, move them up twice; then save.
     f.Keys().Type("j").Type(kAltUp).Type(kEnd).Type("\x1b[A").Type("K").Type("K").Type("J").Type("\x1b[1;2A");
     f.Keys().Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     CHECK(Names(f.OnDisk().GetEntry(P("/work/github"))) == Strings{ "notes", "password", "user" });
     CHECK(f.OnDisk().GetEntry(P("/work/github")).Note() == "Recovery codes are in\nthe safe.");
     CHECK(f.Keys().screen.Text() == "saved /work/github");
@@ -279,7 +279,7 @@ TEST_CASE("in the form, Enter edits a value: in view from the old one, or hidden
     f.Keys().Type("j").Type("e").Type("\r3").Type(kCtrlD);          // notes, several lines
     f.Keys().Type(kEnd).Type("\r").Type("\rAsk Bob.").Type(kCtrlD); // the note
     f.Keys().Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     const core::Vault vault = f.OnDisk();
     const core::Entry& github = vault.GetEntry(P("/work/github"));
     CHECK(github.GetField("user").value == "tonyny");
@@ -304,7 +304,7 @@ TEST_CASE("in the form, a adds, r renames, s marks, g generates and d deletes")
     f.Keys().Type("j").Type("d");                    // the notes, gone
     f.Keys().Type("a").Type("pin\r").Type("0000\r"); // sensitive by its name: hidden
     f.Keys().Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
 
     const core::Vault vault = f.OnDisk();
     const core::Entry& github = vault.GetEntry(P("/work/github"));
@@ -327,7 +327,7 @@ TEST_CASE("the form says what went wrong on its status line, and goes on")
     f.Keys().Type("j").Type("\r").Type("\r");           // a sensitive value: nothing typed
     f.Keys().Type("j").Type("v");                       // notes: not sensitive
     f.Keys().Type("q");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     const std::vector<std::string>& screens = f.Keys().screens;
     const auto shown = [&](std::string_view text) {
         return std::any_of(screens.begin(), screens.end(),
@@ -345,7 +345,7 @@ TEST_CASE("v shows a sensitive value apart from the form, until a key is pressed
 {
     CommandFixture f(FillVault);
     f.Keys().Type("j").Type("v").Type("x").Type("q");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     CHECK(f.Keys().output.find("hunter2") != std::string::npos); // shown, on the alternate screen
     CHECK(f.Keys().screen.Text() == "nothing changed in /work/github");
     CHECK_FALSE(f.Keys().screen.AltScreen());
@@ -356,25 +356,25 @@ TEST_CASE("leaving the form with changes asks: save, discard, or keep editing")
     CommandFixture f(FillVault);
     // Discard.
     f.Keys().Type("d").Type("q").Type(std::string(kDown)).Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     CHECK(f.Keys().screen.Text().ends_with("nothing saved to /work/github"));
     CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 3);
 
     // Keep editing, then save.
     f.Keys().Type("d").Type("q").Type(std::string(kDown)).Type(std::string(kDown)).Type("\r").Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
 
     // Ctrl-C asks before throwing changes away; Escape leaves like q.
     f.Keys().Type("d").Type(kCtrlC).Type("n").Type(kCtrlC).Type("y");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Interrupted);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Interrupted);
     CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
     f.Keys().Type("\x1b");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
 
     // A terminal that goes away discards the changes.
     f.Keys().Type("d");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Interrupted);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Interrupted);
     CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
 }
 
@@ -383,7 +383,7 @@ TEST_CASE("the form makes a missing entry, and only if it is saved")
     CommandFixture f(FillVault);
     f.Keys().recordScreens = true;
     f.Keys().Type("q");
-    CHECK(f.Repl({ "edit", "/work/new" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/new") == sdk::ExitCode::Ok);
     CHECK_FALSE(f.OnDisk().Find(P("/work/new")));
     CHECK(f.Keys().screens[0] == "edit /work/new (new entry)\n"
                                  "  (no fields: a adds one)\n"
@@ -393,13 +393,13 @@ TEST_CASE("the form makes a missing entry, and only if it is saved")
                                  "s sensitive  g generate  v show  n note  q done  Ctrl-C discard");
 
     f.Keys().Type("a").Type("user\r").Type("me\r").Type("n").Type("hello").Type(kCtrlD).Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/new" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/new") == sdk::ExitCode::Ok);
     const core::Vault vault = f.OnDisk();
     CHECK(vault.GetField(P("/work/new"), "user").value == "me");
     CHECK(vault.GetEntry(P("/work/new")).Note() == "hello");
 
-    CHECK(f.Repl({ "edit", "/nowhere/new" }) == sdk::ExitCode::Error); // its group must exist
-    CHECK(f.Repl({ "edit", "/work" }) == sdk::ExitCode::Error);        // a group
+    CHECK(f.Repl("edit /nowhere/new") == sdk::ExitCode::Error); // its group must exist
+    CHECK(f.Repl("edit /work") == sdk::ExitCode::Error);        // a group
 }
 
 TEST_CASE("after auto-lock minutes without a key, the form gives up, saves nothing, and the vault locks")
@@ -407,7 +407,7 @@ TEST_CASE("after auto-lock minutes without a key, the form gives up, saves nothi
     CommandFixture f(FillVault);
     SessionImpl& session = f.shell.GetSession();
     f.Keys().Type("d").Timeout();
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Error);
     CHECK(f.Err().find("nothing was typed for 10 minutes, so nothing was saved") != std::string::npos);
     CHECK(f.Err().find("pash: locked after 10 minutes without input") != std::string::npos);
     CHECK_FALSE(session.IsUnlocked());
@@ -417,13 +417,13 @@ TEST_CASE("after auto-lock minutes without a key, the form gives up, saves nothi
     // Also while a question is open.
     f.ClearOutput();
     f.Keys().Type("a").Type("ur").Timeout();
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Error);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Error);
     CHECK_FALSE(session.IsUnlocked());
 
     // Without auto-lock, the form waits.
     CHECK(f.Run({ "config", "auto-lock", "0" }) == sdk::ExitCode::Ok);
     f.Keys().Type("d").Timeout().Type("q").Type("\r");
-    CHECK(f.Repl({ "edit", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     CHECK(f.OnDisk().GetEntry(P("/work/github")).FieldCount() == 2);
 }
 

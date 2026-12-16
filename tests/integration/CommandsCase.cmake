@@ -144,7 +144,7 @@ step("a plugin's setting, as its command declares it" CODE 0 STDOUT "cat.results
 step("checked by the plugin" CODE 2 STDERR "cat.results must be true or false" ARGS config cat.results maybe)
 step("and set" CODE 0 ARGS config cat.results true)
 step("and read back" CODE 0 STDOUT "^true\n$" ARGS config cat.results)
-step("no clipboard in tests" CODE 1 STDERR "no clipboard is available" ARGS clip --text x)
+step("no clipboard in tests" CODE 1 STDERR "no clipboard is available" ARGS clip x)
 step("interactive-only commands say so" CODE 2 STDERR "only available in the interactive shell" ARGS cd /home)
 
 file(REMOVE_RECURSE "${WORK_DIR}")

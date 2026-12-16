@@ -39,7 +39,7 @@ TEST_CASE("mv to a new path renames, or moves and renames at once")
 
     // Relative to the current group, like everything else.
     f.shell.GetSession().SetCwd(core::VaultPath::Parse("/work"));
-    CHECK(f.Repl({ "mv", "gh", "github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("mv gh github") == sdk::ExitCode::Ok);
     CHECK(Has(f.OnDisk(), "/work/github"));
 }
 
@@ -68,7 +68,7 @@ TEST_CASE("mv of the current group moves the shell up")
 {
     CommandFixture f(FillVault);
     f.shell.GetSession().SetCwd(core::VaultPath::Parse("/work/old"));
-    CHECK(f.Repl({ "mv", "/work", "/job" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("mv /work /job") == sdk::ExitCode::Ok);
     CHECK(f.shell.GetSession().Cwd() == core::VaultPath());
     CHECK(f.Err().find("the current group is gone; now in /") != std::string::npos);
 }

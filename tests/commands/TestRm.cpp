@@ -66,9 +66,9 @@ TEST_CASE("rm of the current group moves the shell up; its results are gone")
 {
     CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
-    CHECK(f.Repl({ "ls", "/work" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("ls /work") == sdk::ExitCode::Ok);
     session.SetCwd(core::VaultPath::Parse("/work/old"));
-    CHECK(f.Repl({ "rm", "-rf", "/work/old", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("rm -rf /work/old /work/github") == sdk::ExitCode::Ok);
     CHECK(session.Cwd() == core::VaultPath::Parse("/work"));
     CHECK(f.Err().find("the current group is gone; now in /work") != std::string::npos);
     CHECK(session.ResultGone(0));               // /work/old

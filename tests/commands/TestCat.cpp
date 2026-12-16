@@ -152,13 +152,13 @@ TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0
     SessionImpl& session = f.shell.GetSession();
 
     // Off by default.
-    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /work/github") == sdk::ExitCode::Ok);
     CHECK_FALSE(session.ResultValue(0));
     CHECK(f.Out().find("  0  user") != std::string::npos);
 
     CHECK(f.Run({ "config", "cat.results", "true" }) == sdk::ExitCode::Ok);
     f.ClearOutput();
-    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /work/github") == sdk::ExitCode::Ok);
     CHECK(f.Out() == "/work/github\n"
                      "  $0  user      tony\n"
                      "  $1  password  ******\n"
@@ -170,18 +170,18 @@ TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0
     CHECK(session.ResultValue(2)->View() == "line one\nline two");
 
     // A shorter entry replaces only the first slots, as every list does.
-    CHECK(f.Repl({ "cat", "/work/gitlab" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /work/gitlab") == sdk::ExitCode::Ok);
     CHECK(session.ResultValue(0)->View() == "tony");
     REQUIRE(session.ResultValue(1));
     CHECK(session.ResultValue(1)->View() == "hunter2");
 
-    // `clip -r` copies one without it ever being on the command line.
-    CHECK(f.Repl({ "clip", "-r", "1" }) == sdk::ExitCode::Ok);
+    // `clip $1` copies the first result without it ever being on the command line.
+    CHECK(f.Repl("clip $1") == sdk::ExitCode::Ok);
     CHECK(f.clipboard.state->text == "hunter2");
 
     // Only the whole entry, and only in the interactive shell.
     session.ClearResults();
-    CHECK(f.Repl({ "cat", "/work/github", "user" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /work/github user") == sdk::ExitCode::Ok);
     CHECK_FALSE(session.ResultValue(0));
     CHECK(f.Run({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
     CHECK_FALSE(session.ResultValue(0));
@@ -197,7 +197,7 @@ TEST_CASE("config checks cat.results; one written by hand that is not a boolean 
     std::ofstream(f.home.dir / "pash.conf") << "cat.results = sometimes\n";
     (void)f.shell.ReloadConfig();
     f.ClearOutput();
-    CHECK(f.Repl({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /work/github") == sdk::ExitCode::Ok);
     CHECK(f.Err().find("pash.conf: cat.results = 'sometimes' is not true or false; false applies") !=
           std::string::npos);
     CHECK_FALSE(f.shell.GetSession().ResultValue(0));

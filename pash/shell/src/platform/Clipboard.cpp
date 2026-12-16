@@ -309,7 +309,7 @@ DetectedClipboard DetectClipboard(const EnvironmentLookup& env, const ProgramFin
     {
         return MakeClipboard("osc52", find, terminal);
     }
-    
+
 #ifdef PASH_PLATFORM_WINDOWS
     return { nullptr, "clipboard service not available" };
 #else
