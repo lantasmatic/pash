@@ -27,18 +27,8 @@
             }
         },
         {
-            "name": "portable",
-            "displayName": "Portable release",
-            "description": "Release build with the single-folder layout (the default on Windows)",
-            "inherits": "release",
-            "binaryDir": "${sourceDir}/build/portable",
-            "cacheVariables": {
-                "PASH_LAYOUT": "portable"
-            }
-        },
-        {
             "name": "sanitize",
-            "displayName": "Sanitizers",
+            "displayName": "Debug with Sanitizers",
             "description": "Debug build with tests, AddressSanitizer and UndefinedBehaviorSanitizer (GCC, Clang; MSVC: address only)",
             "inherits": "debug",
             "binaryDir": "${sourceDir}/build/sanitize",
@@ -56,6 +46,28 @@
                 "PASH_BUILD_DOCS": "ON",
                 "PASH_BUILD_TESTS": "OFF"
             }
+        },
+        {
+            "name": "distrib",
+            "displayName": "Distribution Release",
+            "description": "Release build for distribution (only on Linux/macOS)",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/distrib",
+            "cacheVariables": {
+                "PASH_BUILD_TESTS": "OFF",
+                "PASH_LAYOUT": "fhs"
+            }
+        },
+        {
+            "name": "portable",
+            "displayName": "Portable Release",
+            "description": "Release build with the single-folder layout (default on Windows)",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/portable",
+            "cacheVariables": {
+                "PASH_BUILD_TESTS": "OFF",
+                "PASH_LAYOUT": "portable"
+            }
         }
     ],
     "buildPresets": [
@@ -70,11 +82,6 @@
             "configuration": "Release"
         },
         {
-            "name": "portable",
-            "configurePreset": "portable",
-            "configuration": "Release"
-        },
-        {
             "name": "sanitize",
             "configurePreset": "sanitize",
             "configuration": "Debug"
@@ -84,6 +91,16 @@
             "configurePreset": "docs",
             "configuration": "Release",
             "targets": ["pash-doc"]
+        },
+        {
+            "name": "distrib",
+            "configurePreset": "distrib",
+            "configuration": "Release"
+        },
+        {
+            "name": "portable",
+            "configurePreset": "portable",
+            "configuration": "Release"
         }
     ],
     "testPresets": [
@@ -98,14 +115,6 @@
         {
             "name": "release",
             "configurePreset": "release",
-            "configuration": "Release",
-            "output": {
-                "outputOnFailure": true
-            }
-        },
-        {
-            "name": "portable",
-            "configurePreset": "portable",
             "configuration": "Release",
             "output": {
                 "outputOnFailure": true
