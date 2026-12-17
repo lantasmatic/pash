@@ -27,7 +27,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -52,7 +52,7 @@ jobs:
         run: cmake --install build/portable --config Release --prefix "dist/${{ steps.name.outputs.package }}"
 
       - name: Add the documents
-        run: cp README.md DEVELOPMENT.md "dist/${{ steps.name.outputs.package }}/"
+        run: cp README.md docs/ARCHITECTURE.md docs/DEVELOPMENT.md "dist/${{ steps.name.outputs.package }}/"
 
       - name: Pack
         working-directory: dist
@@ -86,7 +86,7 @@ jobs:
           "$pash" plugins | tee plugins.txt
           grep -q "loaded *git" plugins.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.name.outputs.package }}
           path: dist/*
@@ -99,7 +99,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
