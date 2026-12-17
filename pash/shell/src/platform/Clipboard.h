@@ -78,6 +78,8 @@ struct DetectedClipboard
 
 /**
  * @brief The backend of this name.
+ * @param name The backend name, such as "xclip" or "osc52".
+ * @param find Finds a program in PATH.
  * @param terminal For OSC 52: the terminal to write the escape sequence to, or null.
  * @return Nothing if the name is unknown here or its programs are missing; `problem` says which.
  */
@@ -85,6 +87,8 @@ DetectedClipboard MakeClipboard(std::string_view name, const ProgramFinder& find
 
 /**
  * @brief Choose the clipboard.
+ * @param env Reads PASH_CLIPBOARD and the session type.
+ * @param find Finds a program in PATH.
  * @details `PASH_CLIPBOARD` decides first: `none`, a backend name, or `auto` (the default). Automatically: the
  * native clipboard on Windows; elsewhere `pbcopy` if it exists (macOS), then `wl-copy` with WAYLAND_DISPLAY, then
  * `xclip` or `xsel` with DISPLAY, and last OSC 52 when a user is at a terminal that understands escape sequences.

@@ -17,8 +17,8 @@ namespace pash::sdk
 struct ProfileInfo
 {
     std::string name;                ///< e.g. "alice"
-    std::filesystem::path directory; ///< <PASH_HOME>/vault/<name>
-    std::filesystem::path vaultFile; ///< <directory>/pash.db, encrypted
+    std::filesystem::path directory; ///< &lt;PASH_HOME&gt;/vault/&lt;name&gt;
+    std::filesystem::path vaultFile; ///< &lt;directory&gt;/pash.db, encrypted
 };
 
 } // namespace pash::sdk

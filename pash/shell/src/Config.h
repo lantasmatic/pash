@@ -42,6 +42,8 @@ struct Config
 
 /**
  * @brief Parse the text of a pash.conf.
+ * @param text The pash.conf text.
+ * @param warnings Receives one warning per problem; each names the origin and line.
  * @details One `key = value` per line. Lines whose first non-blank character is `#` are comments, and blank lines are
  * ignored; a `#` anywhere else is part of the value. Keys and values are trimmed. A key with a dot belongs to a plugin
  * and is kept as written, unchecked: plugins are not loaded yet. Unknown keys, bad values, duplicate keys and lines
@@ -109,6 +111,8 @@ std::string CheckConfigValue(const ConfigKey& key, std::string_view value);
 
 /**
  * @brief The text of a pash.conf with one key set, or removed.
+ * @param text The pash.conf text.
+ * @param key The key to set or remove.
  * @details Every other line stays byte for byte: comments, blank lines, other keys and even lines pash does not
  * understand. A key set more than once keeps only its last line, which gets the new value. A key not there yet is
  * appended. Lines end the way the file's do (LF, or CRLF).

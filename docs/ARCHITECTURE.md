@@ -2,25 +2,26 @@
 
 ## Contents
 
-1. [Goals and non-goals](#1-goals-and-non-goals)
-2. [Overview](#2-overview)
-3. [Components](#3-components)
-4. [CLI experience](#4-cli-experience)
-5. [Permission and session model](#5-permission-and-session-model)
-6. [Core: data model and storage](#6-core-data-model-and-storage)
-7. [Algo: cryptography](#7-algo-cryptography)
-8. [Console: terminal I/O](#8-console-terminal-io)
-9. [Plugin system](#9-plugin-system)
-10. [Shell internals](#10-shell-internals)
-11. [Filesystem layout](#11-filesystem-layout)
-12. [Commands and feature parity](#12-commands-and-feature-parity)
-13. [Build system](#13-build-system)
-14. [Risks and upstream issues](#14-risks-and-upstream-issues)
-15. [Roadmap](#15-roadmap)
+1. [Goals and non-goals](#goals-and-non-goals)
+2. [Overview](#overview)
+3. [Components](#components)
+4. [CLI experience](#cli-experience)
+5. [Permission and session model](#permission-and-session-model)
+6. [Core: data model and storage](#core-data-model-and-storage)
+7. [Algo: cryptography](#algo-cryptography)
+8. [Console: terminal I/O](#console-terminal-io)
+9. [Plugin system](#plugin-system)
+10. [Shell internals](#shell-internals)
+11. [Filesystem layout](#filesystem-layout)
+12. [Commands and feature parity](#commands-and-feature-parity)
+13. [Build system](#build-system)
+14. [Risks and upstream issues](#risks-and-upstream-issues)
+15. [Roadmap](#roadmap)
 16. [Appendix A: PassBashPro plaintext dump](#appendix-a-passbashpro-plaintext-dump)
 
 ---
 
+<a id="goals-and-non-goals"></a>
 ## 1. Goals and non-goals
 
 ### Goals
@@ -45,6 +46,7 @@
 
 ---
 
+<a id="overview"></a>
 ## 2. Overview
 
 ```mermaid
@@ -97,6 +99,7 @@ flowchart TB
 
 ---
 
+<a id="components"></a>
 ## 3. Components
 
 | Target | Kind | Source dir | Links | Responsibility |
@@ -153,6 +156,7 @@ The header layout `include/pash/<component>/` mirrors cloader, so includes read
 
 ---
 
+<a id="cli-experience"></a>
 ## 4. CLI experience
 
 ### 4.1 Grammar and modes
@@ -338,6 +342,7 @@ hint: create one with 'pash profile create <name>'
 
 ---
 
+<a id="permission-and-session-model"></a>
 ## 5. Permission and session model
 
 ### 5.1 Access levels
@@ -406,14 +411,9 @@ sequenceDiagram
      `profile use`; that choice beats `-u` from then on. Otherwise `-u`, then `PASH_USER`, then
      `default-profile` in `pash.conf`, then the only existing profile. Otherwise exit 1 with the
      list of profiles and a hint. At start-up the REPL asks which profile when several fit.
-   - **Lock:**
-
-     | Level | Lock |
-     |---|---|
-     | `Profile` (no `ModifiesFiles`), `Read` | shared |
-     | `Write`, `ModifiesFiles` | exclusive |
-
-     The lock is on `pash.lock` (§6.7). If it can't be taken within a short timeout, exit 5.
+   - **Lock:** shared for `Profile` (no `ModifiesFiles`) and `Read`; exclusive for `Write` and
+     `ModifiesFiles`. The lock is on `pash.lock` (§6.7); if it can't be taken within a short
+     timeout, exit 5.
    - **Unlock** (when `need ≥ Read` and the vault isn't unlocked, or `Reauth` is set) goes
      through the unlock-source chain (§5.4) and `VaultStore::Open` under the lock. `Reauth`
      always opens from disk again; it never compares against the cached key (§6.5).
@@ -589,6 +589,7 @@ command opens one: a REPL scoped to an entry, offering only the commands flagged
 
 ---
 
+<a id="core-data-model-and-storage"></a>
 ## 6. Core: data model and storage
 
 Implemented (Phase 1). The headers in `pash/core/include/pash/core/` are the reference; this
@@ -1004,6 +1005,7 @@ PassBashPro's `config` and `data` files, but only to print a hint that points to
 
 ---
 
+<a id="algo-cryptography"></a>
 ## 7. Algo: cryptography
 
 Implemented (Phase 1). The headers in `pash/algo/include/pash/algo/` are the reference; this
@@ -1067,6 +1069,7 @@ bool Open(std::span<std::byte> plain, const Key& key, std::span<const std::byte,
 
 ---
 
+<a id="console-terminal-io"></a>
 ## 8. Console: terminal I/O
 
 Implemented in Phase 2 (§15). `pash::console` replaces PassBashPro's Windows-only `cnsl`
@@ -1304,6 +1307,7 @@ lines of the prompt before its last are written once, above the frame.
 
 ---
 
+<a id="plugin-system"></a>
 ## 9. Plugin system
 
 ### 9.1 Binary-boundary rules
@@ -1887,6 +1891,7 @@ pash_add_plugin(ls SOURCES ${ls_sources})
 
 ---
 
+<a id="shell-internals"></a>
 ## 10. Shell internals
 
 The executable (`pash/shell`) owns everything stateful. Its source files:
@@ -1917,6 +1922,7 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 
 ---
 
+<a id="filesystem-layout"></a>
 ## 11. Filesystem layout
 
 ### 11.1 Data home
@@ -2035,6 +2041,7 @@ Unix, `plugins` on Windows.
 
 ---
 
+<a id="commands-and-feature-parity"></a>
 ## 12. Commands and feature parity
 
 ### 12.1 Built-ins (internal plugin, `pash/shell/src/builtins/`)
@@ -2209,6 +2216,7 @@ until the form is saved.
 
 ---
 
+<a id="build-system"></a>
 ## 13. Build system
 
 Implemented in Phase 0 (§15). The CMake files are the reference; this section summarises
@@ -2355,6 +2363,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 
 ---
 
+<a id="risks-and-upstream-issues"></a>
 ## 14. Risks and upstream issues
 
 | # | Issue | Impact | Mitigation |
@@ -2378,6 +2387,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 
 ---
 
+<a id="roadmap"></a>
 ## 15. Roadmap
 
 | Phase | Scope | Done when |
@@ -2391,6 +2401,7 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
 
 ---
 
+<a id="appendix-a-passbashpro-plaintext-dump"></a>
 ## Appendix A: PassBashPro plaintext dump
 
 This is what `core::legacy::LoadPlainXml` reads (§6.8). It was reconstructed from the

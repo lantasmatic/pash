@@ -55,6 +55,8 @@ struct PromptValues
  *
  * Other escapes are kept as they are, as in bash. Substituted values go through EscapeControls(), so a group
  * name cannot drive the terminal.
+ * @param ps1 The prompt string to expand.
+ * @param values The values the escapes expand to.
  * @param color Keep SGR (color) sequences; false removes them, honouring NO_COLOR and `--color never`.
  * @return The prompt. `\[` and `\]` become the zero-width markers of Text.h, which the line editor understands.
  */

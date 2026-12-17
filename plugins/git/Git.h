@@ -41,7 +41,7 @@ enum class Scope : std::uint8_t
 struct Identity
 {
     std::string name;  ///< the profile's name
-    std::string email; ///< pash@DEVICE
+    std::string email; ///< pash@@DEVICE
 };
 
 /**
@@ -72,6 +72,9 @@ class Git
 {
 public:
     /**
+     * @param ctx The command context, for running git.
+     * @param directory The profile directory git runs in.
+     * @param scope How the repository is found (Repository or Directory).
      * @param identity Given to every call, so commits and the reflog name it. None only for calls that make no
      * commit, such as `init` and `clone`.
      * @throws sdk::Error If the program (`git.program`, by default `git` in PATH) cannot be found.

@@ -210,6 +210,9 @@ public:
      * saved with: for a copy that the current vault's key does not open (core::UnlockedVault::OpenCopy() first).
      * @details Asked as "Master password of 'alice' on origin/main". Unlike Open(), this is asked while the caller
      * holds the vault's lock: the copy is not a file anyone else uses, and the command needs the lock throughout.
+     * @param file The bytes of the vault copy.
+     * @param profile The profile the copy belongs to, for the prompt.
+     * @param origin How messages name the copy, such as "origin/main".
      * @param current The vault it is a copy of, to tell whether the password is also its own.
      * @throws core::FormatError If it is not a vault. core::AuthError If the password was wrong. sdk::Error With
      * ExitCode::NeedsInteraction if no source has a password. console::InterruptedError

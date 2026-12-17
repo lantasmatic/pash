@@ -131,6 +131,7 @@ public:
      * @brief Read one line.
      * @param prompt Shown before the line: may hold several lines, escape sequences and the zero-width markers of
      * Text.h (see ExpandPrompt()).
+     * @param options How the read behaves.
      */
     ReadResult ReadLine(std::string_view prompt, const ReadOptions& options = {});
 

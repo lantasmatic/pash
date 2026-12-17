@@ -130,6 +130,7 @@ public:
 
     /**
      * @brief Create a group.
+     * @param path Where to create the group.
      * @param parents Also create missing ancestor groups (like `mkdir -p`).
      * @throws AlreadyExists If anything exists at the path. NotFound If the parent is missing and parents is false.
      * NotAGroup If an ancestor is an entry. InvalidOperation If the path is deeper than kMaxDepth.
@@ -138,6 +139,7 @@ public:
 
     /**
      * @brief Create an empty entry. Entries live only inside groups.
+     * @param path Where to create the entry.
      * @param parents Also create missing ancestor groups.
      * @throws Like CreateGroup().
      */
@@ -145,6 +147,7 @@ public:
 
     /**
      * @brief Remove a group or an entry.
+     * @param path The group or entry to remove.
      * @param recursive Allow removing a non-empty group and everything in it.
      * @throws NotFound, NotAGroup. NotEmpty If a non-empty group is removed without recursive. InvalidOperation For the
      * root.
@@ -180,6 +183,7 @@ public:
 
     /**
      * @brief Set a field's value, creating the field at the end if a name is given and there is no such field.
+     * @param entry The entry whose field is set.
      * @param selector A field name, or the position of an existing field.
      * @param value The new value. Wiped after use whatever happens.
      * @param sensitive For a new field, nothing means GuessSensitive(); for an existing field, nothing keeps its flag.
@@ -214,6 +218,7 @@ public:
 
     /**
      * @brief Replace all of an entry's fields at once, in the given order: what the `edit` form saves.
+     * @param entry The entry whose fields are replaced.
      * @param fields The new fields. Their values are wiped after use whatever happens.
      * @details Everything is checked first: the names (valid and unique) and the values. Giving the fields the entry
      * already has changes nothing.
@@ -223,6 +228,7 @@ public:
 
     /**
      * @brief Set an entry's note; an empty one removes it.
+     * @param entry The entry whose note is set.
      * @param note The new note, under the rules of a field value. Wiped after use whatever happens.
      * @throws NotFound, NotAGroup, NotAnEntry, InvalidValue
      */

@@ -66,12 +66,15 @@ public:
 
     /**
      * @brief Load the shell's own commands through the same path as external plugins.
+     * @param registry Where the command registers itself.
      * @param factory A factory with the PASH_EXPORT_PLUGIN contract.
      */
     void LoadBuiltin(cloader::NewInstanceFn factory, CommandRegistry& registry);
 
     /**
      * @brief Load every plugin file in a directory, in sorted order.
+     * @param directory The directory to scan for plugin files.
+     * @param registry Where each plugin registers its commands.
      * @param disabled File stems (plugin names) to skip without opening them.
      * @return False if the directory does not exist.
      */

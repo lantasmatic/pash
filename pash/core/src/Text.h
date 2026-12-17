@@ -17,7 +17,7 @@ namespace pash::core::detail
 {
 
 /**
- * @brief Quote text for an error message: '…', with control characters and bytes that are not UTF-8 shown as \xNN,
+ * @brief Quote text for an error message: '…', with control characters and bytes that are not UTF-8 shown as \\xNN,
  * so a hostile name cannot drive the terminal.
  */
 std::string Quote(std::string_view text);

@@ -30,6 +30,10 @@ class Dispatcher
 {
 public:
     /**
+     * @param registry The commands to resolve against.
+     * @param console The terminal to report on.
+     * @param session The session, for locks, unlocking and the vault.
+     * @param services The host services.
      * @param shell For the built-ins; null in tests that only run plugin-style commands.
      */
     Dispatcher(const CommandRegistry& registry, console::Console& console, SessionImpl& session, ServicesImpl& services,
@@ -45,6 +49,7 @@ public:
     /**
      * @brief Resolve, parse and run one command.
      * @param args The command name followed by its arguments.
+     * @param mode How the command line arrived (REPL or one-shot).
      * @return The exit code. Every exception from plugin code is caught and reported here (§9.6).
      */
     sdk::ExitCode Dispatch(const std::vector<std::string>& args, DispatchMode mode = DispatchMode::OneShot());
