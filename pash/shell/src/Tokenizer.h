@@ -42,6 +42,7 @@ bool IsVariableName(std::string_view text) noexcept;
 
 /**
  * @brief Split a line into words.
+ * @param line The line to split.
  * @details
  * - Blanks (space, tab, line breaks) separate words.
  * - `'...'` is literal. `"..."` is literal except that a backslash escapes `"`, `\` and `$`, and `$` expands.

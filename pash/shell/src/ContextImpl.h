@@ -26,6 +26,9 @@ class ContextImpl final : public sdk::Context
 {
 public:
     /**
+     * @param console The terminal to draw and read on.
+     * @param session The session: profile, vault and lock.
+     * @param services The host services the context exposes.
      * @param grant What the session resolved for this dispatch. Must outlive the context.
      * @param assumeYes `--yes` was given.
      * @param mode How the command line arrived, for commands that behave differently in the REPL (`help`).

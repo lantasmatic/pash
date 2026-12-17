@@ -149,6 +149,7 @@ public:
 
     /**
      * @brief Start a new frame on the current line.
+     * @param size The terminal's size, in columns and rows.
      * @param prefix Prompt lines written once above the frame, each ending with "\n".
      * @param markPartialLine Keep a partial line of earlier output visible (zsh's PROMPT_SP): if the cursor is not
      * at the start of a line, the frame starts on the next one.
@@ -157,6 +158,8 @@ public:
 
     /**
      * @brief Draw a frame in place of the previous one.
+     * @param frame The frame to draw.
+     * @param size The terminal's size, in columns and rows.
      * @param viewport Show only the rows around the cursor when the frame is taller than the window.
      */
     void Draw(const Frame& frame, TerminalSize size, bool viewport = true);

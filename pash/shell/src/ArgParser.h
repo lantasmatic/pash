@@ -57,6 +57,7 @@ std::vector<const sdk::ArgDef*> AssignedPositionals(const sdk::ArgSpec& spec, bo
  * @param program The name shown in help and errors, e.g. "pash ls".
  * @param summary The one-line description shown in help.
  * @param args The arguments, without the command name.
+ * @param options Whether the line is parsed inside a nested scope.
  */
 ParseResult Parse(const sdk::ArgSpec& spec, std::string_view program, std::string_view summary,
                   const std::vector<std::string>& args, ParseOptions options = {});

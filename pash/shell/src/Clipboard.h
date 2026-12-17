@@ -105,6 +105,7 @@ public:
 
     /**
      * @brief Start the helper for a request: the default ClearScheduler.
+     * @param request The copy's backend, delay and keyed digest.
      * @param executable The pash executable.
      * @throws core::IoError If it cannot be started.
      */

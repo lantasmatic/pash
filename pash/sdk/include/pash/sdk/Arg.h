@@ -22,6 +22,8 @@ namespace arg
 
 /**
  * @brief The entry an EntryScoped command works on (ARCHITECTURE.md §5.7).
+ * @param ctx The command context, for the nested scope.
+ * @param args The parsed arguments.
  * @details The optional positional `name`, resolved against the current group, or else the entry a nested shell is
  * scoped to. So in a shell scoped to /work/github, `cat password` means `cat /work/github password`.
  * @param name The name of an optional positional, declared with `.Kind(sdk::ValueKind::Entry)`.

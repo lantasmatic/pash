@@ -75,9 +75,13 @@ PASH_CONSOLE_API void ReadSecret(Console& console, std::string_view prompt, Secr
 
 /**
  * @brief Read a new secret twice, until both entries match.
+ * @param console The terminal to read from and draw on.
+ * @param prompt Shown when the secret is first asked.
+ * @param confirmPrompt Shown when it is asked again for confirmation.
  * @param out Receives the secret.
  * @param scratch Holds the second entry while it is compared, then is cleared.
  * @param attempts How many times to ask for the pair.
+ * @param options How the prompt behaves (timeouts, plain line on TERM=dumb).
  * @throws Error If the entries never matched; `out` is cleared.
  */
 PASH_CONSOLE_API void ReadSecretConfirmed(Console& console, std::string_view prompt, std::string_view confirmPrompt,

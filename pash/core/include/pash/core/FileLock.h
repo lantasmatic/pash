@@ -43,6 +43,8 @@ public:
 
     /**
      * @brief Take a lock, waiting up to timeout for conflicting holders to release it.
+     * @param file The file to lock; created if it is missing.
+     * @param mode Shared or exclusive.
      * @param timeout Zero tries once.
      * @throws BusyError If the lock is still held elsewhere after the timeout. NotFound If the directory does not
      * exist. IoError For any other failure.

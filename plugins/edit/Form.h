@@ -22,6 +22,8 @@ namespace edit
  * @details Every change is made to a draft; leaving asks whether to save it. The command holds the vault for writing
  * while the form is open. After Context::IdleTimeout() without a key, the form gives up without saving and asks for
  * the vault to be locked.
+ * @param ctx The command context; the vault stays held for writing while the form is open.
+ * @param path The vault path of the entry being edited.
  * @param entry The entry, or null for one that does not exist yet: saving creates it.
  * @throws sdk::Error If the terminal cannot draw the form.
  */

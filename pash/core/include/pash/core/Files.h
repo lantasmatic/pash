@@ -17,6 +17,7 @@ namespace pash::core
 
 /**
  * @brief Read a whole regular file.
+ * @param file The file to read.
  * @details On Windows the file is opened with every sharing flag, so it can still be renamed or replaced while it is
  * read.
  * @param maxSize Files larger than this are refused before anything is read.

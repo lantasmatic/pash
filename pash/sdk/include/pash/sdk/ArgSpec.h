@@ -220,12 +220,16 @@ public:
 
     /**
      * @brief A switch without a value. Read it with Arguments::Flag() or Arguments::Count().
+     * @param name The argument's name.
+     * @param help How `--help` describes it.
      * @param switches Short and long names, e.g. "-u,--upper".
      */
     ArgRef Flag(std::string name, std::string_view switches, std::string help);
 
     /**
      * @brief A switch that takes one value, or Values(min, max) values per occurrence.
+     * @param name The argument's name.
+     * @param help How `--help` describes it.
      * @param switches Short and long names, e.g. "-n,--count".
      */
     ArgRef Option(std::string name, std::string_view switches, std::string help);
@@ -256,6 +260,8 @@ public:
     /**
      * @brief Declare a setting of pash.conf the command reads (SettingDef), on the command's own spec only.
      * @param key `<plugin>.<name>`: the plugin's name first, which the host checks when the command registers.
+     * @param help How `config` describes the setting.
+     * @param defaultValue The value used when pash.conf does not set one.
      * @param check What `config` runs on a new value, e.g. sdk::check::Boolean(); none takes any value.
      */
     ArgSpec& Setting(std::string key, std::string help, std::string defaultValue = {}, SettingCheck check = {});

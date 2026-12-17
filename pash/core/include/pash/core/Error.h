@@ -131,6 +131,7 @@ class PASH_CORE_API FormatError : public Error
 {
 public:
     /**
+     * @param message What went wrong.
      * @param line The 1-based line of the problem in a text format, or 0. It is prefixed to the message.
      */
     explicit FormatError(const std::string& message, std::size_t line = 0);
@@ -152,6 +153,7 @@ class PASH_CORE_API IoError : public Error
 {
 public:
     /**
+     * @param message What went wrong.
      * @param code The system error, if any; its message is appended. Only std::generic_category() and
      * std::system_category() are used, so codes compare correctly across libraries.
      */

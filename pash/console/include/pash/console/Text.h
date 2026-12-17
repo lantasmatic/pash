@@ -112,6 +112,7 @@ PASH_CONSOLE_API std::string StripEscapes(std::string_view text);
  * @details C0 controls and DEL become caret notation (`^[`, `^?`), C1 controls become `\u009b`-style escapes, and
  * bytes that are not UTF-8 become `\xff`-style escapes. Vault data shown this way cannot move the cursor, set the
  * window title or write the clipboard (OSC 52).
+ * @param text The untrusted text to escape.
  * @param allowLineBreaks Keep line feeds (and tabs) as they are.
  */
 PASH_CONSOLE_API std::string EscapeControls(std::string_view text, bool allowLineBreaks = false);

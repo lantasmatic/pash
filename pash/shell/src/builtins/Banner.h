@@ -39,6 +39,7 @@ console::TerminalSize FullSize();
 
 /**
  * @brief The bytes that draw one frame, inside synchronized output.
+ * @param size The window's size.
  * @param frame The frame number: the colors move one step a frame, round the rainbow in 100 frames.
  * @param depth The terminal's colors. ColorDepth::None draws the text alone.
  * @param full The whole screen, cleared first: the first frame and after a resize. Otherwise only what moves.
@@ -65,6 +66,8 @@ struct PreambleInfo
  * @brief The banner the interactive shell prints when it starts: the compact logo in a rainbow that stands still,
  * with the version, the copyright, the data home and the plugins beside it (below it, in a narrow window), then a
  * line on how to get help and leave.
+ * @param info What the banner tells: home, plugins and problems.
+ * @param size The window's size.
  * @param depth The terminal's colors. ColorDepth::None gives plain text.
  * @return Lines ending in "\r\n", without cursor movement.
  */

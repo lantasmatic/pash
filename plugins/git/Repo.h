@@ -132,6 +132,7 @@ public:
 
     /**
      * @brief Check that the vault file in a commit is a pash vault, before it reaches the working tree.
+     * @param commit The commit whose vault file is checked.
      * @param label How messages name the commit, such as "origin/main".
      * @throws sdk::Error If it is missing, too large or not a vault this version can read.
      */

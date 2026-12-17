@@ -262,6 +262,7 @@ pash plugins                      # status and reason for every candidate
 pash -vv --plugin-dir DIR plugins # also prints cloader's loader log
 ```
 
+<a id="directory-structure"></a>
 ## Directory Structure
 
 ### Installation
