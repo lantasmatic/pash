@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.21)
 
 set(PASH_PROJECT_NAME "PassBash")
+set(PASH_GITHUB_REPOSITORY "lantasmatic/pash" CACHE STRING "GitHub owner/repository for the homepage and releases")
 
 project(
     ${PASH_PROJECT_NAME}
     VERSION 1.2.2
     DESCRIPTION "A light-weight cross-platform command-line password manager."
-    HOMEPAGE_URL "https://github.com/Lord-Turmoil/pash"
+    HOMEPAGE_URL "https://github.com/${PASH_GITHUB_REPOSITORY}"
     LANGUAGES C CXX
 )
 

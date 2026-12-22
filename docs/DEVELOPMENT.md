@@ -65,6 +65,7 @@ Options:
 | `PASH_BUILD_TESTS` | `OFF` (`ON` in the presets) | Build the unit tests, the test plugins and the integration tests |
 | `PASH_PLUGINS` | `all` | Plugins to build: `all`, a list such as `"ls;cat;git"`, or `""` for none |
 | `PASH_LAYOUT` | `fhs` on Unix, `portable` on Windows | Install layout, see [Directory Structure](#directory-structure) |
+| `PASH_GITHUB_REPOSITORY` | `lantasmatic/pash` | GitHub owner and repository used for the project homepage, release checks and downloads |
 | `PASH_SANITIZERS` | empty | Sanitizers for every target, vendors included: a list of `address`, `undefined`, `leak`, `thread` (GCC, Clang). MSVC supports `address` only. `thread` cannot be combined with `address` or `leak`. |
 
 Source files are found with `file(GLOB … CONFIGURE_DEPENDS …)`, so a new `.cpp` or `.h` under a
@@ -108,6 +109,27 @@ preset on Linux, macOS and Windows, and attaches the archives to the GitHub rele
 with `SHA256SUMS`. Each archive is one folder that runs from wherever it is unpacked. The tag must
 match `project(VERSION)` in `CMakeLists.txt`, or the workflow fails. A tag like `vX.Y.Z-rc1` is
 published as a pre-release.
+
+#### Signing self-updates
+
+Before the first release, generate an Ed25519 key **outside the checkout** on a trusted
+machine with OpenSSL 3. Store a protected backup and restrict access to release tags and
+the signing workflow. Keep the same key for subsequent releases. A key change requires
+a manual upgrade for clients that trust the previous key.
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out pash-release.pem
+openssl pkey -in pash-release.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+```
+
+Set the repository Actions variable `PASH_UPDATE_PUBLIC_KEY` to the 64 hexadecimal digits
+printed above. Put the **entire** PEM file in the Actions secret `PASH_UPDATE_PRIVATE_KEY`.
+Only the publish job needs the private key. The package jobs embed the public key and
+test installation, rollback and recovery against disposable copies. The publish job
+checks the key pair and signs `pash-update.json` as `pash-update.sig` with OpenSSL on Linux.
+The archives, signed metadata and `SHA256SUMS` must be published together. Local builds
+without a public key can still check for new releases.
 
 ```sh
 git tag v1.1.0 && git push origin v1.1.0
@@ -272,6 +294,8 @@ Windows, and portable installs on any OS (see [ARCHITECTURE.md §11.2](ARCHITECT
 ```
 pash-install-directory/
   |-- pash(.exe)                      # main executable
+  |-- pash-updater(.exe)              # standalone installer and recovery tool
+  |-- pash-files.txt                  # official release inventory
   |-- pash-core / pash-console / pash-sdk (.dll/.so/.dylib)   # shared libraries used by pash and plugins
   |-- plugins/                        # one command per plugin
   |     |-- ls.dll/so/dylib           # example plugin

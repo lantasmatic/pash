@@ -30,6 +30,12 @@
 namespace pash::shell::platform
 {
 
+void DetachUpdater(SpawnSpec& spec)
+{
+    spec.argv.push_back(std::to_string(GetCurrentProcessId()));
+    spec.detached = true;
+}
+
 std::filesystem::path ExecutablePath()
 {
     std::wstring buffer(MAX_PATH, L'\0');

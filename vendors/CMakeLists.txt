@@ -40,6 +40,7 @@ add_library(
     pash-vendor-monocypher
     STATIC
         Monocypher/src/monocypher.c
+        Monocypher/src/optional/monocypher-ed25519.c
         Monocypher/src/monocypher.h
 )
 add_library(monocypher::monocypher ALIAS pash-vendor-monocypher)

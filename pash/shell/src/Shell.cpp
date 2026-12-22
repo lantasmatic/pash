@@ -108,6 +108,15 @@ int Shell::Run(int argc, char** argv)
     {
         return RunClipboardHelper();
     }
+    // The updater launches a fresh process with an empty data home for the post-install check.
+    if (argc == 3 && std::string_view(argv[1]) == "--internal-update-probe")
+    {
+        if (std::string_view(argv[2]) != PASH_VERSION || Initialize(1, argv))
+        {
+            return 1;
+        }
+        return _registry.Find("git") ? 0 : 1;
+    }
     if (const auto stop = Initialize(argc, argv))
     {
         return *stop;
@@ -329,7 +338,7 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
     _profiles = std::make_unique<ProfileStore>(VaultRoot(_home.directory));
     _services.SetProfiles(_profiles.get());
 
-    const platform::Spawner spawn = _hooks && _hooks->spawn ? _hooks->spawn : platform::Spawner(&platform::Spawn);
+    const platform::Spawner spawn = Spawner();
     _services.SetSpawner(spawn);
 
     _unlock = std::make_unique<UnlockChain>(_console, kLockTimeout);
@@ -512,6 +521,11 @@ const PluginManager& Shell::Plugins() const noexcept
 console::Console& Shell::GetConsole() noexcept
 {
     return _console;
+}
+
+platform::Spawner Shell::Spawner() const
+{
+    return _hooks && _hooks->spawn ? _hooks->spawn : platform::Spawner(&platform::Spawn);
 }
 
 const GlobalOptions& Shell::Options() const noexcept

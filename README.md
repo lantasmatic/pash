@@ -21,6 +21,30 @@ Checkout the source code on [GitHub](https://github.com/lantasmatic/pash/)!
 
 You can get the portable binary from the [release page](https://github.com/lantasmatic/pash/releases/latest) or build it from source.
 
+### Updating pash
+
+Run `pash update` from your system shell. It checks GitHub for the latest stable release,
+shows the release notes, and asks before downloading an upgrade. Press Enter to decline.
+You can check without installing with `pash update --check`, or skip the question with
+`pash --yes update`. In the interactive pash shell, `update` only checks for releases.
+
+Close other pash sessions before upgrading. Automatic installation requires a writable
+official portable release with its original `pash-files.txt`, `curl`, and `tar` (on Windows,
+use the system tar with ZIP support). Keep the entire release folder together. The updater
+checks the signature and file hashes, replaces the bundled programs, plugins and documents,
+and leaves your vault, settings and extra files in place. On Windows installation finishes
+after pash exits. Read `.pash-update/finished` in the installation folder for the result.
+
+For older releases, local builds and system installations, use the
+[release page](https://github.com/lantasmatic/pash/releases/latest) or your original install
+method. If your vault lives beside the executable, keep it when moving to a new folder.
+
+**Interrupted installation.** After confirming all pash and updater processes have exited,
+look for `.pash-update/journal` in the installation folder. If present, run
+`./.pash-update/pash-updater --recover` (Windows PowerShell
+`.\.pash-update\pash-updater.exe --recover`) from that folder to restore the previous release.
+If the directory exists without a journal and no update is running, move it aside before retrying.
+
 ### Build from source
 
 On Windows, pash supports only portable layout. By default it installs to `C:/Program Files/PassBash`, you will find the binary at `path/to/install/pash.exe`.

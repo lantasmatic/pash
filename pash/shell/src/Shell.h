@@ -110,6 +110,9 @@ public:
 
     console::Console& GetConsole() noexcept;
 
+    /// Process launcher shared by the built-ins and command services.
+    platform::Spawner Spawner() const;
+
     const GlobalOptions& Options() const noexcept;
 
     const DataHome& Home() const noexcept;

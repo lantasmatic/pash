@@ -63,6 +63,16 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+// ---------- Update.cpp
+
+class UpdateCommand final : public BuiltinCommand
+{
+public:
+    UpdateCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 // ---------- Profile.cpp
 
 /**

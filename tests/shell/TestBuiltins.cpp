@@ -1,5 +1,6 @@
 #include "ShellTest.h"
 
+#include "BuildConfig.h"
 #include "Config.h"
 #include "SessionImpl.h"
 #include "Shell.h"
@@ -7,6 +8,7 @@
 #include "console/FakeTerminal.h"
 
 #include <pash/console/History.h>
+#include <pash/console/Secret.h>
 #include <pash/console/Style.h>
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
@@ -451,8 +453,8 @@ TEST_CASE("help lists names only, in columns that line up across headings")
                      "  (passwd)   profile\n"
                      "\n"
                      "Shell:\n"
-                     "  (clear)    (exit)     help       (lock)     (set)      (unset)\n"
-                     "  config     (flush)    (history)  plugins    (unlock)   version\n"
+                     "  (clear)    (exit)     help       (lock)     (set)      (unset)    version\n"
+                     "  config     (flush)    (history)  plugins    (unlock)   update\n"
                      "\n"
                      "(name) not available here\n"
                      "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n");
@@ -464,7 +466,7 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
     f.home.CreateProfile("alice", "password1");
     CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "\nNavigation:\n  cd*      pwd\n"));
-    CHECK(Contains(f.Out(), "  config   flush    history  plugins  unlock*  version\n"));
+    CHECK(Contains(f.Out(), "  config   flush    history  plugins  unlock*  update\n"));
     CHECK(Contains(f.Out(), "  passwd*  profile\n"));
     CHECK(Contains(f.Out(), "\n* asks for the master password\nRun 'help COMMAND'"));
     CHECK_FALSE(Contains(f.Out(), "not available here"));
@@ -783,4 +785,29 @@ TEST_CASE("in the interactive shell, config says which settings wait for the nex
     f.shell.GetSession().SetInteractive(false);
     CHECK(f.Run({ "config", "allow-user-plugins", "true" }) == sdk::ExitCode::Ok);
     CHECK(f.Err().empty()); // one-shot: everything takes effect next time anyway
+}
+
+TEST_CASE("update checks only on request, escapes release notes and needs no profile")
+{
+    int requests = 0;
+    ShellHooks hooks;
+    hooks.spawn = [&](const platform::SpawnSpec& spec) {
+        ++requests;
+        CHECK(spec.argv.back() == "https://api.github.com/repos/" PASH_GITHUB_REPOSITORY "/releases/latest");
+        spec.output->Append(
+            R"({"draft":false,"prerelease":false,"tag_name":"v999.0.1","assets":[],"body":"new\r\nlines\u001b[31m"})");
+        return platform::SpawnResult{ 0 };
+    };
+    ShellFixture f({}, {}, false, hooks);
+    CHECK(f.Run({ "update", "--help" }) == sdk::ExitCode::Ok);
+    CHECK(requests == 0);
+    f.ClearOutput();
+    CHECK(f.Run({ "update", "--check" }) == sdk::ExitCode::Ok);
+    CHECK(requests == 1);
+    CHECK(Contains(f.Out(), "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/tag/v999.0.1"));
+    CHECK(Contains(f.Out(), "new\nlines"));
+    CHECK_FALSE(Contains(f.Out(), "\033"));
+    CHECK(f.Repl("update") == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "outside the interactive shell"));
+    CHECK(requests == 2);
 }
