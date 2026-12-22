@@ -88,7 +88,7 @@ ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         result = clipboard.Copy(*text);
         what = "the text";
     }
-    else
+    else if (args.Has("entry"))
     {
         // if entry not given, will throw an error
         const core::VaultPath path = sdk::arg::EntryOrScope(ctx, args, "entry");
@@ -116,6 +116,10 @@ ExitCode ClipCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         }
         result = clipboard.Copy(field->value);
         what = "'" + field->name + "' of " + path.ToString();
+    }
+    else
+    {
+        throw sdk::Error(ExitCode::Usage, "no text or entry specified", "provide some text to copy: clip TEXT");
     }
 
     Notice(ctx,
