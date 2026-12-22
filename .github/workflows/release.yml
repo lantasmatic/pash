@@ -1,4 +1,4 @@
-name: Release
+name: Release Build
 
 # A tag such as v1.2.0 (or v1.2.0-rc1, published as a pre-release) builds the portable layout on
 # each platform, tests it, packs it and attaches the archives to the GitHub release of the tag.

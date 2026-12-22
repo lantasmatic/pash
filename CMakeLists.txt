@@ -4,7 +4,7 @@ set(PASH_PROJECT_NAME "PassBash")
 
 project(
     ${PASH_PROJECT_NAME}
-    VERSION 1.2.0
+    VERSION 1.2.1
     DESCRIPTION "A light-weight cross-platform command-line password manager."
     HOMEPAGE_URL "https://github.com/Lord-Turmoil/pash"
     LANGUAGES C CXX
