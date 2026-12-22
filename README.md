@@ -2,10 +2,13 @@
 
 > PassBash (pash) is a light-weight cross-platform command-line password manager.
 
+![GitHub Release](https://img.shields.io/github/v/release/lantasmatic/pash?label=Release&color=yellow)
+[![C++ 20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=%2300599C)](https://en.cppreference.com/w/cpp/20)
+![Stars](https://img.shields.io/github/stars/lantasmatic/pash?style=social)
+
 [![CI](https://github.com/lantasmatic/pash/actions/workflows/ci.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/ci.yml)
-[![Release](https://github.com/lantasmatic/pash/actions/workflows/release.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/release.yml)
-[![Docs](https://github.com/lantasmatic/pash/actions/workflows/docs.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/docs.yml)
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
+[![Release Build](https://github.com/lantasmatic/pash/actions/workflows/release.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/release.yml)
+[![Docs Build](https://github.com/lantasmatic/pash/actions/workflows/docs.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/docs.yml)
 
 - **Secured** storage with Argon2id and XChaCha20-Poly1305 &mdash; Your password is safe behind the encryption.
 - **CLI interface** password management experience &mdash; Ideal tool for geeks.
