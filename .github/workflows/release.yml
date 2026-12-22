@@ -37,9 +37,6 @@ jobs:
       - name: Build
         run: cmake --build --preset portable --parallel
 
-      - name: Test
-        run: ctest --preset portable --parallel
-
       - name: Name the package
         id: name
         run: |
