@@ -1,4 +1,25 @@
 set(shell_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(PASH_UPDATE_PUBLIC_KEY "" CACHE STRING "Ed25519 release public key (64 hex digits)")
+if(PASH_UPDATE_PUBLIC_KEY)
+    string(LENGTH "${PASH_UPDATE_PUBLIC_KEY}" key_length)
+    if(NOT key_length EQUAL 64 OR NOT PASH_UPDATE_PUBLIC_KEY MATCHES "^[a-fA-F0-9]+$")
+        message(FATAL_ERROR "Invalid PASH_UPDATE_PUBLIC_KEY")
+    endif()
+endif()
+string(TOLOWER "${PASH_PLATFORM}" update_os)
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" update_arch)
+if(CMAKE_OSX_ARCHITECTURES)
+    string(TOLOWER "${CMAKE_OSX_ARCHITECTURES}" update_arch)
+elseif(CMAKE_VS_PLATFORM_NAME)
+    string(TOLOWER "${CMAKE_VS_PLATFORM_NAME}" update_arch)
+endif()
+if(update_arch MATCHES "^(amd64|x86_64)$")
+    set(update_arch x64)
+elseif(update_arch STREQUAL "aarch64")
+    set(update_arch arm64)
+elseif(NOT update_arch MATCHES "^(x64|arm64)$")
+    set(update_arch unsupported)
+endif()
 
 configure_file(
     src/BuildConfig.h.in
@@ -47,3 +68,14 @@ pash_add_executable(
     DEPS
         pash-shell-internal
 )
+
+target_include_directories(pash-shell-internal SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/vendors/update")
+target_link_libraries(pash-shell-internal PRIVATE monocypher::monocypher)
+
+if(PASH_LAYOUT STREQUAL "portable")
+    # Must run even when all of the host's DLLs have been moved aside.
+    pash_add_executable(pash-updater SOURCES updater/main.cpp src/update/Package.cpp)
+    target_include_directories(pash-updater PRIVATE src "${shell_generated_dir}")
+    target_include_directories(pash-updater SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/vendors/update")
+    set_property(TARGET pash-updater PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()

@@ -168,6 +168,11 @@ struct SpawnSpec
     bool detached = false;
 };
 
+#ifdef PASH_PLATFORM_WINDOWS
+/// Start the updater separately so it can wait for this process to release its executable and DLLs.
+void DetachUpdater(SpawnSpec& spec);
+#endif
+
 /**
  * @brief How a child ended.
  */

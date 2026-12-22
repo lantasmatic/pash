@@ -2050,6 +2050,7 @@ Unix, `plugins` on Windows.
 |---|---|---|
 | `help [CMD]` (h) | None, EntryScoped | §4.3 |
 | `version` (ver) | None | Also `pash -V`. The version, then the copyright line, then the SDK API, ABI tag and vendor versions |
+| `update [--check]` | None | Check GitHub on demand and show release notes. One-shot installation uses the normal confirmation prompt (§13). |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
 | `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
@@ -2153,6 +2154,7 @@ The build compiles every plugin unless the list is narrowed: `-DPASH_PLUGINS="ls
 | `find`, `f` | `find` | Regex is opt-in with `-r`; `-a` also searches values that are not sensitive. The ignored third positional is now an error. |
 | `clear`, `cls` | built-in | |
 | `version`, `ver` | built-in | |
+| `update` | built-in | Stable releases only |
 | `exit`, `quit`, `q` | built-in | |
 | `edit`, `mod` | `edit` (mod) | One-shot forms for scripts, and a form on the terminal in place of the edit mode, saved all at once (§5.7). A missing entry is created when it is saved. |
 | `help`, `h` | built-in | Generated from the command specs, not from `manual/*.txt` |
@@ -2355,9 +2357,23 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
   else and checked: `pash --version` must match the tag, and `git` must be among the loaded
   plugins. On Windows the MSVC runtime DLLs are installed next to `pash.exe`
   (`InstallRequiredSystemLibraries`).
-- **`publish`:** writes `SHA256SUMS` and attaches it and the three archives to the tag's GitHub
+- **`publish`:** signs the update manifest and attaches it, its signature, `SHA256SUMS` and the archives to the tag's GitHub
   release. It creates the release with generated notes, or replaces the files when the release
   already exists. A tag with a `-` (`v1.2.0-rc1`) becomes a pre-release of `1.2.0`.
+
+**Self-update.** The shell uses curl over HTTPS to read GitHub's latest stable release.
+It compares the numeric tag with the compiled version and displays escaped release notes.
+Only confirmed portable updates fetch assets. The shell verifies an Ed25519 signature
+using Monocypher and the embedded key, checks the exact target, size and SHA-256, then
+streams individual members from tar into a private staging directory. Archive names
+must match the signed inventory. Portable shared libraries use unversioned regular files.
+
+Creating `.pash-update/` locks the installation. A standalone copy of the helper validates
+both inventories and refuses changed files and collisions with unrelated files. It journals
+the old and new inventories, moves old files aside, moves staged files into place, then
+checks the installed version and Git plugin in a fresh process with an isolated home.
+A failed check restores the backups. On Windows the helper waits for the parent to exit
+first and leaves a status file. See README.md for interrupted-installation recovery.
 
 `CMakePresets.json` follows cloader's, and `.clang-format` is cloader's.
 

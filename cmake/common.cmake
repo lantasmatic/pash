@@ -125,12 +125,14 @@ function(pash_add_library name kind)
         set_target_properties(
             "${target}"
             PROPERTIES
-                VERSION "${PROJECT_VERSION}"
-                SOVERSION "${PROJECT_VERSION_MAJOR}"
                 BUILD_WITH_INSTALL_RPATH ON
                 INSTALL_RPATH "${PASH_RPATH_LIBRARY}"
                 INSTALL_NAME_DIR "@rpath"
         )
+        # Portable archives contain regular files only, including the private libraries.
+        if(PASH_LAYOUT STREQUAL "fhs")
+            set_target_properties("${target}" PROPERTIES VERSION "${PROJECT_VERSION}" SOVERSION "${PROJECT_VERSION_MAJOR}")
+        endif()
         _pash_stage_target("${target}")
 
         install(
