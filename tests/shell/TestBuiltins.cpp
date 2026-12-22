@@ -524,7 +524,7 @@ TEST_CASE("clip copies a field: the first sensitive one, or the one named")
 
     // Outside a nested shell the entry must be named.
     CHECK(f.Run({ "clip" }) == sdk::ExitCode::Usage);
-    CHECK(Contains(f.Err(), "missing ENTRY"));
+    CHECK(Contains(f.Err(), "no text or entry specified"));
     CHECK(f.source->requests.size() == 3);
 }
 
