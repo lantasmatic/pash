@@ -2,9 +2,9 @@
 
 > PassBash (pash) is a light-weight cross-platform command-line password manager.
 
-![GitHub Release](https://img.shields.io/github/v/release/lantasmatic/pash?label=Release&color=yellow)
+[![GitHub Release](https://img.shields.io/github/v/release/lantasmatic/pash?label=Release&color=yellow)](https://github.com/lantasmatic/pash/releases/latest)
 [![C++ 20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=%2300599C)](https://en.cppreference.com/w/cpp/20)
-![Stars](https://img.shields.io/github/stars/lantasmatic/pash?style=social)
+[![Stars](https://img.shields.io/github/stars/lantasmatic/pash?style=social)](https://github.com/lantasmatic/pash/)
 
 [![CI](https://github.com/lantasmatic/pash/actions/workflows/ci.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/ci.yml)
 [![Release Build](https://github.com/lantasmatic/pash/actions/workflows/release.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/release.yml)
@@ -14,6 +14,8 @@
 - **CLI interface** password management experience &mdash; Ideal tool for geeks.
 - **Multi-platform** support Windows/Linux/macOS &mdash; Use it anywhere you want.
 - **Backup and sync** using Git for version control and sync, with changes from two devices merged entry by entry &mdash; Never lose contact with your password.
+
+Checkout the source code on [GitHub](https://github.com/lantasmatic/pash/)!
 
 ## Installation
 
