@@ -1,8 +1,8 @@
 # PassBash (pash)
 
-🔑 **Remember one password. Let pash remember the rest.**
+> 🔑 **Your password manager in command-line across all platforms.** 🪟🍎🐧
 
-PassBash is a command-line password manager for Windows, macOS and Linux. Store logins in an encrypted vault on your computer, generate passwords and copy them without showing them on screen. Your sticky notes can retire.
+PassBash is a command-line password manager for Windows, macOS and Linux. Your sticky notes can retire.
 
 [![GitHub Release](https://img.shields.io/github/v/release/lantasmatic/pash?label=Release&color=yellow)](https://github.com/lantasmatic/pash/releases/latest)
 [![C++ 20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=%2300599C)](https://en.cppreference.com/w/cpp/20)
@@ -84,12 +84,9 @@ exits with an error. Use `--yes` to approve creation without a terminal.
 You can still run `pash config` to fix the path. Changing the setting leaves
 existing vaults and plugins in place.
 
-**Upgrading from per-home settings**
-
-pash no longer reads `<data-home>/pash.conf`. Copy the settings you want to
-keep into `~/.pash.conf`. If you used multiple homes, merge their files by key
-and review `password-command`, `default-profile`, and plugin settings carefully.
-They now apply to every home. The old files remain untouched.
+> **Upgrading from per-home settings**
+> 
+> pash no longer reads `<data-home>/pash.conf`. Copy the settings you want to keep into `~/.pash.conf`. If you used multiple homes, merge their files by key and review `password-command`, `default-profile`, and plugin settings carefully. They now apply to every home. The old files remain untouched.
 
 ## Updating pash
 

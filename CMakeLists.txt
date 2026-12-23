@@ -5,7 +5,7 @@ set(PASH_GITHUB_REPOSITORY "lantasmatic/pash" CACHE STRING "GitHub owner/reposit
 
 project(
     ${PASH_PROJECT_NAME}
-    VERSION 1.3.3
+    VERSION 1.4.0
     DESCRIPTION "A light-weight cross-platform command-line password manager."
     HOMEPAGE_URL "https://github.com/${PASH_GITHUB_REPOSITORY}"
     LANGUAGES C CXX
