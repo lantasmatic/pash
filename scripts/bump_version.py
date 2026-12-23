@@ -11,7 +11,7 @@ CMAKE = ROOT / "CMakeLists.txt"
 PROJECT_VERSION = re.compile(r"(?im)^[ \t]*project\s*\(\s*\S+\s+VERSION\s+([^\s)]+)")
 
 
-def parse_version(value):
+def parse_version(value: str) -> tuple[int, int, int]:
     # Match the updater's three unsigned components, without leading zeroes.
     parts = value.split(".")
     if len(parts) != 3 or not all(
@@ -20,7 +20,8 @@ def parse_version(value):
         raise ValueError(
             "expected MAJOR.MINOR.PATCH without leading zeroes, e.g. 1.4.0"
         )
-    numbers = tuple(map(int, parts))
+    major, minor, patch = map(int, parts)
+    numbers = (major, minor, patch)
     if max(numbers) > 0xFFFFFFFF:
         raise ValueError(
             "each version component must fit in an unsigned 32-bit integer"
@@ -28,7 +29,7 @@ def parse_version(value):
     return numbers
 
 
-def bump(version):
+def bump(version: str) -> None:
     new = parse_version(version)
     status = subprocess.check_output(
         ["git", "status", "--porcelain", "--", CMAKE.name], cwd=ROOT

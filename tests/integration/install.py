@@ -1,5 +1,6 @@
 """Run the piped installers offline against a fixture or a packaged stable release."""
 
+from collections.abc import Sequence
 import hashlib
 import os
 from pathlib import Path
@@ -51,7 +52,7 @@ curl() {
 """
 
 
-def test(work, release):
+def test(work: Path, release: Path | None) -> None:
     fixture = work / "fixtures"
     fixture.mkdir()
     version = (
@@ -73,7 +74,14 @@ def test(work, release):
     checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
     sums.write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
 
-    def run(dest, success, prepend=(), shell="/bin/zsh", answers=None, color=False):
+    def run(
+        dest: str,
+        success: bool,
+        prepend: Sequence[Path] = (),
+        shell: str = "/bin/zsh",
+        answers: bytes | None = None,
+        color: bool = False,
+    ) -> str:
         env = dict(
             os.environ,
             FIXTURE=str(fixture),
@@ -112,6 +120,8 @@ def test(work, release):
             )
             output = result.stdout.decode(errors="replace")
             ok = result.returncode == 0
+        elif sys.platform == "win32":
+            raise ValueError("interactive installer tests require a POSIX terminal")
         else:
             import pty
 
