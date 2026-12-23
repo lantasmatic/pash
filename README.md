@@ -19,7 +19,37 @@ Checkout the source code on [GitHub](https://github.com/lantasmatic/pash/)!
 
 ## Installation
 
-You can get the portable binary from the [release page](https://github.com/lantasmatic/pash/releases/latest) or build it from source.
+Install the latest stable portable release on **Linux or macOS** with `curl`, `tar`, and either `sha256sum` or `shasum`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh
+```
+
+On **Windows**, run this in Windows PowerShell 5.1 or PowerShell 7.
+
+```powershell
+irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 | iex
+```
+
+Press Enter to install into `pash/` under the current directory, or enter `y` to choose a different folder.
+The installer verifies the archive against the release's SHA-256 checksum and requires a new or empty folder.
+Run `./pash/pash` or `.\pash\pash.exe` from the original directory. To run `pash` from anywhere,
+follow the printed PATH instructions. The portable folder itself contains the executable.
+The installer leaves your PATH unchanged.
+
+For unattended installs, specify the exact destination. This skips the prompt and is required without a terminal.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh -s -- "$HOME/apps/pash"
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1))) -InstallDir "$HOME\apps\pash"
+```
+
+You can also [download the portable archive](https://github.com/lantasmatic/pash/releases/latest) directly.
+For a system-wide installation on Linux or macOS, [build from source](#build-from-source) with the `distrib` preset.
+Windows supports only the portable layout.
 
 ### Updating pash
 
