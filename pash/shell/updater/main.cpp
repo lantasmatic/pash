@@ -171,6 +171,8 @@ void Finish(const std::filesystem::path& work, const std::string& message)
     }
     // The next normal launch reports the result and removes this running copy of the helper.
     WriteFile(work / kFinishedFile, message + "\n");
+    std::cerr << message << '\n';
+    std::cerr << "pash will finish the update on the next launch.\n";
 #else
     std::filesystem::remove_all(work);
     std::cerr << message << '\n';
