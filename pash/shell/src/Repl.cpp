@@ -99,7 +99,7 @@ int Repl::Run()
         return *stop;
     }
 
-    // The vault stays locked until the first command that needs it, unless pash.conf asks to unlock at once.
+    // The vault stays locked until the first command that needs it, unless .pash.conf asks to unlock at once.
     // Either way it goes through the same pipeline as any command.
     if (_shell.Settings().unlockAtStart)
     {

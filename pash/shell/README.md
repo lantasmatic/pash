@@ -4,7 +4,7 @@ The shell runs one-shot commands and interactive sessions. Trace startup in `src
 
 ## Responsibilities
 
-- **Startup** resolves global options, the data home, `pash.conf` and plugin settings. The plugin manager discovers and registers commands.
+- **Startup** parses global options and reads `~/.pash.conf`, including plugin settings, before resolving the data home. The plugin manager discovers and registers commands.
 - **Profiles and sessions** determine which vault to use and when to prompt for the master password. The interactive shell provides history, completion, results (`$0` through `$9`), variables, nested shells and automatic locking.
 - **Dispatch** parses arguments, checks access, takes locks and coordinates transactions and saves. Built-ins and plugins use the same dispatcher.
 - **Services** handle clipboard clearing, standard input, foreground programs such as Git and unpublished profiles during `git clone`.

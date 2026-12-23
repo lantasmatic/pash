@@ -458,7 +458,7 @@ void ArgSpec::Validate() const
             }
         }
     }
-    // Settings belong to the command: a subcommand reads the same pash.conf.
+    // Settings belong to the command: a subcommand reads the same .pash.conf.
     std::vector<const ArgSpec*> pending;
     for (const auto& sub : _subcommands)
     {

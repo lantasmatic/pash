@@ -23,7 +23,7 @@ struct GlobalOptions
     bool quiet = false;                        ///< -q, --quiet
     int verbosity = 0;                         ///< -v, counted
     std::string color = "auto";                ///< --color
-    bool colorGiven = false;                   ///< whether --color was on the command line (it beats pash.conf)
+    bool colorGiven = false;                   ///< whether --color was on the command line (it beats .pash.conf)
     std::vector<std::string> pluginDirs;       ///< --plugin-dir, repeatable
     bool noPlugins = false;                    ///< --no-plugins
 };

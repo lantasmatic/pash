@@ -18,7 +18,7 @@
 namespace pash::plugins::git
 {
 
-/// The pash.conf setting that names the git program.
+/// The .pash.conf setting that names the git program.
 inline constexpr std::string_view kProgramSetting = "git.program";
 
 /**

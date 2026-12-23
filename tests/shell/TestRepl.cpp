@@ -39,11 +39,11 @@ struct ReplFixture
 {
     explicit ReplFixture(std::vector<std::string> options = {}, std::string config = {}, ShellHooks hooks = {})
         // Tall enough that nothing scrolls off the screen during a test.
-        : fake({ 100, 200 }, false, true), shell(fake.console, std::move(hooks))
+        : fake({ 100, 200 }, false, true), shell(fake.console, home.WithUserHome(std::move(hooks)))
     {
         if (!config.empty())
         {
-            tests::WriteFile(home.dir / "pash.conf", config);
+            tests::WriteFile(home.dir / ".pash.conf", config);
         }
         args = { "pash", "--home", home.dir.Path().string(), "--plugin-dir", PASH_TEST_PLUGIN_DIR };
         args.insert(args.end(), options.begin(), options.end());
@@ -381,7 +381,7 @@ TEST_CASE("config changes auto-lock in the running shell")
     CHECK(f.Run() == 0);
     CHECK(Contains(f.fake.err.str(), "locked after 1 minute without input"));
     CHECK(Count(f.Terminal(), "Master password for 'alice':") == 2);
-    CHECK(tests::ReadFile(f.home.dir / "pash.conf") == "auto-lock = 1\n");
+    CHECK(tests::ReadFile(f.home.dir / ".pash.conf") == "auto-lock = 1\n");
 }
 
 TEST_CASE("lock and unlock in the REPL")
@@ -478,7 +478,7 @@ TEST_CASE("a nested shell needs a terminal")
     std::ostringstream out;
     std::ostringstream err;
     console::Console console(out, err);
-    Shell shell(console);
+    Shell shell(console, home.WithUserHome());
     std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--no-plugins" };
     std::vector<char*> argv;
     for (std::string& arg : args)

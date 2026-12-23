@@ -58,6 +58,39 @@ You should see Alice's username and a masked password. The `clip` command copies
 
 Learn to generate passwords, back up your vault and troubleshoot setup in [User Guide](docs/USER_GUIDE.md).
 
+## Configuration
+
+Run `pash config --home` (or `config --home` inside pash) to print the active
+data directory. `pash config default-home` shows the saved setting, which can
+differ from the active path.
+
+Run `pash config --path` to locate your settings file. All data homes share
+`~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows), including those selected
+with `--home`.
+
+```sh
+pash config default-home ~/Documents/pash
+pash config default-home
+pash config --unset default-home
+```
+
+You can also put `default-home = ~/Documents/pash` in the file. Relative paths
+start at your user home. The change takes effect on the next launch.
+`--home`, `PASH_HOME`, and a portable `vault/` beside the executable take
+precedence, in that order. An empty or unset value restores the OS default.
+
+If the configured directory is missing, pash asks before creating it. Declining
+exits with an error. Use `--yes` to approve creation without a terminal.
+You can still run `pash config` to fix the path. Changing the setting leaves
+existing vaults and plugins in place.
+
+**Upgrading from per-home settings**
+
+pash no longer reads `<data-home>/pash.conf`. Copy the settings you want to
+keep into `~/.pash.conf`. If you used multiple homes, merge their files by key
+and review `password-command`, `default-profile`, and plugin settings carefully.
+They now apply to every home. The old files remain untouched.
+
 ## Updating pash
 
 Close other sessions. In your regular terminal, run `./pash/pash update` from the installation folder. Use `pash update` if you added pash to PATH. Review the release notes and confirm to install. Inside pash, `update` only checks for releases.

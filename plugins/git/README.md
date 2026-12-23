@@ -17,7 +17,7 @@ How git runs: with hooks off, no fsmonitor, no symlinks, no line-ending conversi
 
 While `init`, `commit`, `sync` or a change of the remote runs, other pash processes wait for the vault, network time included; `status`, `log` and `remote` only share it. In the interactive shell, the next command reloads a vault that `git sync` pulled.
 
-Setting (pash.conf, change it with `config`): `git.program` is the git program, a name looked up in PATH or an absolute path. It is `git` by default.
+Setting (.pash.conf, change it with `config`): `git.program` is the git program, a name looked up in PATH or an absolute path. It is `git` by default.
 
 ## Try it inside pash
 

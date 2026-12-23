@@ -186,7 +186,9 @@ The portable download contains the program. Your data normally lives in a separa
 | macOS | `~/Library/Application Support/pash` |
 | Linux | `~/.local/share/pash` or `$XDG_DATA_HOME/pash` if set |
 
-Inside that folder, Alice's encrypted file is `vault/alice/pash.db`. The `--home` option overrides `PASH_HOME`, which overrides a `vault` folder beside the executable, which in turn overrides the usual location. To keep new profiles beside the program, create that `vault` folder **before** the first launch. Creating it later changes where pash looks for profiles.
+Inside that folder, Alice's encrypted file is `vault/alice/pash.db`. Run `config --home` inside pash or `pash config --home` in your terminal to print the active folder. To set a [default folder](../README.md#configuration), add `default-home = ~/Documents/pash` to `~/.pash.conf`. This setting applies on the next launch and leaves existing vaults in place.
+
+pash checks `--home`, `PASH_HOME`, a `vault` folder beside the executable, and `default-home` in that order before using the usual location. To keep new profiles beside the program, create that `vault` folder **before** the first launch. Creating it later changes where pash looks for profiles.
 
 ### Make a backup and check it
 
@@ -270,7 +272,7 @@ Inside pash, use `help NAME` for options. In your regular terminal, type `pash h
 | No unique release | Check the available release assets. If your platform is missing, see the [build instructions](DEVELOPMENT.md). |
 | Checksum mismatch | Stop. Check the official release and retry with a fresh download. Never skip the check. |
 | My typing looks hidden | Password prompts conceal the characters. Type carefully and press Enter. |
-| No profile found | Check the data folder in the startup banner and run `profile list`. Check `--home` and `PASH_HOME` before creating another profile. |
+| No profile found | Check the data folder with `config --home` and run `profile list`. Check `--home` and `PASH_HOME` before creating another profile. |
 | Command missing | Run `plugins`. Keep the original libraries and plugins with the executable. |
 | Clipboard unavailable | On Linux check for `wl-clipboard` on Wayland or `xclip` or `xsel` on X11. Check that `PASH_CLIPBOARD` isn't set to `none`. |
 | Vault busy | Finish any open edit form or sync in another window, then retry. |

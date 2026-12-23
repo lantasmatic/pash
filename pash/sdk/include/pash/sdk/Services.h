@@ -38,7 +38,7 @@ namespace pash::sdk
 struct ClipboardResult
 {
     bool autoClear = false;               ///< Whether the clipboard will be cleared automatically.
-    std::chrono::seconds clearAfter{ 0 }; ///< After how long, if autoClear (`clipboard-clear` in pash.conf).
+    std::chrono::seconds clearAfter{ 0 }; ///< After how long, if autoClear (`clipboard-clear` in .pash.conf).
 };
 
 /**

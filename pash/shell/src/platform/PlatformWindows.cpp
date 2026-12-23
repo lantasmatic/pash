@@ -99,6 +99,26 @@ void SetEnvironment(const char* name, const char* value)
     }
 }
 
+std::optional<std::filesystem::path> UserHome(const EnvironmentLookup& env)
+{
+    if (const auto profile = env("USERPROFILE"); profile && !profile->empty())
+    {
+        const std::filesystem::path path(detail::Widen(*profile));
+        if (path.is_absolute())
+        {
+            return path;
+        }
+    }
+    PWSTR folder = nullptr;
+    std::optional<std::filesystem::path> result;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Profile, KF_FLAG_DEFAULT, nullptr, &folder)) && folder)
+    {
+        result = folder;
+    }
+    CoTaskMemFree(folder);
+    return result;
+}
+
 std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env)
 {
     PWSTR folder = nullptr;

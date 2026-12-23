@@ -6,7 +6,7 @@
 #         [-DREJECT_STDOUT=<regex>]   stdout must not match anywhere
 #         [-DREJECT_STDERR=<regex>]   stderr must not match anywhere
 #         [-DSTDIN=<text>]            standard input; "\n" stands for a line break
-#         [-DCONFIG=<text>]           written to <HOME_DIR>/pash.conf; "\n" stands for a line break
+#         [-DCONFIG=<text>]           written to <HOME_DIR>/.pash.conf; "\n" stands for a line break
 #         -P RunCase.cmake
 #
 # Every case runs in a fresh, empty PASH_HOME (HOME_DIR), so tests never touch a real data home, and
@@ -31,6 +31,8 @@ string(REPLACE "|" ";" args "${ARGS}")
 file(REMOVE_RECURSE "${HOME_DIR}")
 file(MAKE_DIRECTORY "${HOME_DIR}")
 set(ENV{PASH_HOME} "${HOME_DIR}")
+set(ENV{HOME} "${HOME_DIR}")
+set(ENV{USERPROFILE} "${HOME_DIR}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
 # Never touch the real clipboard of the machine running the tests.
@@ -38,7 +40,7 @@ set(ENV{PASH_CLIPBOARD} "none")
 
 if(NOT "${CONFIG}" STREQUAL "")
     string(REPLACE "\\n" "\n" config "${CONFIG}")
-    file(WRITE "${HOME_DIR}/pash.conf" "${config}\n")
+    file(WRITE "${HOME_DIR}/.pash.conf" "${config}\n")
 endif()
 
 string(REPLACE "\\n" "\n" stdin "${STDIN}")

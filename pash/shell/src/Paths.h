@@ -23,6 +23,7 @@ enum class HomeSource : std::uint8_t
     Option,      ///< --home
     Environment, ///< PASH_HOME
     Portable,    ///< a vault/ directory next to the executable
+    Config,      ///< default-home in ~/.pash.conf
     Default,     ///< the operating system's default
 };
 
@@ -35,15 +36,20 @@ struct DataHome
 };
 
 /**
- * @brief Resolve the data home: `--home`, then PASH_HOME, then portable mode, then the OS default. The first that
- * applies wins. Nothing is created.
+ * @brief Resolve the data home: `--home`, then PASH_HOME, portable mode, default-home, then the OS default.
+ * The first match wins. Nothing is created.
  * @param option The value of `--home`, if given.
  * @param env The environment (PASH_HOME, and what the OS default needs).
  * @param executableDirectory The directory of the pash executable, for portable mode.
+ * @param configured The configured path, expanded relative to the user home.
  * @throws sdk::Error If no rule applies, for example when HOME is unset.
  */
 DataHome ResolveHome(const std::optional<std::filesystem::path>& option, const platform::EnvironmentLookup& env,
-                     const std::filesystem::path& executableDirectory);
+                     const std::filesystem::path& executableDirectory,
+                     const std::optional<std::filesystem::path>& configured = std::nullopt);
+
+/// Expand a UTF-8 default-home value relative to the directory containing .pash.conf.
+std::filesystem::path ExpandHome(std::string_view value, const std::filesystem::path& userHome);
 
 /**
  * @brief `<home>/vault`: one directory per profile.
@@ -56,7 +62,7 @@ std::filesystem::path VaultRoot(const std::filesystem::path& home);
 std::filesystem::path UserPluginDir(const std::filesystem::path& home);
 
 /**
- * @brief `<home>/pash.conf`.
+ * @brief `~/.pash.conf`.
  */
 std::filesystem::path ConfigFile(const std::filesystem::path& home);
 

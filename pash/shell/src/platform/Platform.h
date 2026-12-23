@@ -80,6 +80,9 @@ std::optional<std::string> GetEnvironment(const char* name);
  */
 void SetEnvironment(const char* name, const char* value);
 
+/// The user profile directory containing .pash.conf.
+std::optional<std::filesystem::path> UserHome(const EnvironmentLookup& env);
+
 /**
  * @brief The operating system's default data home for pash (ARCHITECTURE.md §11.1), or nothing if it cannot be
  * determined.

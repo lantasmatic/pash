@@ -273,7 +273,7 @@ auto TryEach(console::Console& console, const std::vector<PasswordSource*>& sour
     }
     throw sdk::Error(sdk::ExitCode::NeedsInteraction,
                      "cannot ask for the master password of " + subject + ": there is no terminal",
-                     "pass it with --password-stdin or --password-fd N, or set password-command in pash.conf");
+                     "pass it with --password-stdin or --password-fd N, or set password-command in .pash.conf");
 }
 
 } // namespace

@@ -152,11 +152,12 @@ void SetEnvironment(const char* name, const char* value)
     }
 }
 
-std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env)
+std::optional<std::filesystem::path> UserHome(const EnvironmentLookup& env)
 {
     std::optional<std::string> home = env("HOME");
-    if (!home || home->empty())
+    if (!home || home->empty() || home->front() != '/')
     {
+        home.reset();
         // HOME is unset, for example in a service: fall back to the password database.
         std::array<char, 4096> buffer{};
         struct passwd entry = {};
@@ -168,23 +169,27 @@ std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& en
         }
     }
 
-#ifdef PASH_PLATFORM_MACOS
-    if (!home || home->empty())
-    {
-        return std::nullopt;
-    }
-    return std::filesystem::path(*home) / "Library" / "Application Support" / "pash";
-#else
+    return home;
+}
+
+std::optional<std::filesystem::path> DefaultDataHome(const EnvironmentLookup& env)
+{
+#ifndef PASH_PLATFORM_MACOS
     // XDG Base Directory: a relative value is invalid and ignored.
     if (const auto xdg = env("XDG_DATA_HOME"); xdg && !xdg->empty() && xdg->front() == '/')
     {
         return std::filesystem::path(*xdg) / "pash";
     }
-    if (!home || home->empty())
+#endif
+    const auto home = UserHome(env);
+    if (!home)
     {
         return std::nullopt;
     }
-    return std::filesystem::path(*home) / ".local" / "share" / "pash";
+#ifdef PASH_PLATFORM_MACOS
+    return *home / "Library" / "Application Support" / "pash";
+#else
+    return *home / ".local" / "share" / "pash";
 #endif
 }
 

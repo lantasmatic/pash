@@ -25,7 +25,7 @@ namespace
 {
 
 constexpr std::string_view kRequestVersion = "pash-clear-clipboard 1";
-constexpr std::int64_t kMaxDelaySeconds = 24 * 60 * 60; // like clipboard-clear in pash.conf
+constexpr std::int64_t kMaxDelaySeconds = 24 * 60 * 60; // like clipboard-clear in .pash.conf
 
 std::span<const std::byte> BytesOf(std::string_view text) noexcept
 {

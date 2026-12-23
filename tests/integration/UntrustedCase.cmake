@@ -7,6 +7,8 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 # Never touch a real data home.
 set(ENV{PASH_HOME} "${WORK_DIR}/home")
+set(ENV{HOME} "${WORK_DIR}")
+set(ENV{USERPROFILE} "${WORK_DIR}")
 unset(ENV{PASH_USER})
 # Never touch the real clipboard of the machine running the tests.
 set(ENV{PASH_CLIPBOARD} "none")

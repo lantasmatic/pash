@@ -17,6 +17,8 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${a}" "${b}")
 
 unset(ENV{PASH_HOME})
+set(ENV{HOME} "${WORK_DIR}")
+set(ENV{USERPROFILE} "${WORK_DIR}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
 set(ENV{PASH_CLIPBOARD} "none")
@@ -28,8 +30,7 @@ foreach(variable GIT_ASKPASS SSH_ASKPASS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE)
 endforeach()
 file(WRITE "${WORK_DIR}/gitconfig" "[init]\n\tdefaultBranch = main\n")
 # The git found at configure time, through the setting rather than PATH.
-file(WRITE "${a}/pash.conf" "git.program = ${GIT}\n")
-file(WRITE "${b}/pash.conf" "git.program = ${GIT}\n")
+file(WRITE "${WORK_DIR}/.pash.conf" "git.program = ${GIT}\n")
 
 execute_process(COMMAND "${GIT}" init -q --bare "${remote}" RESULT_VARIABLE code)
 if(NOT code EQUAL 0)

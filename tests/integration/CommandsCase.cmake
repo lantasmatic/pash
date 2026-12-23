@@ -12,6 +12,8 @@ set(home "${WORK_DIR}/home")
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${home}")
 set(ENV{PASH_HOME} "${home}")
+set(ENV{HOME} "${home}")
+set(ENV{USERPROFILE} "${home}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
 # Never touch the real clipboard of the machine running the tests.

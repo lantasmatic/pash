@@ -33,7 +33,7 @@ namespace
 struct EggFixture
 {
     explicit EggFixture(std::uint16_t columns = 80, bool terminal = true)
-        : fake({ columns, 50 }, false, terminal), shell(fake.console)
+        : fake({ columns, 50 }, false, terminal), shell(fake.console, home.WithUserHome())
     {
         std::vector<std::string> args = {
             "pash", "--home", home.dir.Path().string(), "--no-plugins", "--color", "never"

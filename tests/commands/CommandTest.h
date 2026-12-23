@@ -114,7 +114,7 @@ struct CommandFixture
 {
     explicit CommandFixture(const std::function<void(core::Vault&)>& fill = {}, CommandOptions options = {})
         : fake({ options.columns, 50 }, false, options.terminal, options.outIsTerminal),
-          shell(fake.console, programs.Into(input.Into(clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR))))
+          shell(fake.console, home.WithUserHome(programs.Into(input.Into(clipboard.Hooks(PASH_BUNDLED_PLUGIN_DIR)))))
     {
         if (options.createProfile)
         {

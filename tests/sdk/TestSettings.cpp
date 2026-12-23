@@ -8,7 +8,7 @@
 
 using namespace pash;
 
-TEST_CASE("ParseBool takes the booleans pash.conf takes")
+TEST_CASE("ParseBool takes the booleans .pash.conf takes")
 {
     for (const char* yes : { "true", "yes", "on", "1" })
     {
@@ -38,7 +38,7 @@ TEST_CASE("BoolSetting gives the fallback when the setting is missing or not a b
     ctx.settings["cat.results"] = "maybe\x1b[31m";
     CHECK_FALSE(sdk::BoolSetting(ctx, "cat.results", false));
     CHECK(ctx.Errors() ==
-          "pash: warning: pash.conf: cat.results = 'maybe^[[31m' is not true or false; false applies\n");
+          "pash: warning: .pash.conf: cat.results = 'maybe^[[31m' is not true or false; false applies\n");
 }
 
 TEST_CASE("the usual checks say what is wrong, worded to follow the key")

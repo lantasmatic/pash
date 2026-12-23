@@ -187,7 +187,7 @@ public:
 // ---------- Config.cpp
 
 /**
- * @brief `config [KEY [VALUE]]`, `config --unset KEY`, `config --path`.
+ * @brief `config [KEY [VALUE]]`, `config --unset KEY`, `config --path`, `config --home`.
  */
 class ConfigCommand final : public BuiltinCommand
 {

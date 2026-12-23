@@ -300,7 +300,7 @@ sequenceDiagram
 2. **Check flags against the mode.** `ReplOnly` outside the REPL is a usage error. `Interactive` without a TTY gives exit code 4.
 3. **Parse.** The shell parses the arguments against the spec the command declared once, at registration (`Command::Define`, §9.9), and checks types, ranges, choices and counts. No plugin code runs while parsing. `--help` and usage errors end the dispatch here, before any password prompt.
 4. **`Session::Ensure(need)`**, where `need = max(Info().access, cmd.Required(args))`:
-   - **Profile resolution:** in the REPL, its current profile, chosen at start or with `profile use`; that choice beats `-u` from then on. Otherwise `-u`, then `PASH_USER`, then `default-profile` in `pash.conf`, then the only existing profile. Otherwise exit 1 with the list of profiles and a hint. At start-up the REPL asks which profile when several fit.
+   - **Profile resolution:** in the REPL, its current profile, chosen at start or with `profile use`; that choice beats `-u` from then on. Otherwise `-u`, then `PASH_USER`, then `default-profile` in `.pash.conf`, then the only existing profile. Otherwise exit 1 with the list of profiles and a hint. At start-up the REPL asks which profile when several fit.
    - **Lock:** shared for `Profile` (no `ModifiesFiles`) and `Read`; exclusive for `Write` and `ModifiesFiles`. The lock is on `pash.lock` (§6.7); if it can't be taken within a short timeout, exit 5.
    - **Unlock** (when `need ≥ Read` and the vault isn't unlocked, or `Reauth` is set) goes through the unlock-source chain (§5.4) and `VaultStore::Open` under the lock. `Reauth` always opens from disk again; it never compares against the cached key (§6.5).
    - **Stale check:** if the vault is already unlocked (REPL), `VaultStore::Refresh` under the lock:
@@ -324,7 +324,7 @@ sequenceDiagram
 
 1. **Already unlocked**: the REPL key is cached (skipped for `Reauth`).
 2. **`--password-fd N` / `--password-stdin`**: for scripts.
-3. **`password-command`** in `pash.conf`: its stdout is the password. Examples are `secret-tool lookup pash alice` and `security find-generic-password -w …`.
+3. **`password-command`** in `.pash.conf`: its stdout is the password. Examples are `secret-tool lookup pash alice` and `security find-generic-password -w …`.
 4. **TTY prompt** on the controlling terminal, hidden input, up to 3 attempts.
 5. Otherwise exit with code 4 (`NeedsInteraction`).
 
@@ -346,7 +346,7 @@ There is no login step any more. "Logging in" was really two things, and pash ke
 - **choosing a profile**: `-u`, `PASH_USER`, `default-profile`, or the only profile;
 - **unlocking the vault**: done just in time, and only when the command needs `Read` or higher.
 
-So `pash gen -n 5`, `pash help`, `pash profile list` and `pash git sync` never ask for a password. `pash cat /work/github` asks once and exits. The REPL unlocks at the first command that needs the vault, or at start with `unlock-at-start = true` in `pash.conf`, and keeps the key until `lock`, auto-lock or exit.
+So `pash gen -n 5`, `pash help`, `pash profile list` and `pash git sync` never ask for a password. `pash cat /work/github` asks once and exits. The REPL unlocks at the first command that needs the vault, or at start with `unlock-at-start = true` in `.pash.conf`, and keeps the key until `lock`, auto-lock or exit.
 
 ### 5.7 `edit`: one field at a time, or a form
 
@@ -807,7 +807,7 @@ The decoder wipes the bytes it consumed, because they may be a password.
 
 ### 8.3 Output and color
 
-- **Policy:** `--color auto|always|never`, else `color` in pash.conf. `auto` colors a stream only if it is a terminal, `NO_COLOR` is unset or empty, and `TERM` is not `dumb`. Each stream is decided on its own: `pash ls | grep x` gets plain data and colored errors.
+- **Policy:** `--color auto|always|never`, else `color` in .pash.conf. `auto` colors a stream only if it is a terminal, `NO_COLOR` is unset or empty, and `TERM` is not `dumb`. Each stream is decided on its own: `pash ls | grep x` gets plain data and colored errors.
 - **Depth:** `COLORTERM=truecolor` or `24bit`, or a `TERM` ending in `-direct`, means RGB; a `TERM` containing `256color` means the 256-color palette; otherwise the 16 standard colors. Colors the stream cannot show are approximated.
 - **Styled output:** a stream stores its color depth itself (`std::ios_base::iword`), so `out << Styled{ text, styles::Error }` writes plain text into a pipe, whoever holds the stream.
 - **Untrusted text** (entry names, field values, completion candidates, PS1 values) is shown through `EscapeControls`: C0 controls as `^X`, C1 controls as `\u009b`, invalid UTF-8 as `\xff`. Vault data, which may come from an imported file or a git remote, therefore cannot move the cursor, set the window title or write the clipboard (OSC 52). `Table`, `PrintTree`, PS1 expansion, the completion list and the editor's own display do this themselves.
@@ -1077,7 +1077,7 @@ A plugin can read the decrypted vault, so loading one is equivalent to trusting 
 
 1. **The bundled directory.** It is baked in relative to the executable (`PASH_REL_PLUGIN_DIR`; §11.2). The executable's location comes from `/proc/self/exe`, `_NSGetExecutablePath` or `GetModuleFileNameW`, never from `argv[0]` or the current directory.
 2. **`--plugin-dir` / `PASH_PLUGIN_PATH`**, with a notice on stderr.
-3. **`<PASH_HOME>/plugins/`**, only if `allow-user-plugins = true` in `pash.conf`.
+3. **`<PASH_HOME>/plugins/`**, only if `allow-user-plugins = true` in `.pash.conf`.
 
 **Never loaded from:**
 
@@ -1097,7 +1097,7 @@ On Windows the hardened DLL search order (§5.8) applies.
 - Every file with the platform's module suffix is loaded, in sorted order. Files are de-duplicated by identity (device and inode, or the Windows file id).
 - Built-in names can't be shadowed.
 - Otherwise the priority is bundled, then explicit, then user plugins. The first loaded wins and the duplicate gets a warning.
-- `disabled-plugins = git, echo` in `pash.conf` skips listed plugins.
+- `disabled-plugins = git, echo` in `.pash.conf` skips listed plugins.
 - `--no-plugins` loads none.
 - **A load failure is a warning, never fatal.** `pash plugins` lists every candidate with its status (loaded, rejected, failed or untrusted) and the reason. cloader turns every `dlopen` failure into `FileNotFoundException`, so the manager checks file existence and permissions first, and `-vv` turns on `CLOADER_LOG` to show `dlerror()`.
 
@@ -1302,7 +1302,7 @@ CLI11 is **private to the shell**. A command describes its arguments as plain da
   | `Positional(name, help)` | optional unless `Required()`; `Many()` takes any number | `Get`, `All` |
   | `Rest(name, help)` | everything from the first positional or unknown option on, untouched (`test-run ARGS...`) | `All` |
   | `Subcommand(name, help)` | a nested spec (`profile rename OLD NEW`); `RequireSubcommand()` | `Subcommand()` |
-  | `Setting(key, help, default, check)` | a setting of pash.conf the command reads, `<plugin>.<name>` (§11.1); help lists it under SETTINGS, `config --keys` too, and `config` runs `check` on a new value | `Context::Setting()` |
+  | `Setting(key, help, default, check)` | a setting of .pash.conf the command reads, `<plugin>.<name>` (§11.1); help lists it under SETTINGS, `config --keys` too, and `config` runs `check` on a new value | `Context::Setting()` |
 
   The modifiers `Integer(min, max)`, `Choice({...})` and `Default(v)` are checked by the host before `Required()` and `Run()` see the values. `Excludes(other)`, `Placeholder("N")` and `Hidden()` are also available, and `HideChoices()` keeps a long `Choice()` list out of help while it is still checked and completed. `Kind(sdk::ValueKind::Entry)` (`Group`, `Entry`, `Path`, `Field`, `Profile`, `File`, `Command`, `Setting`) tags a value for completion, and it doubles as the placeholder shown in help.
 - **The validation rules:**
@@ -1415,10 +1415,10 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 | Module | Responsibility |
 |---|---|
 | `main.cpp` | `Shell shell; int code = shell.Run(argc, argv); shell.Shutdown(); return code;` with a last-resort `catch`. |
-| `Shell` | Process hardening (§5.8). Runs the clipboard helper when started as `pash --internal-clear-clipboard`, before anything else. Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. Reloads `pash.conf` after `config` changes it. Tests build it over a fake console with `ShellHooks`: their own bundled plugin directory and clipboard. |
+| `Shell` | Process hardening (§5.8). Runs the clipboard helper when started as `pash --internal-clear-clipboard`, before anything else. Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. Reloads `.pash.conf` after `config` changes it. Tests build it over a fake console with `ShellHooks`: their own bundled plugin directory and clipboard. |
 | `Options` | The global options, as parsed. |
 | `Paths` | Executable directory, `PASH_HOME` resolution (§11.1), bundled plugin directory, and private directories (0700 all the way down). |
-| `Config` | `<PASH_HOME>/pash.conf`: `key = value` lines, `#` comments. Unknown keys and bad values produce warnings; plugin keys (with a dot) are kept as written. The key table (each key an `sdk::SettingDef` with its check, and where its value goes), value checks and in-place edits (keeping every other byte) for the `config` built-in. |
+| `Config` | `~/.pash.conf`: `key = value` lines, `#` comments. Unknown keys and bad values produce warnings; plugin keys (with a dot) are kept as written. The key table (each key an `sdk::SettingDef` with its check, and where its value goes), value checks and in-place edits (keeping every other byte) for the `config` built-in. |
 | `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`, one `core::VaultStore` per profile directory (§6.5): `profile create` is mkdir (0700), exclusive lock and `Create`; `info` is `Inspect`; `passwd` is `ChangePassword`; `delete` is `Destroy`, unlock, then removing the directory. Recognises PassBashPro profile directories (`config` + `data`) and points to `import-legacy` (§6.8). Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
 | `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, the results `$0`–`$9` (paths, gaps, or values in wiped memory), shell variables, lock handles, and a command's request to lock. Implements `sdk::Session`. |
 | `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
@@ -1442,12 +1442,21 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 
 ### 11.1 Data home
 
+The shell reads `~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows) before choosing the
+data home. The same file supplies all settings, including plugin settings, regardless of the
+data home. The updater's internal probe skips user configuration.
+
+When the selected `default-home` is missing, pash warns and asks to create it, defaulting to
+no. Refusal exits 1. With no terminal, confirmation requires `--yes` or pash exits 4.
+The one-shot `config` command skips this check so users can correct the path.
+
 `PASH_HOME` is resolved in order. The first match wins:
 
 1. `--home <dir>`
 2. the `PASH_HOME` environment variable
 3. **portable mode**: if `<exe_dir>/vault/` exists, the home is `<exe_dir>`
-4. the OS default:
+4. `default-home` from `~/.pash.conf`
+5. the OS default:
 
 | OS | Default |
 |---|---|
@@ -1457,7 +1466,6 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 
 ```
 <PASH_HOME>/
-├── pash.conf                 # optional settings (below)
 ├── plugins/                  # user plugins; ignored unless allow-user-plugins = true
 └── vault/
     ├── alice/                # one directory per profile
@@ -1472,8 +1480,9 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
     └── bob/
 ```
 
-| `pash.conf` key | Default | Meaning |
+| `.pash.conf` key | Default | Meaning |
 |---|---|---|
+| `default-home` | (none) | Data directory, absolute or relative to the user home. A leading `~/` denotes the user home. |
 | `default-profile` | (none) | Profile used when `-u` and `PASH_USER` are absent |
 | `color` | `auto` | `auto`, `always`, `never` |
 | `auto-lock` | `10` | REPL idle minutes before locking, and how long the `edit` form waits for a key; `0` disables it |
@@ -1489,7 +1498,7 @@ Booleans also take `yes`/`no`, `on`/`off` and `1`/`0`. A mistake is a warning wi
 **Plugin settings.** A key with a dot belongs to a plugin: `<plugin>.<name> = value`, such as `cat.results = true`.
 - pash keeps these lines as they are written, without a warning, and plugins read them with `Context::Setting()`, which reaches only keys with a dot. They apply at once, since a plugin reads its setting when it runs.
 - A command declares the settings it reads with `ArgSpec::Setting(key, help, default, check)` (§9.9). Its help lists them under SETTINGS, `config --keys` describes them after pash's own, and `config` lists them with their values and completes their keys.
-- `config` runs the declared check on a value before it writes it (`config cat.results maybe`: "cat.results must be true or false"); a key nothing declares takes any value of one line. pash never checks what pash.conf already holds, since plugins load after it is read: the plugin checks what it reads (`sdk::BoolSetting()` warns and uses the default).
+- `config` runs the declared check on a value before it writes it (`config cat.results maybe`: "cat.results must be true or false"); a key nothing declares takes any value of one line. pash never checks what .pash.conf already holds, since plugins load after it is read: the plugin checks what it reads (`sdk::BoolSetting()` warns and uses the default).
 - pash's own keys are described the same way, as one table of `sdk::SettingDef`s with their checks, so `config` handles both alike.
 
 | Plugin setting | Default | Meaning |
@@ -1547,7 +1556,7 @@ The plugin directory relative to the executable is computed at configure time (`
 | `version` (ver) | None | Also `pash -V`. The version, then the copyright line, then the SDK API, ABI tag and vendor versions |
 | `update [--check]` | None | Check GitHub on demand and show release notes. One-shot installation uses the normal confirmation prompt (§13). |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
-| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path` | None | Shows and edits `pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
+| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path`, `config --home` | None | Prints the active data home with `--home`. Shows and edits `.pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
 | `passwd [--rehash]` | None, Reauth | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
 | `cd [GROUP\|-]` | Read, ReplOnly | No argument: the root. `-`: the previous group, which it prints. |
@@ -1761,7 +1770,7 @@ Exactly one of the first three is defined. Sources test them with `#ifdef PASH_P
 | `core` | UTF-8 and naming rules; `VaultPath` parsing and normalisation; every model operation and its errors, sorting, revisions and no-ops, deep copies and moved-from vaults, walks, merges (including clashes that change nothing), the depth limit and reference stability; transactions; the codec's golden output, round-trips of every special character, every rejection with its line, and a mutation smoke loop; the header's golden layout, every header byte tampered, truncation, wrong passwords and KDF limits; `VaultStore` create, open, save and backup, refresh outcomes, conflicting saves, password changes, destroy, stale temporaries and wrong lock tokens; atomic writes failing without harm; lock contention, release, a deleted lock file, and no inheritance by child processes (POSIX); PassBashPro dump mapping, duplicate-key and number-key renames and rejections; positions as selectors, `ReplaceFields`, notes in the model, the codec and transactions; headers read from bytes without a password, copies opened from memory with a key or a password, after a password change and damaged; the three-way merge (every rule, groups, a group against an entry both ways, renames, copy names, merging twice, an empty base) | |
 | `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, transient prompts and timeouts, terminals without escape sequences and no terminal at all; `ListView` (drawing, selection keys, skipped lines, windows of long lists, resizes, timeouts, suspending, closing); `Reveal` in the alternate screen; the spinner and the progress bar | |
 | `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run, `Required(args)` and `Flags(args)`; `HideChoices()`; declared settings and their keys; `ParseBool`, `BoolSetting` and the usual checks; `arg::EntryOrScope`; the `ui` labels; errors caught by base type | |
-| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands, an unknown one named, and `--` inside one; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources, copies of a vault and their prompt); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning (no shell, removed variables, no search of the current directory, Ctrl-C in the foreground reaching only the child); profile drafts, published or removed, and read-only files removed; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command, `AfterSave` and `OpenVaultCopy`); reading standard input and running programs for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (the banner, creating the first profile, lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
+| `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands, an unknown one named, and `--` inside one; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `.pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources, copies of a vault and their prompt); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning (no shell, removed variables, no search of the current directory, Ctrl-C in the foreground reaching only the child); profile drafts, published or removed, and read-only files removed; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command, `AfterSave` and `OpenVaultCopy`); reading standard input and running programs for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (the banner, creating the first profile, lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
 | `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip $N`, `flush`), `git` against real git, with a bare repository as the remote and two fixtures as two devices, isolated from the machine's git configuration (every subcommand and refusal, pulls the shell reloads, both overrides, clones that fail and leave nothing, merges with conflicts and with a password changed on the remote, a merge commit that failed and is made again, locks, an interrupted git; skipped without git). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
 | `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; options and subcommands `git` does not have refused, and `git clone` needing no profile; programs run for a plugin (not found, a relative path, captured output, an exit code); `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk, `edit` with `--stdin` after `--password-stdin`, positions, notes, `generate --set`, and a plugin setting through `config`. `GitCase.cmake`, where git is installed: two data homes sharing a vault through a bare repository: share, clone, change both, merge, sync both, keep one side, and what the remote holds. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
 

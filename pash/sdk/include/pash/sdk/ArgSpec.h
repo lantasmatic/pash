@@ -43,7 +43,7 @@ enum class ValueKind : std::uint8_t
     Field,   ///< A field name, or its position from 0 (FIELD).
     Profile, ///< A profile name (PROFILE).
     File,    ///< A file on disk (FILE).
-    Setting, ///< A key of pash.conf: pash's own, or a setting a command declares (KEY).
+    Setting, ///< A key of .pash.conf: pash's own, or a setting a command declares (KEY).
 };
 
 /**
@@ -86,22 +86,22 @@ struct ArgDef
 };
 
 /**
- * @brief Checks a value of a setting before `config` writes it to pash.conf (sdk::check has the usual ones).
+ * @brief Checks a value of a setting before `config` writes it to .pash.conf (sdk::check has the usual ones).
  * @return What is wrong with the value, worded to follow the key ("must be true or false"), or empty if it is fine.
  */
 using SettingCheck = std::function<std::string(std::string_view value)>;
 
 /**
- * @brief A setting of pash.conf that a command reads with Context::Setting(), declared for its help, for
+ * @brief A setting of .pash.conf that a command reads with Context::Setting(), declared for its help, for
  * `config --keys`, and for `config` to check what it writes.
- * @details pash keeps what pash.conf already holds as written: the command still checks what it reads
+ * @details pash keeps what .pash.conf already holds as written: the command still checks what it reads
  * (sdk::BoolSetting()), since the file may have been edited by hand.
  */
 struct SettingDef
 {
     std::string key;          ///< `<plugin>.<name>`, e.g. "cat.results"; each part `[a-z0-9][a-z0-9-]*`.
     std::string help;         ///< One line: what it does and the values it takes.
-    std::string defaultValue; ///< What applies when pash.conf does not set it, as shown; empty for none.
+    std::string defaultValue; ///< What applies when .pash.conf does not set it, as shown; empty for none.
     SettingCheck check;       ///< Run by `config` on a new value; none takes any value.
 };
 
@@ -261,10 +261,10 @@ public:
     ArgSpec& RequireSubcommand(bool required = true);
 
     /**
-     * @brief Declare a setting of pash.conf the command reads (SettingDef), on the command's own spec only.
+     * @brief Declare a setting of .pash.conf the command reads (SettingDef), on the command's own spec only.
      * @param key `<plugin>.<name>`: the plugin's name first, which the host checks when the command registers.
      * @param help How `config` describes the setting.
-     * @param defaultValue The value used when pash.conf does not set one.
+     * @param defaultValue The value used when .pash.conf does not set one.
      * @param check What `config` runs on a new value, e.g. sdk::check::Boolean(); none takes any value.
      */
     ArgSpec& Setting(std::string key, std::string help, std::string defaultValue = {}, SettingCheck check = {});

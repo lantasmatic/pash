@@ -190,7 +190,7 @@ public:
     ProfileInfo profile{ "tester", "/nonexistent/tester", "/nonexistent/tester/pash.db" };
     core::Vault vault;
     bool yes = false;
-    std::map<std::string, std::string, std::less<>> settings; ///< The plugin settings of pash.conf.
+    std::map<std::string, std::string, std::less<>> settings; ///< The plugin settings of .pash.conf.
     std::optional<std::chrono::milliseconds> idleTimeout;     ///< Auto-lock, as IdleTimeout() reports it.
 
     /// Stands in for opening copies of the vault; empty means none can be opened.

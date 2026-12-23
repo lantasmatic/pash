@@ -55,6 +55,7 @@ Open a fresh terminal in the project root. These variables apply to that termina
 
 ```sh
 export PASH_HOME="$(mktemp -d)"
+export HOME="$PASH_HOME"
 export PASH_CLIPBOARD=none
 build/debug/bin/pash --version
 build/debug/bin/pash plugins
@@ -65,6 +66,8 @@ build/debug/bin/pash
 
 ```powershell
 $env:PASH_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $env:PASH_HOME | Out-Null
+$env:USERPROFILE = $env:PASH_HOME
 $env:PASH_CLIPBOARD = "none"
 .\build\debug\bin\pash.exe --version
 .\build\debug\bin\pash.exe plugins
@@ -113,7 +116,7 @@ cmake --build --preset sanitize --parallel 4
 ctest --preset sanitize
 ```
 
-For debugging, launch the debug executable under your debugger with a scratch `PASH_HOME`, `PASH_CLIPBOARD=none` and the command as arguments. Set a breakpoint in `Dispatcher::Dispatch` or the command's `Run`. Make and Ninja builds generate `compile_commands.json` in the build directory for clangd.
+For debugging, launch the debug executable under your debugger with a scratch directory for both `PASH_HOME` and `HOME` (`USERPROFILE` on Windows), `PASH_CLIPBOARD=none` and the command as arguments. Set a breakpoint in `Dispatcher::Dispatch` or the command's `Run`. Make and Ninja builds generate `compile_commands.json` in the build directory for clangd.
 
 Every unit test file is its own CTest test, named `unit-<suite>-<file>`: `tests/shell/TestClipboard.cpp` is `unit-shell-clipboard`, `tests/console/TestKeyDecoder.cpp` is `unit-console-key-decoder`. They all run the one `pash-unit-tests` binary, filtered to that file. The integration tests are `cli-*`.
 
@@ -128,7 +131,7 @@ The bundled plugins are tested by `tests/commands/Test<Plugin>.cpp` (`unit-comma
 ### Keeping tests isolated
 
 - Unit tests use temporary data homes, and a fake clipboard (`ShellHooks` in `pash/shell/src/Shell.h`).
-- Each CLI integration case gets its own `PASH_HOME` under the build tree, and `PASH_CLIPBOARD=none`.
+- Each CLI integration case gets its own user home and data home under the build tree, and `PASH_CLIPBOARD=none`.
 - CLI integration tests avoid terminal prompts that would block unattended runs. Passwords come from `--password-stdin`, and destructive steps pass `--yes` or `-f`. The prompts themselves are tested against a fake terminal.
 - The `git` plugin is tested against real git (`unit-commands-git`, and `cli-git` where CMake finds git): remotes are bare repositories in temporary directories, never a network. git runs without your configuration (`GIT_CONFIG_GLOBAL` points at a test file, `GIT_CONFIG_NOSYSTEM=1`), your credential helpers or askpass programs, and is told never to ask (`GIT_TERMINAL_PROMPT=0`). Without git installed, those cases pass without checking anything.
 
@@ -138,6 +141,7 @@ In a fresh Bash session at the project root, use two temporary homes and a local
 
 ```sh
 scratch="$(mktemp -d)"
+export HOME="$scratch"
 export PASH_CLIPBOARD=none
 p() { build/debug/bin/pash --home "$scratch/first" "$@"; }
 q() { build/debug/bin/pash --home "$scratch/second" "$@"; }
@@ -306,7 +310,7 @@ build/debug/bin/pash hello Alice
 
 - Compare `plugins/echo` for flags and repeated words. Look at `tests/plugins/good.cpp` for `sdk::SimpleCommand` and subcommands. Declare options in `ArgSpec`. CLI11 belongs to the shell.
 - Follow `plugins/ls` for `Access::Read`, relative paths and `sdk::ui::PrintResults`. Study `plugins/generate` for a command that requests `Write` only for `--set`.
-- A setting belongs to a plugin, for example `cat.results`. Declare it with `spec.Setting` so `config --keys` and help describe it. Validate on read too, since users can edit `pash.conf` by hand. See `sdk::BoolSetting`.
+- A setting belongs to a plugin, for example `cat.results`. Declare it with `spec.Setting` so `config --keys` and help describe it. Validate on read too, since users can edit `.pash.conf` by hand. See `sdk::BoolSetting`.
 - For forms, see `plugins/edit/Form.cpp`. Use `console::ListView` and `PromptOptions` with `ctx.IdleTimeout()`. Test input with `CommandFixture::Keys()` and `input`. Enable `recordScreens` to inspect the display before each key.
 - For a real contribution, document usage in the plugin's README, add it to the plugin index and update the user guide and tests.
 
@@ -412,16 +416,19 @@ The build tree mirrors the layout under `build/PRESET` (FHS) or `build/PRESET/bi
 
 #### User data
 
+All data homes share the user's `~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows).
+See [Configuration](../README.md#configuration) for migration from per-home settings.
+
 User data lives in the **data home** (`PASH_HOME`), resolved in this order:
 
 1. `--home <dir>`
 2. the `PASH_HOME` environment variable
 3. **portable mode**: the directory containing the executable, if it has a `vault/` folder
-4. the OS default: `$XDG_DATA_HOME/pash` or `~/.local/share/pash` (Linux), `~/Library/Application Support/pash` (macOS) or `%APPDATA%\pash` (Windows)
+4. `default-home` in `~/.pash.conf`
+5. the OS default: `$XDG_DATA_HOME/pash` or `~/.local/share/pash` (Linux), `~/Library/Application Support/pash` (macOS) or `%APPDATA%\pash` (Windows)
 
 ```
 <PASH_HOME>/
-  |-- pash.conf                       # optional settings
   |-- plugins/                        # user plugins (only with allow-user-plugins = true)
   \-- vault/                          # profiles
         |-- username1/

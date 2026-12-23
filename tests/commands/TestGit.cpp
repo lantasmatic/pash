@@ -892,12 +892,12 @@ TEST_CASE("git through a stand-in: interrupted, and a program that is not there"
     CHECK(f.Err().find("was interrupted") != std::string::npos);
 
     {
-        std::ofstream(f.home.dir / "pash.conf") << "git.program = /nonexistent/bin/git\n";
+        std::ofstream(f.home.dir / ".pash.conf") << "git.program = /nonexistent/bin/git\n";
     }
     (void)f.shell.ReloadConfig();
     f.ClearOutput();
     CHECK(f.Run({ "git", "status" }) == sdk::ExitCode::Error);
-    CHECK(f.Err().find("cannot find the git program '/nonexistent/bin/git' (git.program in pash.conf)") !=
+    CHECK(f.Err().find("cannot find the git program '/nonexistent/bin/git' (git.program in .pash.conf)") !=
           std::string::npos);
     CHECK(f.Err().find("hint: install git, or give its path: config git.program PATH") != std::string::npos);
 

@@ -16,7 +16,7 @@ namespace pash::console
 {
 
 /**
- * @brief When to color output (`--color`, `color` in pash.conf).
+ * @brief When to color output (`--color`, `color` in .pash.conf).
  */
 enum class ColorPolicy : std::uint8_t
 {

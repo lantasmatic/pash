@@ -41,6 +41,8 @@ std::string_view ToString(HomeSource source) noexcept
         return "PASH_HOME";
     case HomeSource::Portable:
         return "portable";
+    case HomeSource::Config:
+        return "default-home";
     case HomeSource::Default:
         return "default";
     }
@@ -48,7 +50,8 @@ std::string_view ToString(HomeSource source) noexcept
 }
 
 DataHome ResolveHome(const std::optional<std::filesystem::path>& option, const platform::EnvironmentLookup& env,
-                     const std::filesystem::path& executableDirectory)
+                     const std::filesystem::path& executableDirectory,
+                     const std::optional<std::filesystem::path>& configured)
 {
     if (option && !option->empty())
     {
@@ -63,12 +66,34 @@ DataHome ResolveHome(const std::optional<std::filesystem::path>& option, const p
     {
         return { Normalise(executableDirectory), HomeSource::Portable };
     }
+    if (configured && !configured->empty())
+    {
+        return { Normalise(*configured), HomeSource::Config };
+    }
     if (const auto fallback = platform::DefaultDataHome(env))
     {
         return { Normalise(*fallback), HomeSource::Default };
     }
     throw sdk::Error(sdk::ExitCode::Error, "cannot find a directory for pash's data",
                      "set PASH_HOME or pass --home DIR");
+}
+
+std::filesystem::path ExpandHome(std::string_view value, const std::filesystem::path& userHome)
+{
+    const std::filesystem::path path(std::u8string(value.begin(), value.end()));
+    if (path.is_absolute())
+    {
+        return path;
+    }
+    auto result = userHome;
+    for (auto it = path.begin(); it != path.end(); ++it)
+    {
+        if (it != path.begin() || *it != "~")
+        {
+            result /= *it;
+        }
+    }
+    return result;
 }
 
 std::filesystem::path VaultRoot(const std::filesystem::path& home)
@@ -83,7 +108,7 @@ std::filesystem::path UserPluginDir(const std::filesystem::path& home)
 
 std::filesystem::path ConfigFile(const std::filesystem::path& home)
 {
-    return home / "pash.conf";
+    return home / ".pash.conf";
 }
 
 void CreatePrivateDirectories(const std::filesystem::path& directory)

@@ -41,7 +41,7 @@ struct ShellFixture
 {
     explicit ShellFixture(std::vector<std::string> passwords = {}, std::vector<std::string> options = {},
                           bool terminal = false, ShellHooks hooks = {})
-        : fake({ 100, 20 }, false, terminal), shell(fake.console, std::move(hooks))
+        : fake({ 100, 20 }, false, terminal), shell(fake.console, home.WithUserHome(std::move(hooks)))
     {
         std::vector<std::string> args = { "pash", "--home", home.dir.Path().string(), "--no-plugins" };
         args.insert(args.end(), options.begin(), options.end());
@@ -665,10 +665,10 @@ TEST_CASE("passwd is profile passwd under its usual name")
     CHECK(Contains(f.Out(), "--rehash"));
 }
 
-TEST_CASE("config lists, shows, sets and unsets the settings of pash.conf")
+TEST_CASE("config lists, shows, sets and unsets the settings of .pash.conf")
 {
     ShellFixture f;
-    const std::filesystem::path file = f.home.dir / "pash.conf";
+    const std::filesystem::path file = f.home.dir / ".pash.conf";
     tests::WriteFile(file, "# mine\ncolor = never\n");
 
     CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
@@ -692,6 +692,19 @@ TEST_CASE("config lists, shows, sets and unsets the settings of pash.conf")
     CHECK(f.Out() == file.string() + "\n");
 }
 
+TEST_CASE("config --home reports the active home after the saved default changes")
+{
+    ShellFixture f;
+    CHECK(f.Repl("config default-home other") == sdk::ExitCode::Ok);
+    f.ClearOutput();
+    CHECK(f.Repl("config --home") == sdk::ExitCode::Ok);
+    CHECK(f.Out() == f.home.dir.Path().string() + "\n");
+    for (const std::string option : { "color", "--unset", "--keys", "--path" })
+    {
+        CHECK(f.Run({ "config", "--home", option }) == sdk::ExitCode::Usage);
+    }
+}
+
 TEST_CASE("config --keys lists the keys; its help does not")
 {
     ShellFixture f;
@@ -710,10 +723,10 @@ TEST_CASE("config --keys lists the keys; its help does not")
     CHECK(f.Run({ "config", "--keys", "color" }) == sdk::ExitCode::Usage);
 }
 
-TEST_CASE("config refuses what pash.conf would not take, and changes nothing then")
+TEST_CASE("config refuses what .pash.conf would not take, and changes nothing then")
 {
     ShellFixture f;
-    const std::filesystem::path file = f.home.dir / "pash.conf";
+    const std::filesystem::path file = f.home.dir / ".pash.conf";
     tests::WriteFile(file, "auto-lock = 5\n");
 
     CHECK(f.Run({ "config", "auto-lock", "soon" }) == sdk::ExitCode::Usage);
@@ -729,7 +742,7 @@ TEST_CASE("config refuses what pash.conf would not take, and changes nothing the
 TEST_CASE("config reads, writes and removes plugin settings as they are, never checking them")
 {
     ShellFixture f;
-    const std::filesystem::path file = f.home.dir / "pash.conf";
+    const std::filesystem::path file = f.home.dir / ".pash.conf";
     tests::WriteFile(file, "x.y = 1\n");
 
     CHECK(f.Run({ "config", "x.y" }) == sdk::ExitCode::Ok);
@@ -743,12 +756,12 @@ TEST_CASE("config reads, writes and removes plugin settings as they are, never c
     CHECK(Contains(f.Out(), "x.colour            any text at all\n"));
     CHECK(Contains(f.Out(), "x.y                 1\n"));
 
-    // Nothing declares x.z, and pash.conf does not set it.
+    // Nothing declares x.z, and .pash.conf does not set it.
     f.ClearOutput();
     CHECK(f.Run({ "config", "x.z" }) == sdk::ExitCode::Error);
     CHECK(Contains(f.Err(), "'x.z' is not set"));
 
-    // A new value needs a well-formed key; any key pash.conf has can still be read and removed.
+    // A new value needs a well-formed key; any key .pash.conf has can still be read and removed.
     CHECK(f.Run({ "config", "X.Y", "1" }) == sdk::ExitCode::Usage);
     CHECK(Contains(f.Err(), "a plugin setting is written <plugin>.<name>, in lower case"));
     CHECK(f.Run({ "config", "x.y", "two\nlines" }) == sdk::ExitCode::Usage);
@@ -762,10 +775,10 @@ TEST_CASE("config reads, writes and removes plugin settings as they are, never c
     CHECK_FALSE(Contains(f.Err(), "takes effect"));
 }
 
-TEST_CASE("config creates pash.conf, and the data home, privately")
+TEST_CASE("config creates .pash.conf privately")
 {
     ShellFixture f;
-    const std::filesystem::path file = f.home.dir / "pash.conf";
+    const std::filesystem::path file = f.home.dir / ".pash.conf";
     CHECK(f.Run({ "config", "clipboard-clear", "0" }) == sdk::ExitCode::Ok);
     CHECK(tests::ReadFile(file) == "clipboard-clear = 0\n");
     CHECK(f.shell.Settings().clipboardClear == std::chrono::seconds(0));
@@ -776,14 +789,14 @@ TEST_CASE("config creates pash.conf, and the data home, privately")
 }
 
 #ifdef PASH_PLATFORM_POSIX
-TEST_CASE("config keeps a pash.conf that is a symlink, and changes the file it points to")
+TEST_CASE("config keeps a .pash.conf that is a symlink, and changes the file it points to")
 {
     ShellFixture f;
     const std::filesystem::path real = f.home.dir / "dotfiles.conf";
     tests::WriteFile(real, "color = never\n");
-    std::filesystem::create_symlink(real, f.home.dir / "pash.conf");
+    std::filesystem::create_symlink(real, f.home.dir / ".pash.conf");
     CHECK(f.Run({ "config", "color", "always" }) == sdk::ExitCode::Ok);
-    CHECK(std::filesystem::is_symlink(f.home.dir / "pash.conf"));
+    CHECK(std::filesystem::is_symlink(f.home.dir / ".pash.conf"));
     CHECK(tests::ReadFile(real) == "color = always\n");
 }
 #endif
@@ -826,4 +839,81 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     CHECK(Contains(f.Out(), "Changes\n  • New lines^[[31m"));
     CHECK(Contains(f.Out(), "outside the interactive shell"));
     CHECK(requests == 2);
+}
+
+TEST_CASE("configured home creation requires confirmation and config remains usable")
+{
+    TestHome user;
+    const auto file = user.dir / ".pash.conf";
+    const auto target = user.dir / "My Data/pash";
+    tests::WriteFile(file, "default-home = ~/My Data/pash\n");
+    const auto run = [&](FakeConsole& fake, std::vector<std::string> command) {
+        Shell shell(fake.console, user.WithUserHome());
+        std::vector<std::string> args = { "pash", "--no-plugins", "-v" };
+        args.insert(args.end(), command.begin(), command.end());
+        std::vector<char*> argv;
+        for (auto& arg : args)
+        {
+            argv.push_back(arg.data());
+        }
+        argv.push_back(nullptr);
+        return static_cast<sdk::ExitCode>(shell.Run(static_cast<int>(args.size()), argv.data()));
+    };
+
+    SUBCASE("yes creates parents and subsequent startup needs no terminal")
+    {
+        FakeConsole fake;
+        fake.Fake().Type("y\r");
+        CHECK(run(fake, { "help" }) == sdk::ExitCode::Ok);
+        CHECK(Contains(fake.err.str(), "does not exist"));
+        CHECK(Contains(fake.err.str(), "(default-home)"));
+        CHECK(std::filesystem::is_directory(target));
+        FakeConsole again({ 80, 20 }, false, false);
+        CHECK(run(again, { "help" }) == sdk::ExitCode::Ok);
+        CHECK_FALSE(Contains(again.err.str(), "does not exist"));
+    }
+    SUBCASE("declining, pressing Enter or interrupting never creates the directory")
+    {
+        for (const std::string answer : { "n\r", "\r", "\x03" })
+        {
+            FakeConsole fake;
+            fake.Fake().Type(answer);
+            const auto expected = answer == "\x03" ? sdk::ExitCode::Interrupted : sdk::ExitCode::Error;
+            CHECK(run(fake, { "help" }) == expected);
+            CHECK_FALSE(std::filesystem::exists(target));
+        }
+    }
+    SUBCASE("no terminal needs --yes")
+    {
+        FakeConsole fake({ 80, 20 }, false, false);
+        CHECK(run(fake, { "help" }) == sdk::ExitCode::NeedsInteraction);
+        CHECK_FALSE(std::filesystem::exists(target));
+        CHECK(run(fake, { "--yes", "help" }) == sdk::ExitCode::Ok);
+        CHECK(std::filesystem::is_directory(target));
+    }
+    SUBCASE("a file blocking the path is an error")
+    {
+        tests::WriteFile(user.dir / "My Data", "keep");
+        FakeConsole fake({ 80, 20 }, false, false);
+        CHECK(run(fake, { "--yes", "help" }) == sdk::ExitCode::Error);
+        CHECK(tests::ReadFile(user.dir / "My Data") == "keep");
+    }
+    SUBCASE("config --home expands the path without prompting or creating it")
+    {
+        FakeConsole fake({ 80, 20 }, false, false);
+        CHECK(run(fake, { "config", "--home" }) == sdk::ExitCode::Ok);
+        CHECK(fake.out.str() == target.string() + "\n");
+        CHECK_FALSE(std::filesystem::exists(target));
+    }
+    SUBCASE("config repairs the shared setting across data homes")
+    {
+        FakeConsole fake({ 80, 20 }, false, false);
+        CHECK(run(fake, { "config", "default-home" }) == sdk::ExitCode::Ok);
+        CHECK(Contains(fake.out.str(), "~/My Data/pash"));
+        CHECK(run(fake, { "--home", target.string(), "config", "default-home", "other" }) == sdk::ExitCode::Ok);
+        CHECK(tests::ReadFile(file) == "default-home = other\n");
+        CHECK(run(fake, { "config", "--unset", "default-home" }) == sdk::ExitCode::Ok);
+        CHECK(tests::ReadFile(file).empty());
+        CHECK_FALSE(std::filesystem::exists(target));
+    }
 }

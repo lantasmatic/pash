@@ -11,6 +11,8 @@ set(home "${WORK_DIR}/home")
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${home}")
 set(ENV{PASH_HOME} "${home}")
+set(ENV{HOME} "${WORK_DIR}")
+set(ENV{USERPROFILE} "${WORK_DIR}")
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
 # Never touch the real clipboard of the machine running the tests.
@@ -58,6 +60,20 @@ set(alice "correct horse")
 set(bob "bob's password")
 set(bob_new "battery staple")
 
+# ---------- shared settings and configured data home
+file(WRITE "${home}/pash.conf" "auto-lock = 42\n")
+step("legacy settings are ignored" CODE 0 STDOUT "^10\n" ARGS config auto-lock)
+step("write the shared config" CODE 0 ARGS config default-home "~/My Data")
+step("a different home sees the same setting" CODE 0 STDOUT "~/My Data" ARGS --home "${WORK_DIR}/other" config default-home)
+unset(ENV{PASH_HOME})
+step("create the configured directory" CODE 0 STDERR "does not exist" ARGS --yes profile list)
+if(NOT IS_DIRECTORY "${WORK_DIR}/My Data")
+    message(FATAL_ERROR "default-home was not created under the user home")
+endif()
+step("read the shared config after redirection" CODE 0 STDOUT "~/My Data" ARGS config default-home)
+step("clear the override" CODE 0 ARGS config --unset default-home)
+set(ENV{PASH_HOME} "${home}")
+
 # ---------- creating profiles
 step("no profiles yet" CODE 0 STDERR "no profiles yet" ARGS profile list)
 step("commands that need a profile say how to make one" CODE 1 STDERR "hint: create one with 'pash profile create"
@@ -104,10 +120,10 @@ set(ENV{PASH_USER} "bob")
 step("PASH_USER chooses" CODE 0 STDOUT "profile bob" ARGS test-profile)
 step("-u beats PASH_USER" CODE 0 STDOUT "profile alice" ARGS -u alice test-profile)
 unset(ENV{PASH_USER})
-file(WRITE "${home}/pash.conf" "default-profile = alice\n")
+file(WRITE "${WORK_DIR}/.pash.conf" "default-profile = alice\n")
 step("default-profile chooses" CODE 0 STDOUT "profile alice" ARGS test-profile)
 step("profile list marks the default" CODE 0 STDOUT "\\* alice +\\(default\\)\n  bob\n" ARGS profile list)
-file(REMOVE "${home}/pash.conf")
+file(REMOVE "${WORK_DIR}/.pash.conf")
 step("an unknown profile gets a hint" CODE 1 STDERR "did you mean 'bob'" ARGS -u Bob test-profile)
 step("each profile has its own password" CODE 3 STDIN "${alice}\n" ARGS -u bob --password-stdin test-read)
 
@@ -146,12 +162,12 @@ step("and not opened" CODE 1 STDERR "PassBashPro profile, which pash cannot open
 step("it does not count as a second profile" CODE 0 STDOUT "profile alice" ARGS test-profile)
 step("it can be deleted without a password" CODE 0 ARGS -y profile delete old)
 
-# ---------- interactive-only commands and pash.conf
+# ---------- interactive-only commands and .pash.conf
 step("profile use is for the interactive shell" CODE 2 STDERR "only available in the interactive shell"
      ARGS profile use alice)
 step("so is lock" CODE 2 STDERR "only available in the interactive shell" ARGS lock)
-file(WRITE "${home}/pash.conf" "disabled-plugins = test-vault\n")
+file(WRITE "${WORK_DIR}/.pash.conf" "disabled-plugins = test-vault\n")
 step("a disabled plugin's commands are gone" CODE 2 STDERR "unknown command" ARGS test-read)
-file(REMOVE "${home}/pash.conf")
+file(REMOVE "${WORK_DIR}/.pash.conf")
 
 file(REMOVE_RECURSE "${WORK_DIR}")
