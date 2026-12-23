@@ -581,7 +581,7 @@ TEST_CASE("after a write that removes the current group, the session moves up an
     });
     CHECK(f.Run({ "show" }, DispatchMode::Repl()) == sdk::ExitCode::Ok);
     f.session.SetCwd(P("/work"));
-    f.session.SetResults({ P("/work/github"), P("/") });
+    f.session.SetPathResults({ P("/work/github"), P("/") });
 
     // Rolled back: nothing moves.
     CHECK(f.Run({ "failwork" }, DispatchMode::Repl()) == sdk::ExitCode::Error);

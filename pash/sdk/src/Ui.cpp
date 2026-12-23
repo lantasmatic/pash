@@ -8,6 +8,7 @@
 #include <pash/console/Text.h>
 
 #include <algorithm>
+#include <optional>
 #include <ostream>
 #include <string_view>
 #include <vector>
@@ -75,7 +76,7 @@ void PrintResults(Context& ctx, std::span<const core::Node* const> nodes, const 
     {
         results.push_back(node->Path());
     }
-    ctx.GetSession().SetResults(std::move(results));
+    ctx.GetSession().SetPathResults(std::move(results));
 
     console::Console& console = ctx.GetConsole();
     std::ostream& out = console.Out();
@@ -125,6 +126,8 @@ void PrintValues(Context& ctx, std::span<const std::string_view> values)
 namespace
 {
 
+constexpr std::size_t kNoteResult = kResultCount - 1;
+
 /**
  * @brief Write an escaped value whose lines after the first start at `indent`.
  */
@@ -144,6 +147,11 @@ void PrintLines(std::ostream& out, std::string_view value, std::string_view inde
 
 } // namespace
 
+void KeepNote(Context& ctx, std::string_view note)
+{
+    ctx.GetSession().SetValueResult(kNoteResult, note.empty() ? std::nullopt : std::optional(note));
+}
+
 void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
 {
     console::Console& console = ctx.GetConsole();
@@ -152,15 +160,14 @@ void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
     out << console::Paint(PathLabel(entry), console::styles::Entry, depth) << '\n';
 
     const std::span<const core::Field> fields = entry.Fields();
-    const bool stored = view.results && ctx.GetSession().IsInteractive() && !fields.empty();
+    const bool stored = view.results && ctx.GetSession().IsInteractive();
     if (stored)
     {
-        std::vector<std::string_view> values;
-        for (std::size_t i = 0; i < fields.size() && i < kResultCount; ++i)
+        for (std::size_t i = 0; i < fields.size() && i < kNoteResult; ++i)
         {
-            values.push_back(fields[i].value);
+            ctx.GetSession().SetValueResult(i, fields[i].value);
         }
-        ctx.GetSession().SetValueResults(values);
+        KeepNote(ctx, entry.Note());
     }
 
     // The position column, for a person at a terminal only.
@@ -170,7 +177,7 @@ void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
     {
         for (std::size_t i = 0; i < fields.size(); ++i)
         {
-            tags.push_back((stored && i < kResultCount ? "$" : "") + std::to_string(i));
+            tags.push_back((stored && i < kNoteResult ? "$" : "") + std::to_string(i));
             tagWidth = std::max(tagWidth, tags.back().size());
         }
     }
@@ -219,12 +226,22 @@ void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
     {
         out << '\n';
         const std::string text = console::EscapeControls(note, true);
+        const std::string tag = stored ? ResultTag(ctx, kNoteResult) : std::string();
+        const std::string padding = tag.empty() ? "  " : std::string(tag.size() + 4, ' ');
         std::string_view rest = text;
-        for (;;)
+        for (bool first = true;; first = false)
         {
             const std::size_t end = rest.find('\n');
             const std::string_view line = rest.substr(0, end);
-            out << (line.empty() ? "" : "  ") << line << '\n';
+            if (first && !tag.empty())
+            {
+                out << "  " << console::Paint(tag, console::styles::Muted, depth) << (line.empty() ? "" : "  ");
+            }
+            else if (!line.empty())
+            {
+                out << padding;
+            }
+            out << line << '\n';
             if (end == std::string_view::npos)
             {
                 break;

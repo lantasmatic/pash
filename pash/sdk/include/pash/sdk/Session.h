@@ -70,10 +70,10 @@ public:
      * @details The first kResultCount replace `$0` onwards; the slots after them keep what they held, so a short list
      * leaves the rest of a longer one. An empty list changes nothing. One-shot runs forget results when they exit.
      */
-    virtual void SetResults(std::vector<core::VaultPath> results) = 0;
+    virtual void SetPathResults(std::vector<core::VaultPath> results) = 0;
 
     /**
-     * @brief Keep values as the results `$0`, `$1`, ... (`generate`), the same way as SetResults().
+     * @brief Keep values as the results `$0`, `$1`, ... (`generate`), the same way as SetPathResults().
      * @details The session copies them into wiped memory, and wipes them on `flush`, `lock`, auto-lock and exit.
      */
     virtual void SetValueResults(std::span<const std::string_view> values) = 0;
@@ -84,6 +84,11 @@ public:
      * gone, so the command should end without changes.
      */
     virtual void RequestLock() = 0;
+
+    /**
+     * @brief Keep a value in wiped memory at `index` (0 to 9), or clear that slot with std::nullopt.
+     */
+    virtual void SetValueResult(std::size_t index, std::optional<std::string_view> value) = 0;
 };
 
 } // namespace pash::sdk

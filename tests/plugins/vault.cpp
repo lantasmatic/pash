@@ -90,7 +90,7 @@ sdk::ExitCode Read(sdk::Context& ctx, const sdk::Arguments& args)
         }
         return core::WalkAction::Continue;
     });
-    session.SetResults(std::move(results));
+    session.SetPathResults(std::move(results));
     return sdk::ExitCode::Ok;
 }
 

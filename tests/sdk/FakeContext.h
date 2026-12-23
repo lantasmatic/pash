@@ -11,6 +11,7 @@
 #include <pash/sdk/Context.h>
 #include <pash/sdk/Error.h>
 
+#include <array>
 #include <chrono>
 #include <deque>
 #include <filesystem>
@@ -36,7 +37,7 @@ public:
     core::VaultPath previous;
     std::optional<core::VaultPath> scope;
     std::vector<core::VaultPath> results;
-    std::vector<std::string> values;
+    std::array<std::optional<std::string>, kResultCount> values;
 
     bool IsInteractive() const override
     {
@@ -68,14 +69,22 @@ public:
         return scope;
     }
 
-    void SetResults(std::vector<core::VaultPath> paths) override
+    void SetPathResults(std::vector<core::VaultPath> paths) override
     {
         results = std::move(paths);
     }
 
     void SetValueResults(std::span<const std::string_view> given) override
     {
-        values.assign(given.begin(), given.end());
+        for (std::size_t i = 0; i < given.size() && i < values.size(); ++i)
+        {
+            SetValueResult(i, given[i]);
+        }
+    }
+
+    void SetValueResult(std::size_t index, std::optional<std::string_view> value) override
+    {
+        values.at(index) = value;
     }
 
     bool lockRequested = false;

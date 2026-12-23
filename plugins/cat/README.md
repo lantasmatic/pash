@@ -2,4 +2,16 @@
 
 Show an entry: `cat [ENTRY] [FIELD...] [-s] [-n]`. The fields come first, sensitive values masked unless `--show`, then the note. On a terminal each field shows its position, counting from 0, which addresses it like its name does: `cat github 1`. With fields, only their values are printed, one per line, for scripts; `--note` prints only the note.
 
-Setting (pash.conf, change it with `config`): `cat.results = true` makes `cat ENTRY` in the interactive shell keep the first ten values as `$0` to `$9`, sensitive ones too, so `clip -r 1` copies the second. It is off by default.
+In the interactive shell, enable `cat.results` to copy a multiline note, including any trailing newline.
+
+```text
+config cat.results true
+cat my-key
+clip $9
+```
+
+With this setting on, `cat ENTRY` keeps the first nine fields as `$0` through `$8`, including masked values.
+Both `cat ENTRY` and `cat -n ENTRY` keep the original note in `$9` and clear that slot if the entry has no note.
+Selecting individual fields leaves all results unchanged. The setting is off by default.
+
+Notes are displayed in full and searchable with `find -a`. Use `flush` to forget the results and `clip --clear` to clear the clipboard.

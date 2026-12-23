@@ -217,7 +217,7 @@ TEST_CASE("after a reload the current group moves up if it is gone, and gone res
     f.home.CreateProfile("alice", "password1", FillWork);
     (void)f.session.Ensure(sdk::Access::Read, 0);
     f.session.SetCwd(P("/work/old"));
-    f.session.SetResults({ P("/work/old/thing"), P("/work/github"), P("/home/mail") });
+    f.session.SetPathResults({ P("/work/old/thing"), P("/work/github"), P("/home/mail") });
 
     f.home.EditElsewhere("alice", "password1", [](core::Vault& v) { v.Remove(P("/work/old"), true); });
     const Grant grant = f.session.Ensure(sdk::Access::Read, 0);
@@ -254,7 +254,7 @@ TEST_CASE("results are $0 to $9, and a new list replaces only the slots it fills
     {
         paths.push_back(P("/p" + std::to_string(i)));
     }
-    f.session.SetResults(paths);
+    f.session.SetPathResults(paths);
     CHECK(f.session.Result(0) == "/p0");
     CHECK(f.session.Result(9) == "/p9");
     CHECK_FALSE(f.session.Result(10)); // only ten are kept
@@ -270,9 +270,9 @@ TEST_CASE("results are $0 to $9, and a new list replaces only the slots it fills
     CHECK_FALSE(f.session.ResultValue(4));
 
     // An empty list changes nothing; two paths replace two values.
-    f.session.SetResults({});
+    f.session.SetPathResults({});
     CHECK(f.session.Result(0) == "pw0");
-    f.session.SetResults({ P("/a"), P("/b") });
+    f.session.SetPathResults({ P("/a"), P("/b") });
     CHECK(f.session.Result(1) == "/b");
     CHECK(f.session.Result(2) == "pw2");
 
@@ -294,7 +294,7 @@ TEST_CASE("RevalidatePaths checks the paths against the vault in memory, for the
     CHECK_FALSE(f.session.RevalidatePaths()); // locked: nothing to check against
     Grant grant = f.session.Ensure(sdk::Access::Write, 0);
     f.session.SetCwd(P("/work/old"));
-    f.session.SetResults({ P("/work/old/thing"), P("/home/mail") });
+    f.session.SetPathResults({ P("/work/old/thing"), P("/home/mail") });
 
     grant.vault->GetVault().Remove(P("/work"), true);
     CHECK(f.session.RevalidatePaths());
@@ -350,7 +350,7 @@ TEST_CASE("Lock wipes the vault and the results but keeps the current group")
     f.home.CreateProfile("alice", "password1", FillWork);
     (void)f.session.Ensure(sdk::Access::Read, 0);
     f.session.SetCwd(P("/work"));
-    f.session.SetResults({ P("/work/github") });
+    f.session.SetPathResults({ P("/work/github") });
     const std::vector<std::string_view> values{ "secret" };
     f.session.SetValueResults(values);
 
@@ -429,7 +429,7 @@ TEST_CASE("the session's paths, scope and results")
     f.session.SetScope(P("/work/github"));
     CHECK(f.session.Scope() == P("/work/github"));
 
-    f.session.SetResults({ P("/a"), P("/b c") });
+    f.session.SetPathResults({ P("/a"), P("/b c") });
     CHECK(f.session.Result(0) == "/a");
     CHECK(f.session.Result(1) == "/b c");
     CHECK_FALSE(f.session.Result(2));

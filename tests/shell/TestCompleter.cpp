@@ -264,7 +264,7 @@ TEST_CASE("fields complete from the entry named before them, or the scope")
 
     // $N stands for its result.
     f.session.SetScope(std::nullopt);
-    f.session.SetResults({ P("/work/github") });
+    f.session.SetPathResults({ P("/work/github") });
     CHECK(f.Texts("cat $0 u") == Texts{ "user" });
 }
 

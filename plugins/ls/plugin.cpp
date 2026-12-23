@@ -99,7 +99,7 @@ public:
             }
             table.AddRow(std::move(row));
         }
-        session.SetResults(std::move(results));
+        session.SetPathResults(std::move(results));
         table.Print(ctx.GetConsole().Out());
         return sdk::ExitCode::Ok;
     }
