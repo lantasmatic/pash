@@ -16,14 +16,15 @@ Widths follow what wcwidth-based terminals (xterm, VTE, tmux) do, one code point
 - 1: everything else. Control characters are handled by the C++ code, not by the table.
 """
 
+from collections.abc import Iterable
 import re
 import sys
 
 RANGE = re.compile(r"^([0-9A-F]{4,6})(?:\.\.([0-9A-F]{4,6}))?\s*;\s*([A-Za-z_]+)")
 
 
-def read_ranges(path, wanted):
-    ranges = []
+def read_ranges(path: str, wanted: set[str]) -> list[tuple[int, int]]:
+    ranges: list[tuple[int, int]] = []
     with open(path, encoding="utf-8") as file:
         for line in file:
             match = RANGE.match(line)
@@ -34,8 +35,8 @@ def read_ranges(path, wanted):
     return ranges
 
 
-def merge(ranges):
-    merged = []
+def merge(ranges: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    merged: list[tuple[int, int]] = []
     for first, last in sorted(ranges):
         if merged and first <= merged[-1][1] + 1:
             merged[-1] = (merged[-1][0], max(merged[-1][1], last))
@@ -44,12 +45,14 @@ def merge(ranges):
     return merged
 
 
-def subtract(ranges, removed):
+def subtract(
+    ranges: Iterable[tuple[int, int]], removed: Iterable[tuple[int, int]]
+) -> list[tuple[int, int]]:
     """Remove every code point of `removed` from `ranges` (both merged)."""
-    points = set()
+    points: set[int] = set()
     for first, last in removed:
         points.update(range(first, last + 1))
-    result = []
+    result: list[tuple[int, int]] = []
     for first, last in ranges:
         start = None
         for cp in range(first, last + 1):
@@ -64,7 +67,7 @@ def subtract(ranges, removed):
     return result
 
 
-def emit(name, ranges):
+def emit(name: str, ranges: Iterable[tuple[int, int]]) -> str:
     lines = ["// clang-format off", f"inline constexpr CodepointRange {name}[] = {{"]
     for first, last in ranges:
         lines.append(f"    {{ 0x{first:04X}, 0x{last:04X} }},")
@@ -73,7 +76,7 @@ def emit(name, ranges):
     return "\n".join(lines)
 
 
-def main():
+def main() -> None:
     if len(sys.argv) != 5:
         sys.exit(__doc__)
     version, east_asian_width, general_category, emoji_data = sys.argv[1:]
@@ -85,7 +88,9 @@ def main():
 
     wide = read_ranges(east_asian_width, {"W", "F"})
     wide += read_ranges(emoji_data, {"Emoji_Presentation"})
-    wide = subtract(merge(wide), zero)  # zero width wins, e.g. the combining ideographic tone marks
+    wide = subtract(
+        merge(wide), zero
+    )  # zero width wins, e.g. the combining ideographic tone marks
 
     print(f"""/**
  * @file WidthTable.h
