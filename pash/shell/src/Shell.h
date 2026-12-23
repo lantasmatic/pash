@@ -105,6 +105,8 @@ public:
      */
     static std::string VersionText();
 
+    static constexpr char kDocumentationHint[] = "Read the documentation at https://lantasmatic.github.io/pash/";
+
     // ---------- for the built-ins; valid once Run() has set them up
 
     const CommandRegistry& Registry() const noexcept;

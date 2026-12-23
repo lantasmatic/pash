@@ -105,7 +105,8 @@ std::string Shell::VersionText()
     text += "  Monocypher " PASH_MONOCYPHER_VERSION "\n";
     text += "  nlohmann/json " PASH_DETAIL_STRINGIFY(NLOHMANN_JSON_VERSION_MAJOR) "." PASH_DETAIL_STRINGIFY(
         NLOHMANN_JSON_VERSION_MINOR) "." PASH_DETAIL_STRINGIFY(NLOHMANN_JSON_VERSION_PATCH) "\n";
-    text += "  PicoSHA2 " PASH_PICOSHA2_VERSION;
+    text += "  PicoSHA2 " PASH_PICOSHA2_VERSION "\n";
+    text += "\nCheck out the source code at: https://github.com/" PASH_GITHUB_REPOSITORY;
     return text;
 }
 
@@ -238,7 +239,9 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
 
     CLI::App root("PassBash: a light-weight cross-platform command-line password manager.", "pash");
     root.usage("pash [OPTIONS] COMMAND [ARGS...]");
-    root.footer("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.");
+    root.footer(
+        std::string("Run 'pash help' to list commands. Without a command, pash starts the interactive shell.\n\n") +
+        kDocumentationHint);
     root.allow_windows_style_options(false);
     root.formatter(std::make_shared<HelpFormatter>());
     // Stop at the first positional: everything from the command name on is handed to that command untouched.
