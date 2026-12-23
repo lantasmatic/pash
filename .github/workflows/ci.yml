@@ -53,6 +53,8 @@ jobs:
 
       - name: Test installer with Windows PowerShell 5.1
         if: runner.os == 'Windows' && matrix.preset == 'release'
+        # Keep the child process from inheriting PowerShell 7's module search path.
+        shell: powershell
         env:
           TEST_POWERSHELL: powershell.exe
         run: python3 tests/integration/install.py

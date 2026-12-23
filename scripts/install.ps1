@@ -37,6 +37,19 @@
         }
     }
 
+    # Some Windows PowerShell sessions cannot resolve Get-FileHash.
+    function Get-ArchiveHash($File) {
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        $stream = $null
+        try {
+            $stream = [IO.File]::OpenRead($File)
+            return [BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+        } finally {
+            if ($stream) { $stream.Dispose() }
+            $sha256.Dispose()
+        }
+    }
+
     function Show-Path {
         $exe = Join-Path $dest 'pash.exe'
         $found = Get-Command pash -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -110,7 +123,7 @@
         $zip = Join-Path $work $archive
         Say ">> Downloading $archive" Cyan
         Download "$repo/releases/download/v$version/$archive" $zip
-        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $groups[1].Value) {
+        if ((Get-ArchiveHash $zip) -ne $groups[1].Value) {
             throw 'SHA-256 checksum mismatch.'
         }
         Say '[OK] Verified checksum' Green
