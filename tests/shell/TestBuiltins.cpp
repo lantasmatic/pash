@@ -808,8 +808,8 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     hooks.spawn = [&](const platform::SpawnSpec& spec) {
         ++requests;
         CHECK(spec.argv.back() == "https://api.github.com/repos/" PASH_GITHUB_REPOSITORY "/releases/latest");
-        spec.output->Append(
-            R"({"draft":false,"prerelease":false,"tag_name":"v999.0.1","assets":[],"body":"new\r\nlines\u001b[31m"})");
+        spec.output->Append(R"({"draft":false,"prerelease":false,"tag_name":"v999.0.1","assets":[],)"
+                            R"("body":"## Changes\r\n* **New** lines\u001b[31m"})");
         return platform::SpawnResult{ 0 };
     };
     ShellFixture f({}, {}, false, hooks);
@@ -819,9 +819,11 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     CHECK(f.Run({ "update", "--check" }) == sdk::ExitCode::Ok);
     CHECK(requests == 1);
     CHECK(Contains(f.Out(), "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/tag/v999.0.1"));
-    CHECK(Contains(f.Out(), "new\nlines"));
+    CHECK(Contains(f.Out(), "Release notes\n\nChanges\n  • New lines^[[31m\n\n"));
     CHECK_FALSE(Contains(f.Out(), "\033"));
+    f.ClearOutput();
     CHECK(f.Repl("update") == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "Changes\n  • New lines^[[31m"));
     CHECK(Contains(f.Out(), "outside the interactive shell"));
     CHECK(requests == 2);
 }

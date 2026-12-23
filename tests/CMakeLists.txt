@@ -192,8 +192,8 @@ pash_add_cli_test(help-color-without-symbols ARGS --color always help EXPECT_COD
                   REJECT_STDOUT "\\(exit\\)")
 pash_add_cli_test(help-of-unknown ARGS help nope EXPECT_CODE 2 EXPECT_STDERR "unknown command 'nope'")
 
-# Author and copyright: under the version, never in the help
-set(pash_copyright_line "^Copyright \\(C\\) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}$")
+# Author and copyright: beside the version, never in the help
+set(pash_copyright_line "^pash ${PROJECT_VERSION} Copyright \\(C\\) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}$")
 pash_add_cli_test(version-flag-copyright ARGS -V EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
 pash_add_cli_test(version-command-copyright ARGS version EXPECT_CODE 0 EXPECT_STDOUT "${pash_copyright_line}")
 pash_add_cli_test(global-help-no-copyright ARGS --help EXPECT_CODE 0 REJECT_STDOUT "Copyright")

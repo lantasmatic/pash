@@ -1,16 +1,68 @@
 #include "BuildConfig.h"
 #include "update/Package.h"
 #include "update/Release.h"
+#include "update/ReleaseNotes.h"
 
 #include <pash/console/Secret.h>
+#include <pash/console/Style.h>
+#include <pash/console/Text.h>
 
 #include <doctest/doctest.h>
 
+#include <sstream>
 #include <string>
 #include <string_view>
 
 using namespace pash::update;
 namespace platform = pash::shell::platform;
+namespace console = pash::console;
+
+TEST_CASE("release notes render GitHub headings, bullets and changelog links with or without color")
+{
+    constexpr std::string_view notes =
+        "\n## What's Changed\n"
+        "* Add auto-update feature by @lantasmatic in https://github.com/lantasmatic/pash/pull/16\n\n\n"
+        "**Full Changelog**: https://github.com/lantasmatic/pash/compare/v1.2.2...v1.3.1\n";
+    std::ostringstream plain;
+    RenderReleaseNotes(plain, notes);
+    CHECK(plain.str() ==
+          "What's Changed\n"
+          "  • Add auto-update feature by @lantasmatic in https://github.com/lantasmatic/pash/pull/16\n\n"
+          "Full Changelog: https://github.com/lantasmatic/pash/compare/v1.2.2...v1.3.1");
+
+    std::ostringstream styled;
+    constexpr auto depth = console::ColorDepth::Basic;
+    console::EnableColor(styled, depth);
+    RenderReleaseNotes(styled, notes);
+    CHECK(console::StripEscapes(styled.str()) == plain.str());
+    CHECK(styled.str().starts_with(console::Paint("What's Changed", console::styles::Selected, depth)));
+    CHECK(styled.str().find(console::Paint("Full Changelog", console::styles::Strong, depth)) != std::string::npos);
+    const std::string url =
+        console::Paint("https://github.com/lantasmatic/pash/pull/16", console::styles::Hint.Underline(), depth);
+    CHECK(styled.str().find(url) != std::string::npos);
+}
+
+TEST_CASE("release notes keep inline code literal and link destinations visible")
+{
+    std::ostringstream out;
+    RenderReleaseNotes(out, "# 更新\n- Try **pash** `cat **name**`\n+ See [docs](https://example.org)\n"
+                            " \t\n\n###### More\nhttp://example.org");
+    CHECK(out.str() ==
+          "更新\n  • Try pash cat **name**\n  • See docs (https://example.org)\n\nMore\nhttp://example.org");
+}
+
+TEST_CASE("release notes leave unmatched markers alone and escape controls inside Markdown")
+{
+    std::ostringstream out;
+    RenderReleaseNotes(out, "####### Too deep\n**unclosed\n`unfinished\n[broken](url\n"
+                            "**bad\x1b[31m** [link](https://example.org/\x07)");
+    CHECK(out.str() ==
+          "####### Too deep\n**unclosed\n`unfinished\n[broken](url\nbad^[[31m link (https://example.org/^G)");
+
+    std::ostringstream empty;
+    RenderReleaseNotes(empty, " \n\t\n");
+    CHECK(empty.str() == "No release notes provided.");
+}
 
 TEST_CASE("stable releases compare numerically and reject malformed tags")
 {

@@ -7,6 +7,7 @@
 #include "platform/Platform.h"
 #include "update/Package.h"
 #include "update/Release.h"
+#include "update/ReleaseNotes.h"
 
 #include <pash/console/Progress.h>
 #include <pash/console/Text.h>
@@ -147,8 +148,8 @@ ExitCode OfferUpdate(sdk::Context& ctx, const platform::Spawner& spawn, const up
         const std::filesystem::path root = platform::ExecutablePath().parent_path();
         if (!CanUpdate(root))
         {
-            ctx.GetConsole().Out()
-                << "Only official portable releases can self-update. Upgrade manually using the link above.\n";
+            ctx.GetConsole().Out() << "Only official portable releases can self-update. Checkout the repo to perform "
+                                      "manual upgrade from source.\n";
             return ExitCode::Ok;
         }
         CheckAssets(release, url);
@@ -191,11 +192,13 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     }
 
     const std::string url = "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/tag/v" + release.version;
-    out << "Update available: pash " PASH_VERSION " -> " << release.version << "\n\nRelease notes\n"
-        << (release.notes.empty() ? "No release notes provided." : console::EscapeControls(release.notes, true))
-        << "\n\n"
-        << url << '\n'
-        << std::flush;
+    out << "Update available: pash " PASH_VERSION " -> " << release.version;
+    out << "\n\nCheckout " << url << " for details.";
+
+    out << "\n\nRelease notes:\n\n";
+    update::RenderReleaseNotes(out, release.notes);
+    out << "\n\n" << std::flush;
+
     if (args.Flag("check"))
     {
         return ExitCode::Ok;
@@ -205,6 +208,7 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         out << "Run 'pash update' outside the interactive shell to install.\n";
         return ExitCode::Ok;
     }
+
     return OfferUpdate(ctx, spawn, release, url);
 }
 

@@ -2369,7 +2369,9 @@ The suites also pass, with no reports on any loading, rejection or unload path, 
   already exists. A tag with a `-` (`v1.2.0-rc1`) becomes a pre-release of `1.2.0`.
 
 **Self-update.** The shell uses curl over HTTPS to read GitHub's latest stable release.
-It compares the numeric tag with the compiled version and displays escaped release notes.
+It compares the numeric tag with the compiled version and escapes terminal controls in the
+release notes before rendering headings, bullets, bold text, inline code and links.
+The renderer keeps URLs visible and respects the console's color policy.
 Only confirmed portable updates fetch assets. The shell verifies an Ed25519 signature
 using Monocypher and the embedded key, checks the exact target, size and SHA-256, then
 streams individual members from tar into a private staging directory. Archive names
