@@ -96,6 +96,10 @@ jobs:
       - name: Test portable upgrade and rollback
         run: python3 tests/integration/update.py "${{ runner.temp }}/check/${{ steps.name.outputs.package }}" "${{ steps.name.outputs.version }}"
 
+      - name: Test installer against the stable release archive
+        if: "!contains(steps.name.outputs.version, '-')"
+        run: python3 tests/integration/install.py dist/${{ steps.name.outputs.package }}.*
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.name.outputs.package }}

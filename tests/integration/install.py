@@ -1,0 +1,138 @@
+"""Run the piped installers offline against a fixture or a packaged stable release."""
+
+import hashlib
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+
+WINDOWS = os.name == "nt"
+SYSTEM = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
+ARCH = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine().lower()]
+EXE = "pash.exe" if WINDOWS else "pash"
+EXT = ".zip" if WINDOWS else ".tar.gz"
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / ("install.ps1" if WINDOWS else "install.sh")
+
+# Replace only the network transport. Match the full URL including the pinned tag.
+PS_MOCK = """
+$ErrorActionPreference = 'Stop'
+function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
+    $base = 'https://github.com/lantasmatic/pash/releases'
+    if ($Uri -eq "$base/latest/download/SHA256SUMS") {
+        Copy-Item -LiteralPath "$env:FIXTURE/SHA256SUMS" -Destination $OutFile
+    } elseif ($Uri -eq "$base/download/v$env:VERSION/$env:ARCHIVE") {
+        Copy-Item -LiteralPath "$env:FIXTURE/$env:ARCHIVE" -Destination $OutFile
+    } else { throw "Unexpected URL $Uri" }
+}
+$script = Get-Content -Raw -LiteralPath $env:INSTALL_SCRIPT
+if ($env:DEST) { & ([scriptblock]::Create($script)) -InstallDir $env:DEST }
+else { $script | Invoke-Expression }
+"""
+SH_MOCK = b"""
+curl() {
+    while [ "$1" != -o ]; do shift; done
+    base=https://github.com/lantasmatic/pash/releases
+    case $3 in
+        "$base/latest/download/SHA256SUMS") cp "$FIXTURE/SHA256SUMS" "$2" ;;
+        "$base/download/v$VERSION/$ARCHIVE") cp "$FIXTURE/$ARCHIVE" "$2" ;;
+        *) return 1 ;;
+    esac
+}
+"""
+
+
+def test(work, release):
+    fixture = work / "fixtures"
+    fixture.mkdir()
+    version = release.name.split("-")[1] if release else "1.2.3"
+    package = f"pash-{version}-{SYSTEM}-{ARCH}"
+    archive = fixture / (package + EXT)
+    if release:
+        shutil.copyfile(release, archive)
+    else:
+        root = fixture / package
+        root.mkdir()
+        (root / EXE).write_text("fixture")
+        (root / EXE).chmod(0o755)
+        (root / "pash-files.txt").write_text(package + "\n")
+        shutil.make_archive(str(root), "zip" if WINDOWS else "gztar", fixture, package)
+
+    sums = fixture / "SHA256SUMS"
+    checksum = hashlib.sha256(archive.read_bytes()).hexdigest()
+    sums.write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
+
+    def run(dest, success, prepend=(), shell="/bin/zsh", answers=None, color=False):
+        env = dict(os.environ, FIXTURE=str(fixture), VERSION=version, ARCHIVE=archive.name,
+                   INSTALL_SCRIPT=str(SCRIPT), DEST=dest, SHELL=shell, NO_COLOR="1",
+                   PATH=os.pathsep.join([*map(str, prepend), os.environ["PATH"]]))
+        if color:
+            env.update(TERM="xterm", NO_COLOR="")
+        if WINDOWS:
+            cmd = [os.environ.get("TEST_POWERSHELL", "pwsh"), "-NoProfile", "-NonInteractive", "-Command", PS_MOCK]
+            data = b""
+        else:
+            cmd = ["sh", "-s", "--"] + ([dest] if dest else [])
+            data = SH_MOCK + SCRIPT.read_bytes()
+        if answers is None:
+            result = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    cwd=work, env=env, start_new_session=not WINDOWS, timeout=60)
+            output = result.stdout.decode(errors="replace")
+            ok = result.returncode == 0
+        else:
+            import pty
+            pid, fd = pty.fork()
+            if not pid:
+                os.chdir(work)
+                os.execvpe("sh", ["sh", "-c", 'cat "$FIXTURE/piped.sh" | sh'], env)
+            os.write(fd, answers)
+            output = ""
+            try:
+                while chunk := os.read(fd, 4096):
+                    output += chunk.decode(errors="replace")
+            except OSError:
+                pass  # Linux signals the end of a PTY with EIO.
+            finally:
+                os.close(fd)
+            ok = os.waitpid(pid, 0)[1] == 0
+        assert ok == success, output
+        assert ("\033[" in output) == color, output
+        assert not list(work.glob(".pash-install.*")), output
+        return output
+
+    assert "terminal" in run("", False).lower()
+    target = work / "portable user's copy"
+    target.mkdir()
+    output = run(target.name + os.sep, True)
+    assert "PATH" in output and "user''s" in output.replace("'\\''", "''"), output
+    assert (target / EXE).is_file() and (target / "pash-files.txt").is_file()
+    if release:
+        subprocess.run([target / EXE, "--version"], check=True)
+        assert b"git" in subprocess.check_output([target / EXE, "plugins"])
+    assert "pash update" in run(target.name, False)
+    assert "not empty" in run(fixture.name, False)
+    assert "on PATH. Run" in run("visible", True, [work / "visible"])
+    assert "takes precedence" in run("shadowed", True, [target], shell="/bin/bash")
+    if not WINDOWS:
+        (fixture / "piped.sh").write_bytes(SH_MOCK + SCRIPT.read_bytes())
+        assert ".zshrc" in run("", True, answers=b"\n", color=True)
+        assert (work / "pash" / EXE).is_file()
+        assert "fish_add_path" in run("", True, shell="fish", answers=b"y\ncustom path\n")
+        assert (work / "custom path" / EXE).is_file()
+
+    archive.write_bytes(b"bad archive")
+    assert "checksum mismatch" in run("bad", False)
+    sums.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
+    run("bad", False)
+    archive.unlink()
+    assert "download" in run("bad", False)
+    sums.write_text("")
+    assert "No unique release" in run("bad", False)
+    assert not (work / "bad").exists()
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        test(Path(tmp).resolve(), Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None)

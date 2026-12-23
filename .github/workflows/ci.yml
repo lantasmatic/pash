@@ -45,6 +45,18 @@ jobs:
         if: matrix.config.packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.config.packages }}
 
+      # Windows runs the same suite twice to cover PowerShell 7 (pwsh) by default
+      # and Windows PowerShell 5.1 (powershell.exe) via TEST_POWERSHELL.
+      - name: Test portable installer
+        if: matrix.preset == 'release' && !matrix.config.packages
+        run: python3 tests/integration/install.py
+
+      - name: Test installer with Windows PowerShell 5.1
+        if: runner.os == 'Windows' && matrix.preset == 'release'
+        env:
+          TEST_POWERSHELL: powershell.exe
+        run: python3 tests/integration/install.py
+
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
 
