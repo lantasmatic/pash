@@ -38,7 +38,7 @@ struct SessionSettings
 {
     std::optional<std::string> user;           ///< -u, --user
     std::optional<std::string> userVariable;   ///< PASH_USER
-    std::optional<std::string> defaultProfile; ///< default-profile in pash.conf
+    std::optional<std::string> defaultProfile; ///< default-profile in .pash.conf
 };
 
 /**

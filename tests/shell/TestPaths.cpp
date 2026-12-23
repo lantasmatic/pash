@@ -94,5 +94,35 @@ TEST_CASE("the files under the home")
     const std::filesystem::path home = "/h";
     CHECK(VaultRoot(home) == std::filesystem::path("/h") / "vault");
     CHECK(UserPluginDir(home) == std::filesystem::path("/h") / "plugins");
-    CHECK(ConfigFile(home) == std::filesystem::path("/h") / "pash.conf");
+    CHECK(ConfigFile(home) == std::filesystem::path("/h") / ".pash.conf");
+}
+
+TEST_CASE("the user configuration is independent of the data home")
+{
+    tests::TempDir dir;
+    const auto env = Environment({ { "HOME", dir.Path().string() },
+                                   { "USERPROFILE", dir.Path().string() },
+                                   { "PASH_HOME", (dir / "data").string() } });
+    const auto user = platform::UserHome(env);
+    REQUIRE(user);
+    CHECK(ConfigFile(*user) == dir / ".pash.conf");
+    CHECK(ExpandHome("~/My Data", *user) == dir / "My Data");
+    CHECK(ExpandHome("My Data", *user) == dir / "My Data");
+    CHECK(ExpandHome("~", *user) == *user);
+    CHECK(ExpandHome(dir.Path().string(), dir / "other") == dir.Path());
+}
+
+TEST_CASE("default-home overrides only the OS fallback")
+{
+    tests::TempDir dir;
+    const auto path = dir / "sub/../configured/";
+    const auto env = Environment({ { "PASH_HOME", (dir / "data").string() } });
+    const auto empty = Environment({});
+    const auto configured = ResolveHome({}, empty, dir.Path(), path);
+    CHECK(configured.source == HomeSource::Config);
+    CHECK(configured.directory == dir / "configured");
+    std::filesystem::create_directory(dir / "vault");
+    CHECK(ResolveHome({}, empty, dir.Path(), path).source == HomeSource::Portable);
+    CHECK(ResolveHome({}, env, dir.Path(), path).source == HomeSource::Environment);
+    CHECK(ResolveHome(dir / "chosen", env, dir.Path(), path).source == HomeSource::Option);
 }

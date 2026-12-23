@@ -17,4 +17,4 @@ Each subdirectory builds one loadable command. The shell provides built-ins such
 | [`generate`](generate/README.md) | `generate [-l N] [-n N] [--set [ENTRY] FIELD] [...]`: random passwords, shown, copied or stored |
 | [`git`](git/README.md) | `git init\|clone\|remote\|status\|log\|commit\|sync\|merge`: share the encrypted vault through a git remote, merging two devices' changes entry by entry |
 
-Each directory has its own `CMakeLists.txt`, and `-DPASH_PLUGINS="ls;cat"` builds only those. A plugin's tests live in `tests/commands/Test<Plugin>.cpp`. A plugin's settings are `<plugin>.<name>` keys of `pash.conf`, described in its help and by `config --keys`. Follow [Write and test a plugin](../docs/DEVELOPMENT.md#write-and-test-a-plugin) for a complete example.
+Each directory has its own `CMakeLists.txt`, and `-DPASH_PLUGINS="ls;cat"` builds only those. A plugin's tests live in `tests/commands/Test<Plugin>.cpp`. A plugin's settings are `<plugin>.<name>` keys of `.pash.conf`, described in its help and by `config --keys`. Follow [Write and test a plugin](../docs/DEVELOPMENT.md#write-and-test-a-plugin) for a complete example.

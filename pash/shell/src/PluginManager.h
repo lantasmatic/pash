@@ -28,7 +28,7 @@ enum class PluginStatus
     Rejected,  ///< Refused by the handshake (version or ABI mismatch).
     Failed,    ///< Could not be loaded, instantiated or registered.
     Untrusted, ///< Failed the trust check and was never opened.
-    Disabled,  ///< Listed in `disabled-plugins` in pash.conf, and never opened.
+    Disabled,  ///< Listed in `disabled-plugins` in .pash.conf, and never opened.
 };
 
 std::string_view ToString(PluginStatus status) noexcept;

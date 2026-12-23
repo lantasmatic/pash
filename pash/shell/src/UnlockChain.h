@@ -114,7 +114,7 @@ private:
 using platform::Spawner;
 
 /**
- * @brief `password-command` in pash.conf: its standard output, without the final line break, is the password.
+ * @brief `password-command` in .pash.conf: its standard output, without the final line break, is the password.
  * @details Split into words like a REPL line (no `$N`) and run directly, never through a shell, with PASH_PROFILE
  * set to the profile, so one command can serve several profiles. Not used for new passwords. Failures are warnings:
  * the chain moves on to the next source.

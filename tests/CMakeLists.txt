@@ -330,9 +330,9 @@ pash_add_cli_test(home-from-environment ARGS -v help EXPECT_CODE 0 EXPECT_STDERR
 pash_add_cli_test(home-from-option ARGS -v --home "${PASH_TEST_HOMES}/elsewhere" help EXPECT_CODE 0
                   EXPECT_STDERR "data home: .*elsewhere \\(--home\\)")
 
-# pash.conf
+# .pash.conf
 pash_add_cli_test(config-warning ARGS help EXPECT_CODE 0 CONFIG "colour = never"
-                  EXPECT_STDERR "pash.conf:1: unknown key 'colour'")
+                  EXPECT_STDERR ".pash.conf:1: unknown key 'colour'")
 pash_add_cli_test(config-warning-quiet ARGS -q help EXPECT_CODE 0 CONFIG "colour = never" REJECT_STDERR "colour")
 pash_add_cli_test(config-color ARGS helo EXPECT_CODE 2 CONFIG "color = always" EXPECT_STDERR "\\[[0-9]+m")
 pash_add_cli_test(config-color-overridden ARGS --color never helo EXPECT_CODE 2 CONFIG "color = always"
@@ -342,6 +342,8 @@ pash_add_cli_test(config-disabled-plugin ARGS plugins EXPECT_CODE 0 CONFIG "disa
 pash_add_cli_test(config-disabled-plugin-gone ARGS test-echo hi EXPECT_CODE 2 CONFIG "disabled-plugins = test-good"
                   EXPECT_STDERR "unknown command" WITH_TEST_PLUGINS)
 # The config command
+pash_add_cli_test(config-home ARGS --home "${PASH_TEST_HOMES}/chosen" config --home EXPECT_CODE 0
+                  CONFIG "default-home = other" EXPECT_STDOUT "chosen$")
 pash_add_cli_test(config-get ARGS config auto-lock EXPECT_CODE 0 CONFIG "auto-lock = 7" EXPECT_STDOUT "^7$")
 pash_add_cli_test(config-get-default ARGS config clipboard-clear EXPECT_CODE 0 EXPECT_STDOUT "^30$")
 pash_add_cli_test(config-list ARGS config EXPECT_CODE 0 CONFIG "color = never"

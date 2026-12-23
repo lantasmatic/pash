@@ -272,13 +272,13 @@ TEST_CASE("config checks cat.results; one written by hand that is not a boolean 
     CommandFixture f(FillVault);
     CHECK(f.Run({ "config", "cat.results", "sometimes" }) == sdk::ExitCode::Usage);
     CHECK(f.Err().find("pash: config: cat.results must be true or false") != std::string::npos);
-    CHECK_FALSE(std::filesystem::exists(f.home.dir / "pash.conf"));
+    CHECK_FALSE(std::filesystem::exists(f.home.dir / ".pash.conf"));
 
-    std::ofstream(f.home.dir / "pash.conf") << "cat.results = sometimes\n";
+    std::ofstream(f.home.dir / ".pash.conf") << "cat.results = sometimes\n";
     (void)f.shell.ReloadConfig();
     f.ClearOutput();
     CHECK(f.Repl("cat /work/github") == sdk::ExitCode::Ok);
-    CHECK(f.Err().find("pash.conf: cat.results = 'sometimes' is not true or false; false applies") !=
+    CHECK(f.Err().find(".pash.conf: cat.results = 'sometimes' is not true or false; false applies") !=
           std::string::npos);
     CHECK_FALSE(f.shell.GetSession().ResultValue(0));
     // A one-shot cat never reads it.
@@ -291,7 +291,7 @@ TEST_CASE("cat documents its setting, and config knows it")
 {
     CommandFixture f;
     CHECK(f.Run({ "cat", "--help" }) == sdk::ExitCode::Ok);
-    CHECK(f.Out().find("SETTINGS (pash.conf; change them with 'config'):\n"
+    CHECK(f.Out().find("SETTINGS (.pash.conf; change them with 'config'):\n"
                        "  cat.results [false]             true or false.") != std::string::npos);
     f.ClearOutput();
     CHECK(f.Run({ "help", "cat" }) == sdk::ExitCode::Ok);

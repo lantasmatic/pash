@@ -30,11 +30,12 @@ bool AnyContains(const std::vector<std::string>& lines, std::string_view text)
 
 } // namespace
 
-TEST_CASE("an empty pash.conf gives the defaults")
+TEST_CASE("an empty .pash.conf gives the defaults")
 {
     std::vector<std::string> warnings;
-    const Config config = ParseConfig("", "pash.conf", warnings);
+    const Config config = ParseConfig("", ".pash.conf", warnings);
     CHECK(warnings.empty());
+    CHECK_FALSE(config.defaultHome);
     CHECK_FALSE(config.defaultProfile);
     CHECK_FALSE(config.color);
     CHECK(config.autoLock == std::chrono::minutes(10));
@@ -46,11 +47,12 @@ TEST_CASE("an empty pash.conf gives the defaults")
     CHECK(config.disabledPlugins.empty());
 }
 
-TEST_CASE("pash.conf sets every known key")
+TEST_CASE(".pash.conf sets every known key")
 {
     std::vector<std::string> warnings;
     const Config config = ParseConfig("# settings\n"
                                       "\n"
+                                      "default-home = ~/My Data\n"
                                       "default-profile = alice\n"
                                       "  color=never  \n"
                                       "auto-lock = 0\r\n"
@@ -60,8 +62,9 @@ TEST_CASE("pash.conf sets every known key")
                                       "banner = off\n"
                                       "allow-user-plugins = yes\n"
                                       "disabled-plugins = git, archive,,\n",
-                                      "pash.conf", warnings);
+                                      ".pash.conf", warnings);
     CHECK(warnings.empty());
+    CHECK(config.defaultHome == "~/My Data");
     CHECK(config.defaultProfile == "alice");
     CHECK(config.color == "never");
     CHECK(config.autoLock == std::chrono::minutes(0));
@@ -74,7 +77,7 @@ TEST_CASE("pash.conf sets every known key")
     CHECK(config.disabledPlugins == std::vector<std::string>{ "git", "archive" });
 }
 
-TEST_CASE("mistakes in pash.conf are warnings with line numbers, never errors")
+TEST_CASE("mistakes in .pash.conf are warnings with line numbers, never errors")
 {
     std::vector<std::string> warnings;
     const Config config = ParseConfig("colour = never\n"
@@ -86,36 +89,37 @@ TEST_CASE("mistakes in pash.conf are warnings with line numbers, never errors")
                                       "unlock-at-start = sometimes\n"
                                       "default-profile = bad name\n"
                                       "just words\n",
-                                      "pash.conf", warnings);
+                                      ".pash.conf", warnings);
     CHECK(warnings.size() == 10);
-    CHECK(AnyContains(warnings, "pash.conf:1: unknown key 'colour'"));
-    CHECK(AnyContains(warnings, "pash.conf:2: color must be"));
-    CHECK(AnyContains(warnings, "pash.conf:3: auto-lock must be"));
-    CHECK(AnyContains(warnings, "pash.conf:4: 'auto-lock' is set again"));
-    CHECK(AnyContains(warnings, "pash.conf:5: clipboard-clear must be"));
-    CHECK(AnyContains(warnings, "pash.conf:6: allow-user-plugins must be"));
-    CHECK(AnyContains(warnings, "pash.conf:7: unlock-at-start must be true or false"));
-    CHECK(AnyContains(warnings, "pash.conf:8: default-profile must be a valid profile name"));
-    CHECK(AnyContains(warnings, "pash.conf:9: expected 'key = value'"));
+    CHECK(AnyContains(warnings, ".pash.conf:1: unknown key 'colour'"));
+    CHECK(AnyContains(warnings, ".pash.conf:2: color must be"));
+    CHECK(AnyContains(warnings, ".pash.conf:3: auto-lock must be"));
+    CHECK(AnyContains(warnings, ".pash.conf:4: 'auto-lock' is set again"));
+    CHECK(AnyContains(warnings, ".pash.conf:5: clipboard-clear must be"));
+    CHECK(AnyContains(warnings, ".pash.conf:6: allow-user-plugins must be"));
+    CHECK(AnyContains(warnings, ".pash.conf:7: unlock-at-start must be true or false"));
+    CHECK(AnyContains(warnings, ".pash.conf:8: default-profile must be a valid profile name"));
+    CHECK(AnyContains(warnings, ".pash.conf:9: expected 'key = value'"));
     // Bad values leave the defaults in place.
     CHECK_FALSE(config.color);
     CHECK(config.autoLock == std::chrono::minutes(10));
     CHECK_FALSE(config.allowUserPlugins);
+    CHECK_FALSE(config.defaultHome);
     CHECK_FALSE(config.defaultProfile);
 }
 
 TEST_CASE("a repeated key keeps the last value")
 {
     std::vector<std::string> warnings;
-    const Config config = ParseConfig("color = always\ncolor = never\n", "pash.conf", warnings);
+    const Config config = ParseConfig("color = always\ncolor = never\n", ".pash.conf", warnings);
     CHECK(config.color == "never");
     CHECK(warnings.size() == 1);
 }
 
-TEST_CASE("control characters in pash.conf are escaped in warnings")
+TEST_CASE("control characters in .pash.conf are escaped in warnings")
 {
     std::vector<std::string> warnings;
-    (void)ParseConfig("bad\x1b[31mkey = 1\n", "pash.conf", warnings);
+    (void)ParseConfig("bad\x1b[31mkey = 1\n", ".pash.conf", warnings);
     REQUIRE(warnings.size() == 1);
     CHECK(warnings[0].find('\x1b') == std::string::npos);
 }
@@ -124,14 +128,14 @@ TEST_CASE("LoadConfig reads a file, and a missing file is not a problem")
 {
     pash::tests::TempDir dir;
     std::vector<std::string> warnings;
-    CHECK_FALSE(LoadConfig(dir / "pash.conf", warnings).color);
+    CHECK_FALSE(LoadConfig(dir / ".pash.conf", warnings).color);
     CHECK(warnings.empty());
 
-    pash::tests::WriteFile(dir / "pash.conf", "color = always\nnope = 1\n");
-    const Config config = LoadConfig(dir / "pash.conf", warnings);
+    pash::tests::WriteFile(dir / ".pash.conf", "color = always\nnope = 1\n");
+    const Config config = LoadConfig(dir / ".pash.conf", warnings);
     CHECK(config.color == "always");
     REQUIRE(warnings.size() == 1);
-    CHECK(warnings[0] == "pash.conf:2: unknown key 'nope'");
+    CHECK(warnings[0] == ".pash.conf:2: unknown key 'nope'");
 }
 
 TEST_CASE("EditConfigText changes one key and keeps every other byte")
@@ -180,10 +184,10 @@ TEST_CASE("a key with a dot belongs to a plugin, and is kept as written, uncheck
                                       "  git.remote.url =  https://example.com/x.git  \n"
                                       "Odd.Key=\n"
                                       "cat.results = yes\n",
-                                      "pash.conf", warnings);
+                                      ".pash.conf", warnings);
     // Only the repetition is a warning: what a plugin setting says is the plugin's business.
     REQUIRE(warnings.size() == 1);
-    CHECK(AnyContains(warnings, "pash.conf:4: 'cat.results' is set again"));
+    CHECK(AnyContains(warnings, ".pash.conf:4: 'cat.results' is set again"));
     CHECK(config.values.size() == 3);
     CHECK(config.values.at("cat.results") == "yes");
     CHECK(config.values.at("git.remote.url") == "https://example.com/x.git");
@@ -245,7 +249,7 @@ TEST_CASE("CheckConfigValue takes a value exactly as ParseConfig would")
     CHECK(check("color", "never\x1b[31m").find("one line") != std::string::npos);
 }
 
-TEST_CASE("every key is described, and its value shown as pash.conf would hold it")
+TEST_CASE("every key is described, and its value shown as .pash.conf would hold it")
 {
     for (const ConfigKey& key : ConfigKeys())
     {
@@ -253,7 +257,7 @@ TEST_CASE("every key is described, and its value shown as pash.conf would hold i
         CHECK(FindConfigKey(key.setting.key) == &key);
         CHECK_FALSE(key.setting.help.empty());
         CHECK(key.store);
-        // The default is a value pash.conf accepts, and storing it changes nothing: it is what an empty pash.conf
+        // The default is a value .pash.conf accepts, and storing it changes nothing: it is what an empty .pash.conf
         // gives.
         CHECK(CheckConfigValue(key, key.setting.defaultValue).empty());
         Config stored;
@@ -266,7 +270,7 @@ TEST_CASE("every key is described, and its value shown as pash.conf would hold i
     }
     CHECK_FALSE(FindConfigKey("colour"));
 
-    // A value is shown as pash.conf has it; a bad one leaves the default.
+    // A value is shown as .pash.conf has it; a bad one leaves the default.
     std::vector<std::string> warnings;
     const Config config =
         ParseConfig("auto-lock = 3\ndisabled-plugins = a, b\nunlock-at-start = on\ncolor = pink\n", "x", warnings);
@@ -280,7 +284,7 @@ TEST_CASE("every key is described, and its value shown as pash.conf would hold i
 TEST_CASE("ReadConfigText: nothing for a missing file, the text otherwise")
 {
     pash::tests::TempDir dir;
-    CHECK_FALSE(ReadConfigText(dir / "pash.conf"));
-    pash::tests::WriteFile(dir / "pash.conf", "color = never\r\n");
-    CHECK(ReadConfigText(dir / "pash.conf") == "color = never\r\n");
+    CHECK_FALSE(ReadConfigText(dir / ".pash.conf"));
+    pash::tests::WriteFile(dir / ".pash.conf", "color = never\r\n");
+    CHECK(ReadConfigText(dir / ".pash.conf") == "color = never\r\n");
 }

@@ -8,8 +8,11 @@
 #include "platform/Platform.h"
 #include "update/Release.h"
 
+#include <pash/console/Error.h>
+#include <pash/console/Prompts.h>
 #include <pash/console/Style.h>
 #include <pash/console/Terminal.h>
+#include <pash/console/Text.h>
 #include <pash/sdk/Error.h>
 #include <pash/sdk/Version.h>
 
@@ -134,7 +137,7 @@ int Shell::Run(int argc, char** argv)
     return Execute();
 }
 
-std::optional<int> Shell::Initialize(int argc, char** argv, [[maybe_unused]] bool updateProbe)
+std::optional<int> Shell::Initialize(int argc, char** argv, bool updateProbe)
 {
     console::InitializeTerminal();
 
@@ -162,7 +165,7 @@ std::optional<int> Shell::Initialize(int argc, char** argv, [[maybe_unused]] boo
     {
         return stop;
     }
-    if (const auto stop = SetUp(_executable))
+    if (const auto stop = SetUp(_executable, updateProbe))
     {
         return stop;
     }
@@ -243,7 +246,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
     root.set_version_flag("-V,--version", VersionText(), "Show the version and exit");
     root.add_option("-u,--user", user, "Profile to use (else PASH_USER, default-profile, or the only profile)")
         ->type_name("PROFILE");
-    root.add_option("--home", home, "Data directory (else PASH_HOME, a portable vault/ next to pash, or the default)")
+    root.add_option("--home", home, "Data directory (else PASH_HOME, portable mode, default-home, or the OS default)")
         ->type_name("DIR");
     CLI::Option* passwordStdin = root.add_flag("--password-stdin", _options.passwordStdin,
                                                "Read the master password from the first line of stdin");
@@ -256,7 +259,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
                   "Answer yes to confirmations; needed for destructive commands without a "
                   "terminal");
     root.add_flag("-v,--verbose", _options.verbosity, "More diagnostics; -vv also shows the plugin loader's log");
-    root.add_flag("-q,--quiet", _options.quiet, "Do not show warnings about plugins and pash.conf, or notices");
+    root.add_flag("-q,--quiet", _options.quiet, "Do not show warnings about plugins and .pash.conf, or notices");
     // One directory per occurrence, repeatable. Without this a vector option is greedy and would swallow the command.
     root.add_option("--plugin-dir", _options.pluginDirs, "Also load plugins from this directory (for development)")
         ->type_name("DIR")
@@ -302,7 +305,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
         _options.passwordFd = passwordFd;
     }
 
-    // Until pash.conf is read, the command line decides alone.
+    // Until .pash.conf is read, the command line decides alone.
     _console.SetColorPolicy(ParseColorPolicy(_options.color));
 
     command = root.remaining();
@@ -321,20 +324,84 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
     return std::nullopt;
 }
 
-std::optional<int> Shell::SetUp(const std::filesystem::path& executable)
+void Shell::EnsureConfiguredHome()
 {
+    const auto& path = _home.directory;
+    std::error_code error;
+    const auto status = std::filesystem::status(path, error);
+    if (std::filesystem::is_directory(status))
+    {
+        return;
+    }
+    const auto utf8 = path.u8string();
+    const auto shown = console::EscapeControls(std::string(utf8.begin(), utf8.end()));
+    if (status.type() != std::filesystem::file_type::not_found)
+    {
+        throw sdk::Error(sdk::ExitCode::Error,
+                         "configured home '" + shown + "': " + (error ? error.message() : "not a directory"));
+    }
+
+    Warn("configured home directory '" + shown + "' does not exist");
+    if (!_options.yes && !console::Confirm(_console, "Create it now?", false))
+    {
+        throw sdk::Error(sdk::ExitCode::Error, "configured home was not created");
+    }
+    CreatePrivateDirectories(path);
+}
+
+std::optional<int> Shell::SetUp(const std::filesystem::path& executable, bool updateProbe)
+{
+    std::vector<std::string> warnings;
+    std::optional<std::filesystem::path> configured;
+    if (!updateProbe)
+    {
+        const auto userHome = _hooks ? _hooks->userHome : platform::UserHome(&platform::GetEnvironment);
+        if (userHome)
+        {
+            _configPath = ConfigFile(*userHome);
+            _config = LoadConfig(_configPath, warnings);
+            if (_config.defaultHome)
+            {
+                configured = ExpandHome(*_config.defaultHome, *userHome);
+            }
+        }
+    }
     try
     {
-        _home = ResolveHome(_options.home, &platform::GetEnvironment, executable.parent_path());
+        // In-process tests must not inherit PASH_HOME or portable mode from the test runner.
+        const auto env = [this](const char* name) { return _hooks ? std::nullopt : platform::GetEnvironment(name); };
+        _home =
+            ResolveHome(_options.home, env, _hooks ? std::filesystem::path{} : executable.parent_path(), configured);
+        // Keep 'config' available to repair a missing or invalid default-home.
+        if (_home.source == HomeSource::Config && (_command.empty() || _command.front() != "config"))
+        {
+            EnsureConfiguredHome();
+        }
     }
     catch (const sdk::Error& e)
     {
-        _console.Err() << "pash: " << e.what() << "\nhint: " << e.Hint() << '\n';
+        _console.Err() << "pash: " << e.what() << '\n';
+        if (!e.Hint().empty())
+        {
+            _console.Err() << "hint: " << e.Hint() << '\n';
+        }
         return static_cast<int>(e.Code());
     }
+    catch (const console::InterruptedError&)
+    {
+        return static_cast<int>(sdk::ExitCode::Interrupted);
+    }
+    catch (const console::NoTerminalError&)
+    {
+        _console.Err() << "pash: cannot confirm home creation without a terminal\nhint: pass --yes to confirm\n";
+        return static_cast<int>(sdk::ExitCode::NeedsInteraction);
+    }
+    catch (const std::exception& e)
+    {
+        _console.Err() << "pash: " << e.what() << '\n';
+        return static_cast<int>(sdk::ExitCode::Error);
+    }
 
-    std::vector<std::string> warnings;
-    _config = LoadConfig(ConfigFile(_home.directory), warnings);
     if (!_options.colorGiven && _config.color)
     {
         _console.SetColorPolicy(ParseColorPolicy(*_config.color));
@@ -554,6 +621,15 @@ const DataHome& Shell::Home() const noexcept
     return _home;
 }
 
+const std::filesystem::path& Shell::ConfigPath() const
+{
+    if (_configPath.empty())
+    {
+        throw sdk::Error(sdk::ExitCode::Error, "cannot find the user home directory for .pash.conf");
+    }
+    return _configPath;
+}
+
 const Config& Shell::Settings() const noexcept
 {
     return _config;
@@ -562,7 +638,7 @@ const Config& Shell::Settings() const noexcept
 std::vector<std::string> Shell::ReloadConfig()
 {
     std::vector<std::string> warnings;
-    _config = LoadConfig(ConfigFile(_home.directory), warnings);
+    _config = LoadConfig(ConfigPath(), warnings);
     if (!_options.colorGiven)
     {
         _console.SetColorPolicy(ParseColorPolicy(_config.color.value_or("auto")));

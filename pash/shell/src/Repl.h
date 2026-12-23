@@ -44,8 +44,8 @@ public:
 
     /**
      * @brief The interactive shell: print the banner, choose the profile and run lines until `exit` or Ctrl-D.
-     * @details The banner is left out with --quiet or `banner = false` in pash.conf. The vault is unlocked by the
-     * first command that needs it, or at once with `unlock-at-start = true` in pash.conf; then a wrong password or
+     * @details The banner is left out with --quiet or `banner = false` in .pash.conf. The vault is unlocked by the
+     * first command that needs it, or at once with `unlock-at-start = true` in .pash.conf; then a wrong password or
      * Ctrl-C at the prompt ends the shell.
      * @return pash's exit status.
      */

@@ -127,7 +127,7 @@ Git::Git(sdk::Context& ctx, std::filesystem::path directory, Scope scope, std::o
         const std::string shown = console::EscapeControls(program);
         throw sdk::Error(sdk::ExitCode::Error,
                          program == "git" ? "git is not installed, or not in PATH"
-                                          : "cannot find the git program '" + shown + "' (git.program in pash.conf)",
+                                          : "cannot find the git program '" + shown + "' (git.program in .pash.conf)",
                          "install git, or give its path: config git.program PATH");
     }
     _program = PathText(*found);

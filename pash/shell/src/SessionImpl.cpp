@@ -243,7 +243,7 @@ std::string SessionImpl::ResolveProfile() const
         throw sdk::Error(sdk::ExitCode::Error, "no profile found", "create one with 'pash profile create <name>'");
     }
     throw sdk::Error(sdk::ExitCode::Error, "which profile? There are several: " + _profiles.NameList(),
-                     "pass -u NAME, set PASH_USER, or set default-profile in pash.conf");
+                     "pass -u NAME, set PASH_USER, or set default-profile in .pash.conf");
 }
 
 std::optional<std::string> SessionImpl::RequestedProfile() const

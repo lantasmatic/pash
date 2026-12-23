@@ -50,6 +50,12 @@ struct TestHome
     tests::TempDir dir;
     ProfileStore profiles{ VaultRoot(dir.Path()) };
 
+    ShellHooks WithUserHome(ShellHooks hooks = {}) const
+    {
+        hooks.userHome = dir.Path();
+        return hooks;
+    }
+
     /**
      * @brief Create a profile with a vault, and optionally fill it.
      */

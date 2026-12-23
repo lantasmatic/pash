@@ -37,6 +37,9 @@ class Repl;
  */
 struct ShellHooks
 {
+    /// Isolate configuration from the account running the tests.
+    std::optional<std::filesystem::path> userHome;
+
     /// The directory of the bundled plugins; none means no bundled plugins.
     std::optional<std::filesystem::path> bundledPluginDir;
 
@@ -81,7 +84,7 @@ public:
     int Run(int argc, char** argv);
 
     /**
-     * @brief Parse the global options, resolve the data home, read pash.conf, build the session and load the plugins.
+     * @brief Parse the global options, read .pash.conf, resolve the data home, build the session and load the plugins.
      * @return An exit code if pash should stop already (help, version, a usage error).
      */
     std::optional<int> Initialize(int argc, char** argv, bool updateProbe = false);
@@ -117,12 +120,14 @@ public:
 
     const DataHome& Home() const noexcept;
 
+    const std::filesystem::path& ConfigPath() const;
+
     const Config& Settings() const noexcept;
 
     /**
-     * @brief Read pash.conf again, after `config` changed it, and apply what a running shell can: the color (unless
+     * @brief Read .pash.conf again, after `config` changed it, and apply what a running shell can: the color (unless
      * --color was given), auto-lock and clipboard-clear. The other keys take effect at the next start.
-     * @return The warnings about pash.conf.
+     * @return The warnings about .pash.conf.
      */
     std::vector<std::string> ReloadConfig();
 
@@ -167,10 +172,12 @@ private:
     std::optional<int> ParseOptions(int argc, char** argv, std::vector<std::string>& command);
 
     /**
-     * @brief Resolve the data home, read pash.conf, and build the session and the dispatcher.
+     * @brief Read .pash.conf, resolve the data home, and build the session and the dispatcher.
      * @return An exit code if pash cannot go on.
      */
-    std::optional<int> SetUp(const std::filesystem::path& executable);
+    std::optional<int> SetUp(const std::filesystem::path& executable, bool updateProbe);
+
+    void EnsureConfiguredHome();
 
     void LoadPlugins(const std::filesystem::path& executable);
 
@@ -197,6 +204,7 @@ private:
     ServicesImpl _services;
     std::unique_ptr<ClipboardImpl> _clipboard;
     GlobalOptions _options;
+    std::filesystem::path _configPath;
     DataHome _home;
     Config _config;
     std::unique_ptr<ProfileStore> _profiles;

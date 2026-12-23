@@ -78,6 +78,12 @@ const std::vector<ConfigKey>& Keys()
     using sdk::SettingDef;
     namespace check = sdk::check;
     static const std::vector<ConfigKey> keys = {
+        { .setting = SettingDef{ .key = "default-home",
+                                 .help = "Default data directory (relative paths start at your user home)",
+                                 .defaultValue = "",
+                                 .check = {} },
+          .live = false,
+          .store = [](Config& config, std::string_view value) { config.defaultHome = Optional(value); } },
         { .setting = SettingDef{ .key = "default-profile",
                                  .help = "Profile used when -u and PASH_USER are not given",
                                  .defaultValue = "",
