@@ -37,6 +37,7 @@ namespace pash::sdk
  * args.AddOccurrence("show");
  * command.Run(ctx, args);
  * @endcode
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Arguments
 {
@@ -69,6 +70,7 @@ public:
 
     /**
      * @brief Record one value of an option, a positional or the rest.
+     * @note Direct construction for tests bypasses command-line parsing. Use the shell fixture to test validation.
      */
     void AddValue(std::string_view name, std::string value);
 
@@ -90,12 +92,14 @@ public:
     std::size_t Count(std::string_view name) const;
 
     /**
-     * @brief The first value, else the default, else nothing. Valid while this object lives.
+     * @brief The first value, else the default, else nothing. The view borrows this object.
+     * Finish adding values before taking views and copy any non-secret text needed after dispatch.
      */
     std::optional<std::string_view> Get(std::string_view name) const;
 
     /**
      * @brief The first value, else the default, else `fallback`.
+     * @return A view into the arguments or the caller's fallback. Keep both alive while using it.
      */
     std::string_view GetOr(std::string_view name, std::string_view fallback) const;
 

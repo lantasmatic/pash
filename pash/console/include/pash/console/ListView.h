@@ -50,6 +50,7 @@ struct ListLine
  * - Suspend() erases the view, so that a prompt can ask in its place; the next NextKey() draws it again. The
  *   destructor erases it too.
  * - Needs a terminal with escape sequences: there is no way to redraw a list on any other.
+ * @ingroup console_api
  */
 class PASH_CONSOLE_API ListView
 {

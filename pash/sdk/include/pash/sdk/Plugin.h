@@ -18,16 +18,18 @@ namespace pash::sdk
 
 /**
  * @brief Static description of a plugin, shown by `pash plugins`.
+ * @ingroup sdk_api
  */
 struct PluginInfo
 {
-    std::string name;
-    std::string version;
-    std::string description;
+    std::string name;        ///< Plugin identifier, also the prefix for its settings.
+    std::string version;     ///< Display version. Compatibility is checked separately by PashHandshake.
+    std::string description; ///< Short explanation of the plugin's purpose.
 };
 
 /**
  * @brief Receives the commands of a plugin during Plugin::Register.
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Registrar
 {
@@ -45,14 +47,22 @@ public:
  * @details Export a plugin with PASH_EXPORT_PLUGIN. Plugins are loaded once at startup and never unloaded while pash
  * runs. A plugin must not have non-trivial globals or static registrars: they would run during dlopen, before the
  * handshake can reject the plugin (ARCHITECTURE.md §9.5).
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Plugin : public cloader::Loadable
 {
 public:
     ~Plugin() override; // key function: one vtable and typeinfo per process, in pash-sdk
 
+    /// @brief Return metadata by value. Use the same plugin name for each call.
     virtual PluginInfo Info() const = 0;
 
+    /**
+     * @brief Offer the plugin's commands to the host during startup.
+     * @param registrar Borrowed only for this call. Pass persistent command objects to Registrar::Add().
+     * @warning A thrown exception rejects this registration. Avoid side effects in startup code.
+     * @see Command::Define(), Shutdown()
+     */
     virtual void Register(Registrar& registrar) = 0;
 
     /**
@@ -64,6 +74,7 @@ public:
 } // namespace pash::sdk
 
 /**
+ * @ingroup sdk_api
  * @brief Export a plugin class from the current shared library.
  * @details Defines cloader's factory and delete functions for the fixed class name PashPlugin. The factory runs the
  * version handshake inside the plugin and refuses (returns null) on a mismatch, before any C++ object is exchanged.

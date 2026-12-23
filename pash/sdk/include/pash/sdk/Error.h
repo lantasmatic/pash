@@ -19,15 +19,23 @@ namespace pash::sdk
  * @brief A failure with an exit code and an optional hint.
  * @details The dispatcher prints it as "pash: <cmd>: <message>", followed by "hint: <hint>" if there is one, and exits
  * with Code().
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Error : public std::runtime_error
 {
 public:
+    /**
+     * @param code Command status returned to the caller.
+     * @param message What failed, without a command prefix or sensitive values.
+     * @param hint Optional action the user can take to fix the problem.
+     */
     Error(ExitCode code, const std::string& message, std::string hint = {});
     ~Error() override;
 
+    /// @brief Exit status the dispatcher should report.
     ExitCode Code() const noexcept;
 
+    /// @brief Optional user guidance, borrowed from this error.
     const std::string& Hint() const noexcept;
 
 private:
@@ -45,8 +53,10 @@ public:
     AccessDenied(Access granted, Access requested);
     ~AccessDenied() override;
 
+    /// @brief Access resolved by the dispatcher for this invocation.
     Access Granted() const noexcept;
 
+    /// @brief Access required by the rejected operation.
     Access Requested() const noexcept;
 
 private:

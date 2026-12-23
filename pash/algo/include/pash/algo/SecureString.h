@@ -21,6 +21,7 @@ namespace pash::algo
  * - Growing moves the text into a larger SecureBuffer and wipes the old one, so no copy is left behind.
  * - The text is not NUL-terminated. Use View() or Bytes().
  * - Like SecureBuffer, it is copied only explicitly, with Clone().
+ * @ingroup algo_api
  */
 class SecureString
 {
@@ -71,21 +72,29 @@ public:
     /** @brief Wipe the text and release the memory. */
     void Clear() noexcept;
 
+    /**
+     * @brief Borrow the current text without a terminating NUL.
+     * @warning Reacquire the view after any mutation. Copying it into a std::string puts the copy outside
+     * this object's wipe policy.
+     */
     std::string_view View() const noexcept
     {
         return { reinterpret_cast<const char*>(_storage.Data()), _size };
     }
 
+    /// @brief Borrow the same storage as View() for byte-oriented interfaces.
     std::span<const std::byte> Bytes() const noexcept
     {
         return { _storage.Data(), _size };
     }
 
+    /// @brief Current length in bytes. A UTF-8 character may use several bytes.
     std::size_t Size() const noexcept
     {
         return _size;
     }
 
+    /// @brief True when no text is stored, even if capacity remains after Truncate().
     bool Empty() const noexcept
     {
         return _size == 0;

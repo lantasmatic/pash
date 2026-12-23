@@ -24,6 +24,7 @@ class Console;
  * @details The console never keeps a secret itself: it appends what the user types straight into the sink, so the
  * caller decides where the secret lives (for pash, an algo::SecureString: locked memory, wiped on release). An
  * implementation must wipe whatever it removes or reallocates.
+ * @ingroup console_api
  */
 class PASH_CONSOLE_API SecretSink
 {

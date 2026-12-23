@@ -33,6 +33,7 @@ inline constexpr std::uint32_t kHandshakeMagic = 0x48534150u;
  * the boundary.
  * @details Standard-layout on purpose: an incompatible plugin can still read the host's fields and report its own.
  * New fields may only be appended, together with a minor version bump.
+ * @ingroup sdk_api
  */
 struct PashHandshake
 {

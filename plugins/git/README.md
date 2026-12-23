@@ -1,6 +1,6 @@
-# extensions - git
+# `git` — Sync a profile
 
-Share a profile's vault between devices through a git remote. The vault is the encrypted `pash.db`, so git and the remote only ever see ciphertext, and none of these commands asks for the master password. Only the subcommands below exist; git's own are not passed through.
+Share a profile using an installed Git client and a remote you control. Git stores the encrypted vault. History can reveal device names, profile names and commit messages. Git may request its own credentials. Only `git merge` needs to unlock vault contents. pash accepts the subcommands below and does not pass arbitrary Git commands through.
 
 - `git init [URL]` makes the profile directory a git repository of its own and commits the vault. With a URL, that is the remote to share it on.
 - `git clone URL [PROFILE]` makes a new profile of a vault shared on a remote, as on a second device; by default the profile is named after the URL's last part, without `.git`. The clone is put together in a hidden directory and becomes a profile only once its vault is checked, so a failed clone leaves nothing behind. It needs no profile, and asks for no password: the vault opens with the master password it was shared with.
@@ -18,3 +18,13 @@ How git runs: with hooks off, no fsmonitor, no symlinks, no line-ending conversi
 While `init`, `commit`, `sync` or a change of the remote runs, other pash processes wait for the vault, network time included; `status`, `log` and `remote` only share it. In the interactive shell, the next command reloads a vault that `git sync` pulled.
 
 Setting (pash.conf, change it with `config`): `git.program` is the git program, a name looked up in PATH or an absolute path. It is `git` by default.
+
+## Try it inside pash
+
+```text
+git status
+```
+
+Shows the current profile's local state after setup. This command does not fetch remote changes.
+
+[Implementation](https://github.com/lantasmatic/pash/blob/main/plugins/git/plugin.cpp) · [Tests](https://github.com/lantasmatic/pash/blob/main/tests/commands/TestGit.cpp) · [All plugins](../README.md)

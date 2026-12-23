@@ -5,6 +5,12 @@
 
 #pragma once
 
+/**
+ * @defgroup sdk_api Plugin SDK
+ * @brief Start with Plugin and Command. Describe inputs with ArgSpec and borrow Context for one invocation.
+ * @see pash::sdk
+ */
+
 #include "pash/sdk/Access.h"
 #include "pash/sdk/Arg.h"
 #include "pash/sdk/ArgSpec.h"

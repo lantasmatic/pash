@@ -1,5 +1,5 @@
 # Doxygen documentation. Enabled with -DPASH_BUILD_DOCS=ON (the `docs` CMake preset does this);
-# build the `pash-doc` target to produce the HTML in <build>/doxygen/html.
+# build the `pash-doc` target to produce the HTML in <build>/html.
 
 if(NOT UNIX)
     message(WARNING "Generating the API documentation is not supported on this platform:"
@@ -87,7 +87,10 @@ set(PASH_DOC_LOG_FILE "${PASH_DOC_OUTPUT_DIR}/doxygen.log")
 set(PASH_DOC_INPUT_LIST
     "${PROJECT_SOURCE_DIR}/pash"
     "${PROJECT_SOURCE_DIR}/plugins"
+    "${PROJECT_BINARY_DIR}/pash/sdk/include/pash/sdk/Version.h"
     "${PROJECT_SOURCE_DIR}/README.md"
+    "${PROJECT_SOURCE_DIR}/CONTRIBUTING.md"
+    "${PROJECT_SOURCE_DIR}/docs/USER_GUIDE.md"
     "${PROJECT_SOURCE_DIR}/docs/ARCHITECTURE.md"
     "${PROJECT_SOURCE_DIR}/docs/DEVELOPMENT.md"
 )

@@ -24,6 +24,7 @@ namespace pash::sdk
  *     [](sdk::ArgSpec& spec) { spec.Positional("words", "Words to print").Many(); },
  *     [](sdk::Context& ctx, const sdk::Arguments& args) { ...; return sdk::ExitCode::Ok; });
  * @endcode
+ * @ingroup sdk_api
  */
 class PASH_SDK_API SimpleCommand final : public Command
 {

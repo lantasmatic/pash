@@ -16,16 +16,16 @@ namespace pash::core
 /**
  * @brief Snapshots a vault and restores it unless committed.
  * @details The shell wraps every `Write` command in one: if the command throws or fails, the destructor (or Rollback())
- * restores the snapshot, so a vault is never left half-changed. After Commit(), Changed() tells whether to save.
+ * restores the snapshot, so a vault is never left half-changed. The dispatcher saves before Commit() so a save failure
+ * can roll back too.
  * @code
  * core::Transaction transaction(vault);
- * ExitCode code = command.Run(context);
- * if (code == ExitCode::Ok) {
- *     transaction.Commit();
- *     if (transaction.Changed()) store.Save(lock, unlocked);
- * }   // otherwise rolled back here
+ * vault.CreateGroup(core::VaultPath::Parse("/work"));
+ * vault.CreateEntry(core::VaultPath::Parse("/work/demo"));
+ * transaction.Commit(); // Keep both changes in memory. An earlier exception restores the snapshot.
  * @endcode
  * Rolling back replaces the whole tree, so node references taken during the transaction become invalid.
+ * @ingroup core_api
  */
 class PASH_CORE_API Transaction
 {

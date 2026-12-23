@@ -112,6 +112,7 @@ class ArgSpec;
  * @details Holds the spec and an index, so it stays valid when more arguments are declared. Use it in the same
  * expression, e.g. `spec.Option("count", "-n,--count", "How many").Integer(1, 9).Default("1");`. Every method throws
  * std::invalid_argument when it does not apply to the kind of argument, e.g. Integer() on a flag.
+ * @ingroup sdk_api
  */
 class PASH_SDK_API ArgRef
 {
@@ -205,10 +206,12 @@ private:
  *     spec.Option("field", "-f,--field", "Fields to show").Kind(sdk::ValueKind::Field).Repeatable();
  * }
  * @endcode
+ * @ingroup sdk_api
  */
 class PASH_SDK_API ArgSpec
 {
 public:
+    /// @brief Start an empty command specification. Declare subcommands with Subcommand().
     ArgSpec();
     ArgSpec(std::string name, std::string help);
     ~ArgSpec();
@@ -279,14 +282,19 @@ public:
      */
     const std::string& Name() const noexcept;
 
+    /// @brief Description supplied to Subcommand(), empty for an unnamed root.
     const std::string& Help() const noexcept;
 
+    /// @brief Arguments declared at this level, in declaration order. Finish defining the spec before iterating.
     const std::vector<ArgDef>& Args() const noexcept;
 
+    /// @brief Immediate children, owned by this specification.
     const std::vector<std::unique_ptr<ArgSpec>>& Subcommands() const noexcept;
 
+    /// @brief Whether a command line ending at this level must name a child.
     bool SubcommandRequired() const noexcept;
 
+    /// @brief Plugin configuration keys exposed by this command to help and `config --keys`.
     const std::vector<SettingDef>& Settings() const noexcept;
 
     /**

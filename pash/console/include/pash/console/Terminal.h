@@ -68,6 +68,7 @@ enum class RawKind : std::uint8_t
  * @details Prompts and the line editor use it instead of stdin and stdout, so they work while stdin is a pipe and
  * never mix with the data on stdout (ARCHITECTURE.md §4.5). Implemented for POSIX (/dev/tty) and Windows
  * (CONIN$ and CONOUT$), and by a fake in the tests.
+ * @ingroup console_api
  */
 class PASH_CONSOLE_API Terminal
 {

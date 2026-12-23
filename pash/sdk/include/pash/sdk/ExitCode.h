@@ -10,6 +10,7 @@ namespace pash::sdk
 
 /**
  * @brief The exit status of a command, and of a one-shot pash invocation.
+ * @ingroup sdk_api
  */
 enum class ExitCode : int
 {

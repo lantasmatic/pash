@@ -22,6 +22,7 @@ class SecretSink;
 
 /**
  * @brief Settings every prompt takes.
+ * @ingroup console_api
  */
 struct PromptOptions
 {
@@ -35,6 +36,7 @@ struct PromptOptions
 
 /**
  * @brief Settings of a hidden prompt.
+ * @ingroup console_api
  */
 struct SecretOptions
 {
@@ -68,6 +70,7 @@ PASH_CONSOLE_API std::string ReadLine(Console& console, std::string_view prompt,
                                       const PromptOptions& options = {});
 
 /**
+ * @ingroup console_api
  * @brief Read a secret without showing it. What is typed goes straight into `out`.
  */
 PASH_CONSOLE_API void ReadSecret(Console& console, std::string_view prompt, SecretSink& out,

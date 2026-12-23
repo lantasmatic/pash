@@ -24,6 +24,7 @@ struct KeyAccess;
  * - Real keys come from DeriveKey(). Random() and FromBytes() exist for tests and future key types.
  * - Move-only; copies are explicit, with Clone().
  * - A default-constructed or moved-from key is empty. Bytes(), Seal() and Open() reject an empty key.
+ * @ingroup algo_api
  */
 class Key
 {
@@ -58,13 +59,14 @@ public:
      */
     [[nodiscard]] Key Clone() const;
 
+    /// @brief True for a default-constructed or moved-from key. Check before calling Bytes().
     bool Empty() const noexcept
     {
         return _bytes.Empty();
     }
 
     /**
-     * @brief The key material.
+     * @brief Borrow the key material for the lifetime of the underlying buffer. Keep it out of diagnostics.
      * @throws std::invalid_argument If the key is empty.
      */
     std::span<const std::byte, kSize> Bytes() const;

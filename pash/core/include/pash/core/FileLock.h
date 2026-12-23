@@ -32,6 +32,7 @@ enum class LockMode : std::uint8_t
  *   holds waits until the timeout, so release before nesting (ARCHITECTURE.md §5.7).
  * - flock is unreliable on network filesystems such as NFS.
  * - Not thread-safe.
+ * @ingroup core_api
  */
 class PASH_CORE_API FileLock
 {
