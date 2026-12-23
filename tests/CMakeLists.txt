@@ -59,12 +59,10 @@ target_include_directories(
         # The console tests' fake terminal and the core tests' temporary directories are shared with the shell suite.
         "${CMAKE_CURRENT_SOURCE_DIR}"
 )
-# The shell suite links the shell's modules: everything but main() is the internal library pash-shell-internal.
+# pash-shell-internal provides everything but main() and links sdk, core, console and algo transitively.
 target_link_libraries(
     pash-unit-tests
     PRIVATE
-        pash::algo
-        pash::sdk
         pash-shell-internal
         doctest::doctest_with_main
 )
