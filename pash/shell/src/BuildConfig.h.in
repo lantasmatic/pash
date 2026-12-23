@@ -12,6 +12,11 @@
 /// File suffix of plugin libraries, including the dot.
 #define PASH_PLUGIN_SUFFIX "@PASH_PLUGIN_SUFFIX@"
 
+/// Bundled library versions for the version banner.
+#define PASH_TINYXML2_VERSION "@PASH_TINYXML2_VERSION@"
+#define PASH_MONOCYPHER_VERSION "@PASH_MONOCYPHER_VERSION@"
+#define PASH_PICOSHA2_VERSION "@PASH_PICOSHA2_VERSION@"
+
 #define PASH_UPDATE_KEY "@PASH_UPDATE_PUBLIC_KEY@"
 #define PASH_UPDATE_TARGET "@update_os@-@update_arch@"
 #define PASH_UPDATE_LAYOUT "@PASH_LAYOUT@"

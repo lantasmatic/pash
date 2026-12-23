@@ -156,7 +156,7 @@ TEST_CASE("pash shows the logo full screen, centered, until a key is pressed")
     // Recorded while it waited for the key: a block of 27 rows from row 11, each line centered.
     console::test::Screen shown(120, 50);
     shown.Feed(Frames(f.Keys().output).at(0));
-    CHECK(shown.Row(11) == Indent(26, "C O P Y R I G H T  (C)  2 0 2 6  T O N Y  L E W I S  &  C L A U D E"));
+    CHECK(shown.Row(11) == Indent(34, "C O P Y R I G H T  (C)  2 0 2 6  T O N Y  L E W I S"));
     CHECK(shown.Row(13) == Indent(10, kFullLogoTop));
     CHECK(shown.Row(35) == Indent(41, "T H A N K S  F O R  Y O U R  U S I N G"));
     CHECK(shown.Row(37) == Indent(55, "pash " PASH_VERSION));
@@ -184,7 +184,7 @@ TEST_CASE("pash shows a compact logo in a small window, with a hint to enlarge i
 
     REQUIRE(f.Keys().screens.size() == 1);
     const std::string& screen = f.Keys().screens[0];
-    CHECK(Contains(screen, "\n" + Indent(21, "Copyright (C) 2026 Tony Lewis & Claude") + "\n"));
+    CHECK(Contains(screen, "\n" + Indent(25, PASH_COPYRIGHT) + "\n"));
     CHECK(Contains(screen, "\n" + Indent(27, kCompactLogoRow) + "\n"));
     CHECK(Contains(screen, "\n" + Indent(29, "Thanks for your using") + "\n"));
     CHECK(Contains(screen, "\n" + Indent(12, "Enlarge the window to at least 100x29 for the full logo.") + "\n"));

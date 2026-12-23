@@ -21,6 +21,7 @@ elseif(NOT update_arch MATCHES "^(x64|arm64)$")
     set(update_arch unsupported)
 endif()
 
+get_target_property(PASH_TINYXML2_VERSION tinyxml2::tinyxml2 VERSION)
 configure_file(
     src/BuildConfig.h.in
     "${shell_generated_dir}/BuildConfig.h"
