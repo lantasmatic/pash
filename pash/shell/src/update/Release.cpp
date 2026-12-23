@@ -332,7 +332,7 @@ void CleanupUpdate(const std::filesystem::path& root, std::ostream& err)
         message.pop_back();
         if (message == "Successfully updated pash to " PASH_VERSION ".")
         {
-            message = "Installation completed.";
+            // use the success message as-is
         }
         else if (message != "Restored previous pash installation." && !message.starts_with("Update failed: "))
         {
@@ -343,7 +343,7 @@ void CleanupUpdate(const std::filesystem::path& root, std::ostream& err)
         std::filesystem::remove(work / kUpdater);
         if (std::filesystem::remove(finished))
         {
-            err << console::EscapeControls(message) << '\n';
+            err << console::EscapeControls(message) << "\n\n";
             std::filesystem::remove(work);
         }
     }
