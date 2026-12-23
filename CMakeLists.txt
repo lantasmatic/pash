@@ -17,7 +17,7 @@ set(PASH_SDK_API_MINOR "${PROJECT_VERSION_MINOR}")
 set(PASH_SDK_API_PATCH "${PROJECT_VERSION_PATCH}")
 
 # Shown by `pash -V` and `pash version` (generated into pash/sdk/Version.h).
-set(PASH_AUTHOR "Tony Lewis & Claude")
+set(PASH_AUTHOR "Tony Lewis")
 set(PASH_COPYRIGHT_YEAR "2026")
 
 include(GNUInstallDirs)

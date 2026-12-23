@@ -21,6 +21,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -413,10 +414,23 @@ TEST_CASE("help knows where it runs")
     }
 }
 
+TEST_CASE("version lists all bundled libraries with their versions")
+{
+    const std::string text = Shell::VersionText();
+    for (const std::string_view name :
+         { "cloader ", "CLI11 ", "tinyxml2 ", "Monocypher ", "nlohmann/json ", "PicoSHA2 " })
+    {
+        CAPTURE(name);
+        const std::size_t pos = text.find(name);
+        REQUIRE(pos != std::string::npos);
+        const std::size_t start = pos + name.size();
+        CHECK(text.find_first_of("0123456789", start) == start);
+    }
+}
+
 TEST_CASE("version shows the author and the copyright, and help does not")
 {
-    CHECK(std::string(PASH_COPYRIGHT) == "Copyright (C) 2026 Tony Lewis & Claude");
-    CHECK(Shell::VersionText().starts_with("pash " PASH_VERSION "\n" PASH_COPYRIGHT "\n"));
+    CHECK(Shell::VersionText().starts_with("pash " PASH_VERSION " " PASH_COPYRIGHT "\n"));
 
     ShellFixture f;
     CHECK(f.Run({ "version" }) == sdk::ExitCode::Ok);

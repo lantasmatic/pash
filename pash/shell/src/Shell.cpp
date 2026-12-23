@@ -15,6 +15,7 @@
 #include <cloader/version.h>
 
 #include <CLI/CLI.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 #include <exception>
 #include <memory>
@@ -89,10 +90,18 @@ Shell::~Shell()
 
 std::string Shell::VersionText()
 {
-    std::string text = "pash " PASH_VERSION "\n" PASH_COPYRIGHT "\n";
-    text += "SDK API " PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR) "." PASH_DETAIL_STRINGIFY(PASH_SDK_API_MINOR) ", ABI ";
-    text += PASH_ABI_TAG "\n";
-    text += std::string("cloader ") + CLOADER_VERSION + ", CLI11 " + CLI11_VERSION;
+    std::string text = "pash " PASH_VERSION " " PASH_COPYRIGHT "\n";
+    text += "SDK API " PASH_DETAIL_STRINGIFY(PASH_SDK_API_MAJOR) "." PASH_DETAIL_STRINGIFY(PASH_SDK_API_MINOR);
+    text += ", ABI " PASH_ABI_TAG "\n";
+
+    text += "\n3rd-party libraries:\n";
+    text += "  cloader " CLOADER_VERSION "\n";
+    text += "  CLI11 " CLI11_VERSION "\n";
+    text += "  tinyxml2 " PASH_TINYXML2_VERSION "\n";
+    text += "  Monocypher " PASH_MONOCYPHER_VERSION "\n";
+    text += "  nlohmann/json " PASH_DETAIL_STRINGIFY(NLOHMANN_JSON_VERSION_MAJOR) "." PASH_DETAIL_STRINGIFY(
+        NLOHMANN_JSON_VERSION_MINOR) "." PASH_DETAIL_STRINGIFY(NLOHMANN_JSON_VERSION_PATCH) "\n";
+    text += "  PicoSHA2 " PASH_PICOSHA2_VERSION;
     return text;
 }
 

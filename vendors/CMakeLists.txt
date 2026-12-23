@@ -40,6 +40,8 @@ target_include_directories(
 
 # ---------- Monocypher (Argon2id, XChaCha20-Poly1305, crypto_wipe; used by algo)
 # Upstream ships no CMake project, so it is wrapped here.
+# Monocypher expose no version macros.
+set(PASH_MONOCYPHER_VERSION "4.0.3" PARENT_SCOPE)
 add_library(
     pash-vendor-monocypher
     STATIC
@@ -68,6 +70,8 @@ target_compile_options(
 )
 
 # ---------- PicoSHA2 (archive and file checksums in the shell and standalone updater)
+# PicoSHA2 expose no version macros.
+set(PASH_PICOSHA2_VERSION "1.0.1" PARENT_SCOPE)
 add_library(pash-vendor-picosha2 INTERFACE)
 add_library(PicoSHA2::PicoSHA2 ALIAS pash-vendor-picosha2)
 target_include_directories(
