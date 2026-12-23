@@ -54,5 +54,10 @@ if(PASH_SANITIZERS)
             -fno-omit-frame-pointer
         )
         add_link_options("-fsanitize=${pash_sanitizer_flags}")
+
+        # Each loadable plugin needs its own ASan cleanup at dlclose (see AsanPlugin.cpp).
+        if(PASH_PLATFORM_MACOS AND "address" IN_LIST PASH_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            add_library(pash-asan-plugin OBJECT "${CMAKE_CURRENT_LIST_DIR}/AsanPlugin.cpp")
+        endif()
     endif()
 endif()

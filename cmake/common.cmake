@@ -175,6 +175,9 @@ function(pash_add_plugin name)
     add_library("${target}" MODULE ${arg_SOURCES})
     pash_configure_target("${target}")
     target_link_libraries("${target}" PRIVATE pash::sdk ${arg_DEPS})
+    if(TARGET pash-asan-plugin)
+        target_link_libraries("${target}" PRIVATE pash-asan-plugin)
+    endif()
 
     set_target_properties(
         "${target}"
