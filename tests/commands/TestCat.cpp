@@ -146,7 +146,7 @@ TEST_CASE("cat in a nested shell takes the entry from its scope")
     CHECK(f.Out().starts_with("/work/github\n"));
 }
 
-TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0 to $9")
+TEST_CASE("with cat.results, cat in the interactive shell keeps the first nine fields as $0 to $8")
 {
     CommandFixture f(FillVault, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
@@ -185,6 +185,86 @@ TEST_CASE("with cat.results, cat in the interactive shell keeps the values as $0
     CHECK_FALSE(session.ResultValue(0));
     CHECK(f.Run({ "cat", "/work/github" }) == sdk::ExitCode::Ok);
     CHECK_FALSE(session.ResultValue(0));
+}
+
+TEST_CASE("cat keeps the raw note as $9 for clip, even when the entry has no fields")
+{
+    const std::string note = "-----BEGIN PRIVATE KEY-----\n  a$1\\b\t  \n\n-----END PRIVATE KEY-----\n";
+    CommandFixture f(
+        [&](core::Vault& v) {
+            FillVault(v);
+            const auto path = core::VaultPath::Parse("/key");
+            v.CreateEntry(path);
+            v.SetNote(path, note);
+            v.SetNote(core::VaultPath::Parse("/work/github"), "--clear");
+        },
+        { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    SessionImpl& session = f.shell.GetSession();
+    CHECK(f.Repl("cat /key") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat -n /key") == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+    REQUIRE(f.Run({ "config", "cat.results", "true" }) == sdk::ExitCode::Ok);
+    CHECK(f.Run({ "cat", "-n", "/key" }) == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+
+    f.ClearOutput();
+    CHECK(f.Repl("cat /key") == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("\n  $9  -----BEGIN PRIVATE KEY-----\n        a") != std::string::npos);
+    CHECK(session.Result(9) == note);
+    CHECK(f.Repl("clip $9") == sdk::ExitCode::Ok);
+    CHECK(f.clipboard.state->text == note);
+    CHECK(f.Err().find("PRIVATE KEY") == std::string::npos);
+
+    CHECK(f.Repl("cat /work/github user") == sdk::ExitCode::Ok);
+    CHECK(session.Result(9) == note);
+    CHECK(f.Repl("cat /work/github") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("clip $9") == sdk::ExitCode::Ok);
+    CHECK(f.clipboard.state->text == "--clear");
+    CHECK(f.Repl("clip --clear") == sdk::ExitCode::Ok);
+    CHECK_FALSE(f.clipboard.state->text);
+
+    f.ClearOutput();
+    CHECK(f.Repl("cat -n /key") == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("-----BEGIN PRIVATE KEY-----") == 0);
+    CHECK(session.Result(1) == "hunter2");
+    CHECK(f.Repl("copy \"$9\"") == sdk::ExitCode::Ok);
+    CHECK(f.clipboard.state->text == note);
+    CHECK(f.Repl("cat -n /work/gitlab") == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+    CHECK(f.Repl("clip $9") == sdk::ExitCode::Usage);
+    CHECK(session.Result(1) == "hunter2");
+
+    CHECK(f.Repl("cat /key") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("flush") == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+    CHECK(f.Repl("cat /key") == sdk::ExitCode::Ok);
+    CHECK(f.Repl("lock") == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+}
+
+TEST_CASE("cat reserves $9 for the note even with ten fields")
+{
+    CommandFixture f(
+        [](core::Vault& v) {
+            const auto path = core::VaultPath::Parse("/many");
+            v.CreateEntry(path);
+            for (int i = 0; i < 10; ++i)
+            {
+                v.SetField(path, "f" + std::to_string(i), std::to_string(i));
+            }
+            v.SetNote(path, "first\n\nlast");
+            v.CreateEntry(core::VaultPath::Parse("/empty"));
+        },
+        { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    REQUIRE(f.Run({ "config", "cat.results", "true" }) == sdk::ExitCode::Ok);
+    CHECK(f.Repl("cat /many") == sdk::ExitCode::Ok);
+    CHECK(f.Out().find("  $8  f8  8\n   9  f9  9\n\n  $9  first\n\n      last\n") != std::string::npos);
+    SessionImpl& session = f.shell.GetSession();
+    CHECK(session.Result(8) == "8");
+    CHECK(session.Result(9) == "first\n\nlast");
+    CHECK(f.Repl("cat /empty") == sdk::ExitCode::Ok);
+    CHECK_FALSE(session.Result(9));
+    CHECK(session.Result(8) == "8");
 }
 
 TEST_CASE("config checks cat.results; one written by hand that is not a boolean warns, and keeps nothing")

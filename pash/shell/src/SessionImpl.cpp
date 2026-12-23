@@ -91,7 +91,7 @@ std::optional<core::VaultPath> SessionImpl::Scope() const
     return _scope;
 }
 
-void SessionImpl::SetResults(std::vector<core::VaultPath> results)
+void SessionImpl::SetPathResults(std::vector<core::VaultPath> results)
 {
     // Only the slots the new list fills: a short list leaves the rest of a longer one.
     for (std::size_t i = 0; i < std::min(results.size(), _results.size()); ++i)
@@ -116,10 +116,20 @@ void SessionImpl::SetValueResults(std::span<const std::string_view> values)
 {
     for (std::size_t i = 0; i < std::min(values.size(), _results.size()); ++i)
     {
-        _results[i].value.Clear();
-        _results[i].value.Append(values[i]);
-        _results[i].kind = ResultSlot::Kind::Value;
-        _results[i].path = {};
+        SetValueResult(i, values[i]);
+    }
+}
+
+void SessionImpl::SetValueResult(std::size_t index, std::optional<std::string_view> value)
+{
+    ResultSlot& slot = _results.at(index);
+    slot.value.Clear();
+    slot.path = {};
+    slot.kind = ResultSlot::Kind::Empty;
+    if (value)
+    {
+        slot.value.Append(*value);
+        slot.kind = ResultSlot::Kind::Value;
     }
 }
 

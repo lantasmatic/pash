@@ -239,7 +239,7 @@ command reads in `Define()`, so its help and `config --keys` describe them and `
 new values; read them in `Run()`:
 
 ```cpp
-spec.Setting("cat.results", "true or false: keep the values as $0 to $9", "false", sdk::check::Boolean());
+spec.Setting("cat.results", "true or false. Keep fields in $0 to $8 and the note in $9", "false", sdk::check::Boolean());
 // ...
 const bool results = sdk::BoolSetting(ctx, "cat.results", false); // or ctx.Setting(key) for any text
 ```

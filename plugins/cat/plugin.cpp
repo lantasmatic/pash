@@ -30,10 +30,12 @@ public:
             .Many();
         spec.Flag("show", "-s,--show", "Show sensitive values too");
         spec.Flag("note", "-n,--note", "Print only the note, as it is").Excludes("fields");
-        spec.Setting("cat.results",
-                     "true or false. In the interactive shell, `cat ENTRY` keeps the first ten values as $0 to $9, "
-                     "sensitive ones too: `clip -r 1` copies the second",
-                     "false", sdk::check::Boolean());
+        spec.Setting(
+            "cat.results",
+            "true or false. In the interactive shell, `cat ENTRY` keeps the first nine fields as $0 to $8, "
+            "including sensitive values. Both `cat ENTRY` and `cat -n ENTRY` keep the note as $9 for `clip $9` "
+            "or clear $9 if there is no note.",
+            "false", sdk::check::Boolean());
     }
 
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override
@@ -43,20 +45,25 @@ public:
         const bool show = args.Flag("show");
         console::Console& console = ctx.GetConsole();
         std::ostream& out = console.Out();
+        const std::vector<std::string>& selectors = args.All("fields");
+        // Results only last in the interactive shell, so a one-shot run never reads the setting.
+        const bool results =
+            selectors.empty() && ctx.GetSession().IsInteractive() && sdk::BoolSetting(ctx, "cat.results", false);
         if (args.Flag("note"))
         {
             const std::string& note = entry.Note();
+            if (results)
+            {
+                sdk::ui::KeepNote(ctx, note);
+            }
             if (!note.empty())
             {
                 out << (console.OutIsTerminal() ? console::EscapeControls(note, true) : note) << '\n';
             }
             return sdk::ExitCode::Ok;
         }
-        const std::vector<std::string>& selectors = args.All("fields");
         if (selectors.empty())
         {
-            // Results only last in the interactive shell, so a one-shot run never reads the setting.
-            const bool results = ctx.GetSession().IsInteractive() && sdk::BoolSetting(ctx, "cat.results", false);
             sdk::ui::PrintEntry(ctx, entry, { .show = show, .results = results });
             return sdk::ExitCode::Ok;
         }

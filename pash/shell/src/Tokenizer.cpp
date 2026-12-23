@@ -100,7 +100,7 @@ public:
                 }
                 else if (c == '"')
                 {
-                    i = DoubleQuoted(i, word.text, result.openQuote);
+                    i = DoubleQuoted(i, word, result.openQuote);
                 }
                 else if (c == '\\')
                 {
@@ -118,7 +118,7 @@ public:
                 }
                 else if (c == '$')
                 {
-                    i = Dollar(i, word.text);
+                    i = Dollar(i, word);
                 }
                 else
                 {
@@ -154,8 +154,9 @@ private:
         return close + 1;
     }
 
-    std::size_t DoubleQuoted(std::size_t i, std::string& out, char& openQuote)
+    std::size_t DoubleQuoted(std::size_t i, PartialWord& word, char& openQuote)
     {
+        std::string& out = word.text;
         ++i;
         while (i < _line.size())
         {
@@ -172,7 +173,7 @@ private:
             }
             else if (c == '$')
             {
-                i = Dollar(i, out);
+                i = Dollar(i, word);
             }
             else
             {
@@ -198,7 +199,7 @@ private:
         return !_partial && _expansions && _expansions->variables;
     }
 
-    void AppendResult(std::string_view digits, std::string& out) const
+    void AppendResult(std::string_view digits, PartialWord& word) const
     {
         std::size_t n = 0;
         const auto [last, error] = std::from_chars(digits.data(), digits.data() + digits.size(), n);
@@ -209,10 +210,15 @@ private:
         }
         if (!value)
         {
-            throw UsageError("no result $" + std::string(digits),
-                             "'ls', 'find' and 'generate' keep their results as $0 to $9");
+            throw UsageError(
+                "no result $" + std::string(digits),
+                "'ls', 'find' and 'generate' keep results as $0 to $9, as does 'cat' with cat.results enabled");
         }
-        out += *value;
+        if (word.text.empty() && !value->empty())
+        {
+            word.startsWithResult = true;
+        }
+        word.text += *value;
     }
 
     void AppendVariable(std::string_view name, std::string& out) const
@@ -229,8 +235,9 @@ private:
     /**
      * @brief `$` at `i`: append what it expands to, or a literal `$` (what follows is then read as usual).
      */
-    std::size_t Dollar(std::size_t i, std::string& out)
+    std::size_t Dollar(std::size_t i, PartialWord& word)
     {
+        std::string& out = word.text;
         const std::size_t next = i + 1;
         const bool results = ExpandsResults();
         const bool variables = ExpandsVariables();
@@ -245,7 +252,7 @@ private:
             const std::string_view inner = _line.substr(next + 1, close - next - 1);
             if (results && IsNumber(inner))
             {
-                AppendResult(inner, out);
+                AppendResult(inner, word);
             }
             else if (variables && IsVariableName(inner))
             {
@@ -265,7 +272,7 @@ private:
             {
                 ++end;
             }
-            AppendResult(_line.substr(next, end - next), out);
+            AppendResult(_line.substr(next, end - next), word);
             return end;
         }
         if (next < _line.size() && IsNameStart(_line[next]) && variables)
@@ -316,6 +323,12 @@ std::vector<std::string> Tokenize(std::string_view line, const Expansions& expan
     words.reserve(parsed.words.size());
     for (PartialWord& word : parsed.words)
     {
+        // A sole result passed to clip is text, even if it starts with an option or a PEM header.
+        if (word.startsWithResult && word.text.starts_with('-') && parsed.words.size() == 2 && words.size() == 1 &&
+            (words.front() == "clip" || words.front() == "copy" || words.front() == "cp"))
+        {
+            words.emplace_back("--");
+        }
         words.push_back(std::move(word.text));
     }
     return words;

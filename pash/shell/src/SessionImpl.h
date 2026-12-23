@@ -83,8 +83,9 @@ public:
     void SetCwd(const core::VaultPath& path) override;
     core::VaultPath Resolve(std::string_view userPath) const override;
     std::optional<core::VaultPath> Scope() const override;
-    void SetResults(std::vector<core::VaultPath> results) override;
+    void SetPathResults(std::vector<core::VaultPath> results) override;
     void SetValueResults(std::span<const std::string_view> values) override;
+    void SetValueResult(std::size_t index, std::optional<std::string_view> value) override;
     void RequestLock() override;
 
     // ---------- the host's side

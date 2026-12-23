@@ -17,7 +17,7 @@ namespace pash::shell
 {
 
 /**
- * @brief Looks up result N (1-based) for `$N`. Returns nothing if there is no such result.
+ * @brief Looks up result N (0-based) for `$N`. Returns nothing if there is no such result.
  */
 using ResultLookup = std::function<std::optional<std::string>(std::size_t n)>;
 
@@ -69,9 +69,10 @@ std::vector<std::string> Tokenize(std::string_view line, const ResultLookup& res
  */
 struct PartialWord
 {
-    std::string text;      ///< The word with quotes and escapes removed. `$N` and `$NAME` are kept as typed.
-    std::size_t begin = 0; ///< Byte offset of the word in the line, its opening quote included.
-    std::size_t end = 0;   ///< Byte offset just after the word.
+    std::string text;              ///< The word with quotes and escapes removed. `$N` and `$NAME` are kept as typed.
+    std::size_t begin = 0;         ///< Byte offset of the word in the line, its opening quote included.
+    std::size_t end = 0;           ///< Byte offset just after the word.
+    bool startsWithResult = false; ///< The first characters came from a result expansion.
 };
 
 /**

@@ -91,7 +91,7 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
 {
     CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
-    session.SetResults({ core::VaultPath::Parse("/a"), core::VaultPath::Parse("/b"), core::VaultPath::Parse("/c"),
+    session.SetPathResults({ core::VaultPath::Parse("/a"), core::VaultPath::Parse("/b"), core::VaultPath::Parse("/c"),
                          core::VaultPath::Parse("/d") });
 
     CHECK(f.Repl("gen -n 3 -l 10") == sdk::ExitCode::Ok);
@@ -130,7 +130,7 @@ TEST_CASE("clip copies a generated password without it ever being on the command
 
     CHECK(f.Repl("clip $5") == sdk::ExitCode::Usage);
     CHECK(f.Err().find("no result $5") != std::string::npos);
-    session.SetResults({ core::VaultPath::Parse("/somewhere") });
+    session.SetPathResults({ core::VaultPath::Parse("/somewhere") });
     CHECK(f.Repl("clip $0") == sdk::ExitCode::Ok);
     CHECK(f.Repl("clip $10") == sdk::ExitCode::Usage);
     CHECK(f.Repl("clip $1 --entry /entry") == sdk::ExitCode::Usage);

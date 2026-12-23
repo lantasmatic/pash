@@ -278,9 +278,10 @@ hint: create one with 'pash profile create <name>'
   alternate screen (§8.6).
 - **The clipboard.**
   - `clip --entry ENTRY [--field FIELD]` (alias `copy`) copies a field, by default the first sensitive one.
-    `clip -r N` copies result `$N`, such as a password from `generate`, without it ever being
-    on the command line. `clip TEXT` copies text, which stays in the history: not for
-    secrets. `clip --clear` clears the clipboard now.
+    `clip $N` copies a result, such as a password from `generate` or a multiline note from `cat`.
+    The shell treats a single result as text even when it starts with a dash, as PEM headers do.
+    History keeps the reference. Literal text in `clip TEXT` stays in history. `clip --clear` clears
+    the clipboard now.
   - The backends are the Windows clipboard (kept out of the clipboard history and cloud
     sync), `pbcopy`, `wl-copy`, `xclip` and `xsel`, and last OSC 52 on a terminal.
     `PASH_CLIPBOARD` chooses (§4.2).
@@ -320,8 +321,10 @@ hint: create one with 'pash profile create <name>'
 - **History** is kept in memory only, never on disk, because command lines can contain entry
   names and values. Lines starting with a space are not recorded (like bash
   `HISTCONTROL=ignorespace`). `history -c` clears it.
-- **Results `$0`–`$9`:** `ls`, `find` and `generate` keep the first ten items of their lists,
-  and so does `cat ENTRY` for the entry's values when `cat.results = true` (off by default).
+- **Results `$0`–`$9`:** `ls`, `find` and `generate` keep the first ten items of their lists.
+  With `cat.results = true` (off by default), `cat ENTRY` keeps the first nine fields in `$0`–`$8`.
+  Both `cat ENTRY` and `cat -n ENTRY` store the original note in `$9` or clear that slot if absent.
+  Selecting fields leaves all slots unchanged.
   On a terminal the interactive shell shows each one's number; `cat $2` uses result 2. A list
   of N items replaces `$0`–`$N-1` only, so the rest of a longer list stays, and an empty list
   changes nothing. When a result's node is removed or moved, its number becomes a gap, and
@@ -1639,9 +1642,10 @@ public:
     virtual void SetCwd(const core::VaultPath& path) = 0;
     virtual core::VaultPath Resolve(std::string_view userPath) const = 0;   // relative to cwd
     virtual std::optional<core::VaultPath> Scope() const = 0;              // set in a nested shell
-    virtual void SetResults(std::vector<core::VaultPath> results) = 0;      // $0.. (ls, find)
-    virtual void SetValueResults(std::span<const std::string_view> values) = 0;  // $0.. (generate, cat), wiped
+    virtual void SetPathResults(std::vector<core::VaultPath> results) = 0;      // $0.. (ls, find)
+    virtual void SetValueResults(std::span<const std::string_view> values) = 0;  // $0.. (generate), wiped
     virtual void RequestLock() = 0;                  // lock once this command ends: it gave up waiting for keys
+    virtual void SetValueResult(std::size_t index, std::optional<std::string_view> value) = 0;  // cat, nullopt clears
 };
 
 struct ClipboardResult { bool autoClear; std::chrono::seconds clearAfter; };
@@ -1726,6 +1730,7 @@ std::string ResultTag(Context& ctx, std::size_t index);   // "$0".."$9", or ""
 std::size_t OutputWidth(Context& ctx);
 void PrintResults(Context& ctx, std::span<const core::Node* const> nodes, const ResultOptions& options = {});
 void PrintValues(Context& ctx, std::span<const std::string_view> values);
+void KeepNote(Context& ctx, std::string_view note);    // $9 in the interactive shell
 void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view = {});   // {show, results}: positions,
 }                                                     // $N when results, the note below
 
@@ -1992,7 +1997,7 @@ start.
 
 | Plugin setting | Default | Meaning |
 |---|---|---|
-| `cat.results` | `false` | In the interactive shell, `cat ENTRY` keeps the first ten values as `$0`–`$9`, sensitive ones too, so `clip -r 1` copies the second |
+| `cat.results` | `false` | In the interactive shell, `cat ENTRY` keeps the first nine fields as `$0`–`$8`, including sensitive values. Both `cat ENTRY` and `cat -n ENTRY` keep the note as `$9` for `clip $9` |
 | `git.program` | `git` | The git program for the `git` plugin: a name looked up in PATH, or an absolute path |
 
 ### 11.2 Install and build layout
@@ -2075,7 +2080,7 @@ Implemented:
 | `ls` (l) | Read | | `ls [PATH] [-l] [-1]`: columns on a terminal, one per line into a pipe, `-l` adds kind and size; an entry lists itself; results `$0`–`$9` |
 | `tree` | Read | | `tree [GROUP] [-L N] [-g]` (`-g`: groups only), with the count of groups and entries shown |
 | `find` (f) | Read | | `find [GROUP] PATTERN [-r] [-a]`: names in any case; `-r`: a regular expression; `-a`: also field names, values that are not sensitive, and notes; full paths; results `$0`–`$9` |
-| `cat` | Read | EntryScoped | `cat [ENTRY] [FIELD...] [-s\|--show] [-n\|--note]` (replaces `more`): the fields with their positions on a terminal, then the note; or the bare values of the fields named (by name or position), or the bare note. With `cat.results = true`, the values become `$0`–`$9` in the interactive shell (§11.1) |
+| `cat` | Read | EntryScoped | `cat [ENTRY] [FIELD...] [-s\|--show] [-n\|--note]` (replaces `more`): the fields with their positions on a terminal, then the note; or the bare values of the fields named (by name or position), or the bare note. With `cat.results = true`, the first nine fields become `$0`–`$8` and the note becomes `$9` in the interactive shell (§11.1) |
 | `edit` (mod) | Write | EntryScoped; Interactive for the form and for a value it asks for | `edit ENTRY FIELD [VALUE]` with `-s`/`-p`, `--stdin`, `-d`, `-r NAME`, `-m N`; `edit ENTRY -n [TEXT]` for the note; `edit ENTRY` alone, the form (§5.7). A missing entry is created. |
 | `touch` | Write | | `touch [-p] ENTRY...`: an entry that exists stays as it is; `-p` creates the groups above |
 | `mkdir` | Write | | `mkdir [-p] GROUP...` |
@@ -2334,7 +2339,7 @@ CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctes
 | `console` | `Console` streams, per-stream colors and the lazily opened terminal; UTF-8, cell widths, clusters, escape sequences and `EscapeControls`; SGR, color approximation and `ResolveColor`; the key decoder (every sequence family, split reads, paste, invalid input, the erase character); PS1 escapes; history; the edit buffer (words, kills, yank, transpose, undo, lines); frame layout and redrawing on an xterm emulator (wrapping, wide characters, exactly full rows, PROMPT_SP, tall frames, resizes); the line editor and the text area through a fake terminal (every key binding, history, reverse search, completion, paste, initial text, Ctrl-L, Ctrl-Z, timeouts, sensitive editing, the `std::getline` fallback); hidden and confirmed input into sinks, `Confirm`, `Choose`, `EditText`, transient prompts and timeouts, terminals without escape sequences and no terminal at all; `ListView` (drawing, selection keys, skipped lines, windows of long lists, resizes, timeouts, suspending, closing); `Reveal` in the alternate screen; the spinner and the progress bar | |
 | `sdk` | handshake acceptance and every rejection rule; ABI tag contents (no CLI11); `ArgSpec` switch parsing, placeholders and every validation rule; `Arguments` defaults, counts, integers, subcommand paths and misuse; `SimpleCommand` define, run, `Required(args)` and `Flags(args)`; `HideChoices()`; declared settings and their keys; `ParseBool`, `BoolSetting` and the usual checks; `arg::EntryOrScope`; the `ui` labels; errors caught by base type | |
 | `shell` | `ArgParser`: bundled, attached and `=` values; `--`; integer ranges, choices and hidden choices; repeatable and multi-value options; positional assignment (`mv`, `set`), and inside a nested scope; options after positionals; exclusions, enforced but not in help; subcommands, an unknown one named, and `--` inside one; the pass-through rest; help text. the SETTINGS section of help. Paths and the data home; `pash.conf` parsing, warnings, the key table, plugin keys kept as written, checks, and in-place edits; profiles; the tokenizer, quoting, `$N`, `$NAME` and `${...}`; the unlock chain (fd, password command, terminal, retries, explicit sources, copies of a vault and their prompt); the session (profile order, locks, unlock, reauth, reloads, gaps in `$0`–`$9`, value results, variables, lock and reset); process spawning (no shell, removed variables, no search of the current directory, Ctrl-C in the foreground reaching only the child); profile drafts, published or removed, and read-only files removed; the dispatcher (access gating, `AccessDenied`, rollback, save and conflicts, busy locks, Reauth, Destructive and `--yes`, ReplOnly and Interactive, nested filters, re-checking the cwd after a write, a lock asked for by a command, `AfterSave` and `OpenVaultCopy`); reading standard input and running programs for commands; the built-ins, `config` with plugin settings; the REPL through a fake terminal (the banner, creating the first profile, lazy unlock, `unlock-at-start`, `$N`, variables, Tab, auto-lock, live `config`, nested shells, `profile use`, history); completion; the clipboard (the helper's request, the clear decision, backend detection, a program backend through a stand-in `xclip`) | lock contention between two processes |
-| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip -r`, `flush`), `git` against real git, with a bare repository as the remote and two fixtures as two devices, isolated from the machine's git configuration (every subcommand and refusal, pulls the shell reloads, both overrides, clones that fail and leave nothing, merges with conflicts and with a password changed on the remote, a merge commit that failed and is made again, locks, an interrupted git; skipped without git). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
+| `commands` | Each bundled plugin through a real shell in-process (`tests/commands/CommandTest.h`), loaded from the build tree, against a temporary profile and a fake clipboard: `ls` (columns, numbers, `-l`, `-1`, ten results), `tree`, `find` (any case, `-r`, `-a` never matching sensitive values), `cat` (masks, bare values, escapes, nested scope, positions, the note, `--note`, `cat.results`), `edit` (every one-shot form and clash, prompts, `--stdin`, notes, missing entries and groups, no terminal; the form: what it shows, every key, moves, the status line, saving, discarding, Ctrl-C, a new entry, the idle timeout that locks, a terminal that cannot draw it), `touch`, `mkdir`, `mv` (into groups, renames, never replacing, all or nothing), `rm` (confirmation, `-f`, `-r`, the root, the current group), `echo`, `generate` (lengths, kinds, no bias in the alphabet, `--copy`, `--set`, results, `clip $N`, `flush`), `git` against real git, with a bare repository as the remote and two fixtures as two devices, isolated from the machine's git configuration (every subcommand and refusal, pulls the shell reloads, both overrides, clones that fail and leave nothing, merges with conflicts and with a password changed on the remote, a merge commit that failed and is made again, locks, an interrupted git; skipped without git). A plugin left out of `PASH_PLUGINS` takes its tests with it. | |
 | `integration` | The real `pash` run through `tests/integration/RunCase.cmake`, asserting exit codes, stdout and stderr: global options, `--color` included; built-ins; bundled-plugin discovery; dispatch, aliases, usage errors, checked integer options, subcommands and `--help` through a plugin; access raised after parsing; a command with an invalid argument spec rejected while its sibling works; options and subcommands `git` does not have refused, and `git clone` needing no profile; programs run for a plugin (not found, a relative path, captured output, an exit code); `core::NotFound` and `sdk::Error` thrown by a plugin and caught *by type*; untyped plugin exceptions; API- and ABI-mismatch rejection; a library without the entry point; a plugin whose `Register` throws, with its half-registered command rolled back; built-ins not shadowable; a world-writable plugin reported as untrusted and never opened (POSIX). Every case gets its own `PASH_HOME` and `PASH_CLIPBOARD=none`. `VaultCase.cmake`: profiles created, used, re-keyed, renamed and deleted, with every access level. `CommandsCase.cmake`: the basic commands end to end against the vault on disk, `edit` with `--stdin` after `--password-stdin`, positions, notes, `generate --set`, and a plugin setting through `config`. `GitCase.cmake`, where git is installed: two data homes sharing a vault through a bare repository: share, clone, change both, merge, sync both, keep one side, and what the remote holds. `config`, `clip` without a clipboard, and the clipboard helper's checks | |
 
 The suites also pass, with no reports on any loading, rejection or unload path, under
