@@ -2382,7 +2382,9 @@ both inventories and refuses changed files and collisions with unrelated files. 
 the old and new inventories, moves old files aside, moves staged files into place, then
 checks the installed version and Git plugin in a fresh process with an isolated home.
 A failed check restores the backups. On Windows the helper waits for the parent to exit
-first and leaves a status file. See README.md for interrupted-installation recovery.
+first and leaves its running copy and a `finished` marker. The next normal launch removes
+both, reports the result once on stderr and removes the empty work directory. Internal
+probes and clipboard helpers skip cleanup. See README.md for interrupted-installation recovery.
 
 `CMakePresets.json` follows cloader's, and `.clang-format` is cloader's.
 

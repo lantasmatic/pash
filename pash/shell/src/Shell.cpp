@@ -6,6 +6,7 @@
 #include "builtins/Builtins.h"
 #include "platform/Clipboard.h"
 #include "platform/Platform.h"
+#include "update/Release.h"
 
 #include <pash/console/Style.h>
 #include <pash/console/Terminal.h>
@@ -120,7 +121,7 @@ int Shell::Run(int argc, char** argv)
     // The updater launches a fresh process with an empty data home for the post-install check.
     if (argc == 3 && std::string_view(argv[1]) == "--internal-update-probe")
     {
-        if (std::string_view(argv[2]) != PASH_VERSION || Initialize(1, argv))
+        if (std::string_view(argv[2]) != PASH_VERSION || Initialize(1, argv, true))
         {
             return 1;
         }
@@ -133,7 +134,7 @@ int Shell::Run(int argc, char** argv)
     return Execute();
 }
 
-std::optional<int> Shell::Initialize(int argc, char** argv)
+std::optional<int> Shell::Initialize(int argc, char** argv, [[maybe_unused]] bool updateProbe)
 {
     console::InitializeTerminal();
 
@@ -150,6 +151,12 @@ std::optional<int> Shell::Initialize(int argc, char** argv)
     {
         platform::HardenProcess();
     }
+#ifdef PASH_PLATFORM_WINDOWS
+    if (!updateProbe)
+    {
+        update::CleanupUpdate(_executable.parent_path(), _console.Err());
+    }
+#endif
 
     if (const auto stop = ParseOptions(argc, argv, _command))
     {

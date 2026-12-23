@@ -87,7 +87,7 @@ jobs:
           # The tag must match the version built: v1.2.0-rc1 is a pre-release of 1.2.0.
           version="${{ steps.name.outputs.version }}"
           "$pash" --version | tee version.txt
-          grep -qx "pash ${version%%-*}" <(head -n 1 version.txt | tr -d '\r') \
+          grep -Fqx "pash ${version%%-*}" <(head -n 1 version.txt | tr -d '\r' | cut -d ' ' -f 1,2) \
             || { echo "::error::tag $GITHUB_REF_NAME does not match the version of pash"; exit 1; }
           # The bundled plugins load from the unpacked folder, wherever it is.
           "$pash" plugins | tee plugins.txt

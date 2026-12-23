@@ -33,7 +33,8 @@ official portable release with its original `pash-files.txt`, `curl`, and `tar` 
 use the system tar with ZIP support). Keep the entire release folder together. The updater
 checks the signature and file hashes, replaces the bundled programs, plugins and documents,
 and leaves your vault, settings and extra files in place. On Windows installation finishes
-after pash exits. Read `.pash-update/finished` in the installation folder for the result.
+after pash exits. The next time you launch pash, it reports the result and removes the
+temporary update files automatically.
 
 For older releases, local builds and system installations, use the
 [release page](https://github.com/lantasmatic/pash/releases/latest) or your original install

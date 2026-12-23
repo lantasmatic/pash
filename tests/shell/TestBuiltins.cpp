@@ -819,7 +819,7 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     CHECK(f.Run({ "update", "--check" }) == sdk::ExitCode::Ok);
     CHECK(requests == 1);
     CHECK(Contains(f.Out(), "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/tag/v999.0.1"));
-    CHECK(Contains(f.Out(), "Release notes\n\nChanges\n  • New lines^[[31m\n\n"));
+    CHECK(Contains(f.Out(), "Release notes:\n\nChanges\n  • New lines^[[31m\n\n"));
     CHECK_FALSE(Contains(f.Out(), "\033"));
     f.ClearOutput();
     CHECK(f.Repl("update") == sdk::ExitCode::Ok);

@@ -169,11 +169,12 @@ void Finish(const std::filesystem::path& work, const std::string& message)
             std::filesystem::remove_all(entry.path());
         }
     }
-    WriteFile(work / "finished", message + "\n");
+    // The next normal launch reports the result and removes this running copy of the helper.
+    WriteFile(work / kFinishedFile, message + "\n");
 #else
     std::filesystem::remove_all(work);
-#endif
     std::cerr << message << '\n';
+#endif
 }
 
 int Run(int argc, char* argv[])

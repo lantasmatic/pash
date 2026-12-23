@@ -9,6 +9,7 @@
 
 #include <array>
 #include <filesystem>
+#include <iosfwd>
 #include <set>
 #include <string>
 #include <string_view>
@@ -36,5 +37,8 @@ Release Latest(const shell::platform::Spawner& spawn);
 /// Verify the signature and the archive, then write the verified files under work/new.
 void Stage(const Release& release, const std::filesystem::path& work, const shell::platform::Spawner& spawn,
            std::string_view publicKey);
+
+/// Report a finished Windows update once and remove the files the running helper had to leave behind.
+void CleanupUpdate(const std::filesystem::path& root, std::ostream& err);
 
 } // namespace pash::update
