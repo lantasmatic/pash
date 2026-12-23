@@ -56,6 +56,9 @@ target_link_libraries(
         # CLI11 is private to the shell: the root parser and ArgParser. Plugins never see it (ARCHITECTURE.md §9.9).
         CLI11::CLI11
     PRIVATE
+        monocypher::monocypher
+        nlohmann_json::nlohmann_json
+        PicoSHA2::PicoSHA2
         # SHGetKnownFolderPath and CoTaskMemFree, for the default data home.
         $<$<BOOL:${PASH_PLATFORM_WINDOWS}>:shell32>
         $<$<BOOL:${PASH_PLATFORM_WINDOWS}>:ole32>
@@ -69,13 +72,16 @@ pash_add_executable(
         pash-shell-internal
 )
 
-target_include_directories(pash-shell-internal SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/vendors/update")
-target_link_libraries(pash-shell-internal PRIVATE monocypher::monocypher)
-
 if(PASH_LAYOUT STREQUAL "portable")
     # Must run even when all of the host's DLLs have been moved aside.
-    pash_add_executable(pash-updater SOURCES updater/main.cpp src/update/Package.cpp)
+    pash_add_executable(
+        pash-updater
+        SOURCES
+            updater/main.cpp
+            src/update/Package.cpp
+        DEPS
+            PicoSHA2::PicoSHA2
+    )
     target_include_directories(pash-updater PRIVATE src "${shell_generated_dir}")
-    target_include_directories(pash-updater SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/vendors/update")
     set_property(TARGET pash-updater PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()

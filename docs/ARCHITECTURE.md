@@ -139,7 +139,7 @@ pash/
 ├── cmake/layout.cmake          # build/install directories, RPATHs, plugin suffix
 ├── cmake/common.cmake          # pash_configure_target / pash_add_library / pash_add_executable / pash_add_plugin
 ├── cmake/sanitizers.cmake      # PASH_SANITIZERS, applied to every target
-├── vendors/                    # tinyxml2, cloader, CLI11, monocypher (+ CMakeLists.txt wrapper)
+├── vendors/                    # dependency submodules and their CMake targets
 ├── pash/
 │   ├── algo/     include/pash/algo/*.h     src/
 │   ├── core/     include/pash/core/*.h     src/
@@ -2318,6 +2318,8 @@ and adds the ones selected by `PASH_PLUGINS`. An unknown name is a configure err
 | tinyxml2 (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, `tinyxml2_BUILD_TESTING OFF`, static, PIC |
 | cloader (submodule) | `add_subdirectory(… EXCLUDE_FROM_ALL)`, nothing else. As a subproject cloader defines only its two targets: `cloader::cloader` (static, linked into the executable) and `cloader::headers` (for the SDK and plugins). Its tests, examples and install rules are off by default, and it touches no global settings. |
 | CLI11 (submodule) | A local header-only INTERFACE target `CLI11::CLI11` over `CLI11/include`, linked privately by the shell only (§9.9). Currently at a commit just past v2.7.2. |
+| nlohmann/json (submodule) | Header-only `nlohmann_json::nlohmann_json` over `json/single_include`, private to the shell for release metadata and manifests. |
+| PicoSHA2 (submodule) | Header-only `PicoSHA2::PicoSHA2`, private to the shell and standalone updater for SHA-256 verification. |
 | Monocypher (submodule) | A local static PIC C target `monocypher::monocypher` wrapping `src/monocypher.c` (upstream ships no CMake). Currently at a commit just past 4.0.3. |
 
 **Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest fetched the same way as in

@@ -47,6 +47,8 @@ If the directory exists without a journal and no update is running, move it asid
 
 ### Build from source
 
+Before configuring CMake, run `git submodule update --init --recursive` from the repository root to fetch the pinned dependencies.
+
 On Windows, pash supports only portable layout. By default it installs to `C:/Program Files/PassBash`, you will find the binary at `path/to/install/pash.exe`.
 
 ```bash
