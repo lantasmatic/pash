@@ -54,16 +54,6 @@ void CheckAssets(const update::Release& release, const std::string& url)
  */
 void CreateWorkDirectory(const std::filesystem::path& work, const std::string& url)
 {
-#ifdef PASH_PLATFORM_WINDOWS
-    // The previous helper could not unlink itself while running.
-    if (std::filesystem::is_directory(std::filesystem::symlink_status(work)) &&
-        std::filesystem::is_regular_file(std::filesystem::symlink_status(work / "finished")))
-    {
-        std::filesystem::remove(work / update::kUpdater);
-        std::filesystem::remove(work / "finished");
-        std::filesystem::remove(work);
-    }
-#endif
     try
     {
         if (!platform::CreatePrivateDirectory(work))
@@ -130,14 +120,7 @@ ExitCode Install(sdk::Context& ctx, const platform::Spawner& spawn, const update
         }
         throw;
     }
-    if (result.exitCode != 0)
-    {
-        return ExitCode::Error;
-    }
-#ifdef PASH_PLATFORM_WINDOWS
-    ctx.GetConsole().Out() << "Installation pending until pash exits. Check .pash-update/finished for the result.\n";
-#endif
-    return ExitCode::Ok;
+    return result.exitCode == 0 ? ExitCode::Ok : ExitCode::Error;
 }
 
 ExitCode OfferUpdate(sdk::Context& ctx, const platform::Spawner& spawn, const update::Release& release,

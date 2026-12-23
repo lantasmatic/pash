@@ -15,6 +15,7 @@ namespace pash::update
 
 inline constexpr char kInventoryFile[] = "pash-files.txt";
 inline constexpr char kWorkDirectory[] = ".pash-update";
+inline constexpr char kFinishedFile[] = "finished";
 #ifdef PASH_PLATFORM_WINDOWS
 inline constexpr char kExecutable[] = "pash.exe";
 inline constexpr char kUpdater[] = "pash-updater.exe";

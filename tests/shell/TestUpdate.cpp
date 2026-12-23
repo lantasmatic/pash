@@ -3,12 +3,16 @@
 #include "update/Release.h"
 #include "update/ReleaseNotes.h"
 
+#include "core/TempDir.h"
+
 #include <pash/console/Secret.h>
 #include <pash/console/Style.h>
 #include <pash/console/Text.h>
+#include <pash/sdk/Version.h>
 
 #include <doctest/doctest.h>
 
+#include <filesystem>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -16,6 +20,72 @@
 using namespace pash::update;
 namespace platform = pash::shell::platform;
 namespace console = pash::console;
+
+TEST_CASE("a finished Windows update is reported once and its running copy is cleaned up")
+{
+    pash::tests::TempDir root;
+    const auto work = root / kWorkDirectory;
+    std::filesystem::create_directory(work);
+    WriteFile(work / kUpdater, "helper");
+    WriteFile(root / kUpdater, "installed");
+    std::string expected;
+    SUBCASE("success from the previous updater")
+    {
+        WriteFile(work / kFinishedFile, "Successfully updated pash to " PASH_VERSION ".\n");
+        expected = "Installation completed.\n";
+    }
+    SUBCASE("rollback with a control character in the error")
+    {
+        WriteFile(work / kFinishedFile, "Update failed: bad\x1b[31m file. Previous installation retained.\n");
+        expected = "Update failed: bad^[[31m file. Previous installation retained.\n";
+    }
+    SUBCASE("recovery after the helper has already been removed")
+    {
+        std::filesystem::remove(work / kUpdater);
+        WriteFile(work / kFinishedFile, "Restored previous pash installation.\n");
+        expected = "Restored previous pash installation.\n";
+    }
+    std::ostringstream err;
+    CleanupUpdate(root.Path(), err);
+    CHECK_FALSE(std::filesystem::exists(work));
+    CHECK(pash::tests::ReadFile(root / kUpdater) == "installed");
+    CHECK(err.str() == expected);
+    CleanupUpdate(root.Path(), err);
+    CHECK(err.str() == expected);
+}
+
+TEST_CASE("startup leaves unfinished or unexpected update directories untouched")
+{
+    pash::tests::TempDir root;
+    const auto work = root / kWorkDirectory;
+    std::filesystem::create_directory(work);
+    WriteFile(work / kUpdater, "helper");
+    WriteFile(work / kFinishedFile, "Successfully updated pash to " PASH_VERSION ".\n");
+    SUBCASE("active")
+    {
+        std::filesystem::remove(work / kFinishedFile);
+    }
+    SUBCASE("interrupted")
+    {
+        WriteFile(work / "journal", "pending");
+    }
+    SUBCASE("unrelated files")
+    {
+        WriteFile(work / "keep", "unrelated");
+    }
+    SUBCASE("incomplete marker")
+    {
+        WriteFile(work / kFinishedFile, "Successfully updated pash to ");
+    }
+    SUBCASE("unexpected result")
+    {
+        WriteFile(work / kFinishedFile, "unknown\n");
+    }
+    std::ostringstream err;
+    CleanupUpdate(root.Path(), err);
+    CHECK(err.str().empty());
+    CHECK(pash::tests::ReadFile(work / kUpdater) == "helper");
+}
 
 TEST_CASE("release notes render GitHub headings, bullets and changelog links with or without color")
 {

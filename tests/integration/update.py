@@ -14,6 +14,36 @@ def snapshot(root):
             for p in root.rglob("*") if p.is_file() and ".pash-update" not in p.parts}
 
 
+def check_completion(root, version, case):
+    work = root / ".pash-update"
+    if os.name != "nt":
+        assert not work.exists()
+        return
+
+    program = root / "pash.exe"
+    marker = work / "finished"
+    helper = work / "pash-updater.exe"
+    assert marker.is_file() and helper.is_file()
+    if case == "install":
+        # Internal launches must not consume the user's notification.
+        subprocess.run([program, "--internal-update-probe", version.split("-")[0]], check=True,
+                       env={**os.environ, "PASH_HOME": str(root.parent / "probe")})
+        assert subprocess.run([program, "--internal-clear-clipboard"], input=b"").returncode == 2
+        assert marker.is_file() and helper.is_file()
+        # A launch while the helper is still locked must leave the result for a retry.
+        with helper.open("rb"):
+            early = subprocess.run([program, "--version"], check=True, capture_output=True)
+            assert not early.stderr and marker.is_file()
+
+    expected = {"install": "Installation completed.", "rollback": "Update failed:",
+                "recover": "Restored previous pash installation."}
+    first = subprocess.run([program, "--version"], check=True, capture_output=True, text=True)
+    assert first.stderr.startswith(expected[case]) and len(first.stderr.splitlines()) == 1, first.stderr
+    assert not work.exists()
+    second = subprocess.run([program, "--version"], check=True, capture_output=True, text=True)
+    assert second.stdout == first.stdout and not second.stderr
+
+
 def check(package, version, case):
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp) / "portable install"
@@ -45,6 +75,7 @@ def check(package, version, case):
             (stage / "README.md").rename(root / "README.md")
             subprocess.run([work / helper, "--recover"], check=True)
             assert snapshot(root) == before
+            check_completion(root, version, case)
             return
         target = "999.0.0" if case == "rollback" else version.split("-")[0]
         incoming = stage / marker.name
@@ -60,6 +91,7 @@ def check(package, version, case):
             assert (root / "README.md").read_bytes() == (package / "README.md").read_bytes()
             for name in extras:
                 assert (root / name).read_bytes() == b"keep"
+        check_completion(root, version, case)
 
 
 if __name__ == "__main__":

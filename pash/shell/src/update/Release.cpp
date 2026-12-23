@@ -4,7 +4,9 @@
 #include "update/Package.h"
 
 #include <pash/console/Secret.h>
+#include <pash/console/Text.h>
 #include <pash/sdk/Error.h>
+#include <pash/sdk/Version.h>
 
 #include <nlohmann/json.hpp>
 #include <optional/monocypher-ed25519.h>
@@ -14,6 +16,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -290,6 +293,64 @@ void Stage(const Release& release, const std::filesystem::path& work, const plat
             "package checksum mismatch");
     WriteFile(work / archive, bytes);
     Extract(spawn, work / archive, package, entry["files"]);
+}
+
+void CleanupUpdate(const std::filesystem::path& root, std::ostream& err)
+{
+    const std::filesystem::path work = root / kWorkDirectory;
+    const std::filesystem::path finished = work / kFinishedFile;
+    try
+    {
+        if (!std::filesystem::is_directory(std::filesystem::symlink_status(work)) ||
+            !std::filesystem::is_regular_file(std::filesystem::symlink_status(finished)))
+        {
+            return;
+        }
+        // A journal, backups or any other unexpected entries must be left alone for recovery.
+        for (const auto& entry : std::filesystem::directory_iterator(work))
+        {
+            const auto name = entry.path().filename();
+            if ((name != kUpdater && name != kFinishedFile) ||
+                !std::filesystem::is_regular_file(entry.symlink_status()))
+            {
+                return;
+            }
+        }
+
+        const auto size = std::filesystem::file_size(finished);
+        if (size == 0 || size > 65536)
+        {
+            return;
+        }
+        std::string message(static_cast<std::size_t>(size), '\0');
+        std::ifstream input(finished, std::ios::binary);
+        if (!input.read(message.data(), static_cast<std::streamsize>(size)) || message.back() != '\n')
+        {
+            return;
+        }
+        input.close();
+        message.pop_back();
+        if (message == "Successfully updated pash to " PASH_VERSION ".")
+        {
+            message = "Installation completed.";
+        }
+        else if (message != "Restored previous pash installation." && !message.starts_with("Update failed: "))
+        {
+            return;
+        }
+
+        // Leave the marker for a later launch if Windows still has the helper locked.
+        std::filesystem::remove(work / kUpdater);
+        if (std::filesystem::remove(finished))
+        {
+            err << console::EscapeControls(message) << '\n';
+            std::filesystem::remove(work);
+        }
+    }
+    catch (const std::filesystem::filesystem_error&)
+    {
+        // Cleanup is best effort and must never stop the requested command.
+    }
 }
 
 } // namespace pash::update

@@ -92,7 +92,7 @@ TEST_CASE("generate keeps its passwords as $0 to $9 in the interactive shell")
     CommandFixture f({}, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
     SessionImpl& session = f.shell.GetSession();
     session.SetPathResults({ core::VaultPath::Parse("/a"), core::VaultPath::Parse("/b"), core::VaultPath::Parse("/c"),
-                         core::VaultPath::Parse("/d") });
+                             core::VaultPath::Parse("/d") });
 
     CHECK(f.Repl("gen -n 3 -l 10") == sdk::ExitCode::Ok);
     const std::vector<std::string> lines = Lines(f.Out());

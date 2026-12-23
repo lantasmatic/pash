@@ -84,7 +84,7 @@ public:
      * @brief Parse the global options, resolve the data home, read pash.conf, build the session and load the plugins.
      * @return An exit code if pash should stop already (help, version, a usage error).
      */
-    std::optional<int> Initialize(int argc, char** argv);
+    std::optional<int> Initialize(int argc, char** argv, bool updateProbe = false);
 
     /**
      * @brief Run the command the command line named, or the interactive shell.
