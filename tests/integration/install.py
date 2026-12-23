@@ -11,14 +11,21 @@ import tempfile
 
 WINDOWS = os.name == "nt"
 SYSTEM = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
-ARCH = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}[platform.machine().lower()]
+ARCH = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}[
+    platform.machine().lower()
+]
 EXE = "pash.exe" if WINDOWS else "pash"
 EXT = ".zip" if WINDOWS else ".tar.gz"
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / ("install.ps1" if WINDOWS else "install.sh")
+SCRIPT = (
+    Path(__file__).resolve().parents[2]
+    / "scripts"
+    / ("install.ps1" if WINDOWS else "install.sh")
+)
 
-# Replace only the network transport. Match the full URL including the pinned tag.
+# Mock downloads by exact URL and exercise real checksum verification without Get-FileHash.
 PS_MOCK = """
 $ErrorActionPreference = 'Stop'
+function Get-FileHash { throw 'Get-FileHash is unavailable in this session.' }
 function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
     $base = 'https://github.com/lantasmatic/pash/releases'
     if ($Uri -eq "$base/latest/download/SHA256SUMS") {
@@ -47,7 +54,9 @@ curl() {
 def test(work, release):
     fixture = work / "fixtures"
     fixture.mkdir()
-    version = release.name.split("-")[1] if release else "1.2.3"
+    version = (
+        release.name.split("-")[1] if release else "1.2.3"
+    )  # a dummy version for test
     package = f"pash-{version}-{SYSTEM}-{ARCH}"
     archive = fixture / (package + EXT)
     if release:
@@ -65,24 +74,47 @@ def test(work, release):
     sums.write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
 
     def run(dest, success, prepend=(), shell="/bin/zsh", answers=None, color=False):
-        env = dict(os.environ, FIXTURE=str(fixture), VERSION=version, ARCHIVE=archive.name,
-                   INSTALL_SCRIPT=str(SCRIPT), DEST=dest, SHELL=shell, NO_COLOR="1",
-                   PATH=os.pathsep.join([*map(str, prepend), os.environ["PATH"]]))
+        env = dict(
+            os.environ,
+            FIXTURE=str(fixture),
+            VERSION=version,
+            ARCHIVE=archive.name,
+            INSTALL_SCRIPT=str(SCRIPT),
+            DEST=dest,
+            SHELL=shell,
+            NO_COLOR="1",
+            PATH=os.pathsep.join([*map(str, prepend), os.environ["PATH"]]),
+        )
         if color:
             env.update(TERM="xterm", NO_COLOR="")
         if WINDOWS:
-            cmd = [os.environ.get("TEST_POWERSHELL", "pwsh"), "-NoProfile", "-NonInteractive", "-Command", PS_MOCK]
+            cmd = [
+                os.environ.get("TEST_POWERSHELL", "pwsh"),
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                PS_MOCK,
+            ]
             data = b""
         else:
             cmd = ["sh", "-s", "--"] + ([dest] if dest else [])
             data = SH_MOCK + SCRIPT.read_bytes()
         if answers is None:
-            result = subprocess.run(cmd, input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    cwd=work, env=env, start_new_session=not WINDOWS, timeout=60)
+            result = subprocess.run(
+                cmd,
+                input=data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                cwd=work,
+                env=env,
+                start_new_session=not WINDOWS,
+                timeout=60,
+            )
             output = result.stdout.decode(errors="replace")
             ok = result.returncode == 0
         else:
             import pty
+
             pid, fd = pty.fork()
             if not pid:
                 os.chdir(work)
@@ -119,12 +151,16 @@ def test(work, release):
         (fixture / "piped.sh").write_bytes(SH_MOCK + SCRIPT.read_bytes())
         assert ".zshrc" in run("", True, answers=b"\n", color=True)
         assert (work / "pash" / EXE).is_file()
-        assert "fish_add_path" in run("", True, shell="fish", answers=b"y\ncustom path\n")
+        assert "fish_add_path" in run(
+            "", True, shell="fish", answers=b"y\ncustom path\n"
+        )
         assert (work / "custom path" / EXE).is_file()
 
     archive.write_bytes(b"bad archive")
     assert "checksum mismatch" in run("bad", False)
-    sums.write_text(f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
+    sums.write_text(
+        f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"
+    )
     run("bad", False)
     archive.unlink()
     assert "download" in run("bad", False)
@@ -135,4 +171,7 @@ def test(work, release):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        test(Path(tmp).resolve(), Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None)
+        test(
+            Path(tmp).resolve(),
+            Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else None,
+        )
