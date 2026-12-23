@@ -848,7 +848,7 @@ TEST_CASE("configured home creation requires confirmation and config remains usa
 {
     TestHome user;
     const auto file = user.dir / ".pash.conf";
-    const auto target = user.dir / "My Data/pash";
+    const auto target = user.dir / "My Data" / "pash";
     tests::WriteFile(file, "default-home = ~/My Data/pash\n");
     const auto run = [&](FakeConsole& fake, std::vector<std::string> command) {
         Shell shell(fake.console, user.WithUserHome());
