@@ -8,20 +8,6 @@
 # (ARCHITECTURE.md §9.1).
 set(BUILD_SHARED_LIBS OFF)
 
-# ---------- tinyxml2 (vault payload codec, used privately by core)
-set(tinyxml2_BUILD_TESTING OFF)
-set(tinyxml2_SHARED_LIBS OFF)
-add_subdirectory(tinyxml2 EXCLUDE_FROM_ALL)
-
-# ---------- cloader (plugin loading)
-# Two targets (ARCHITECTURE.md §3):
-#   cloader::cloader  the static library, linked only into the executable;
-#   cloader::headers  Loadable and the factory macros, for the SDK and plugins, so
-#                     that no plugin carries a second copy of the loader's state.
-# As a subproject cloader adds only these targets: its tests, examples and install
-# rules are off by default, and it leaves global settings alone.
-add_subdirectory(cloader EXCLUDE_FROM_ALL)
-
 # ---------- CLI11 (header-only argument parser)
 # Private to the shell: the root parser and the parser of command arguments. Never part of the
 # plugin API, so plugins and the SDK do not compile against it (ARCHITECTURE.md §9.9).
@@ -33,6 +19,24 @@ target_include_directories(
         "${CMAKE_CURRENT_SOURCE_DIR}/CLI11/include"
 )
 target_compile_features(pash-vendor-cli11 INTERFACE cxx_std_11)
+
+# ---------- cloader (plugin loading)
+# Two targets (ARCHITECTURE.md §3):
+#   cloader::cloader  the static library, linked only into the executable;
+#   cloader::headers  Loadable and the factory macros, for the SDK and plugins, so
+#                     that no plugin carries a second copy of the loader's state.
+# As a subproject cloader adds only these targets: its tests, examples and install
+# rules are off by default, and it leaves global settings alone.
+add_subdirectory(cloader EXCLUDE_FROM_ALL)
+
+# ---------- json (GitHub release metadata and signed manifests)
+add_library(pash-vendor-json INTERFACE)
+add_library(nlohmann_json::nlohmann_json ALIAS pash-vendor-json)
+target_include_directories(
+    pash-vendor-json
+    SYSTEM INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/json/single_include"
+)
 
 # ---------- Monocypher (Argon2id, XChaCha20-Poly1305, crypto_wipe; used by algo)
 # Upstream ships no CMake project, so it is wrapped here.
@@ -62,3 +66,17 @@ target_compile_options(
     PRIVATE
         $<$<AND:$<CONFIG:Debug>,$<NOT:$<C_COMPILER_ID:MSVC>>>:-O2>
 )
+
+# ---------- PicoSHA2 (archive and file checksums in the shell and standalone updater)
+add_library(pash-vendor-picosha2 INTERFACE)
+add_library(PicoSHA2::PicoSHA2 ALIAS pash-vendor-picosha2)
+target_include_directories(
+    pash-vendor-picosha2
+    SYSTEM INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/PicoSHA2"
+)
+
+# ---------- tinyxml2 (vault payload codec, used privately by core)
+set(tinyxml2_BUILD_TESTING OFF)
+set(tinyxml2_SHARED_LIBS OFF)
+add_subdirectory(tinyxml2 EXCLUDE_FROM_ALL)

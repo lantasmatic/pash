@@ -3,16 +3,18 @@
 .vs/
 .vscode/
 .idea/
+
 .claude/
+.codex/
+.agents/
 .cache/
 
 build/
-out/
 install/
+out/
 
 CMakeUserPresets.json
 compile_commands.json
 
 *.DotSettings.user
 *.log
-

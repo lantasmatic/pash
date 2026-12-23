@@ -10,3 +10,9 @@
 [submodule "vendors/CLI11"]
 	path = vendors/CLI11
 	url = https://github.com/CLIUtils/CLI11.git
+[submodule "vendors/json"]
+	path = vendors/json
+	url = https://github.com/nlohmann/json.git
+[submodule "vendors/PicoSHA2"]
+	path = vendors/PicoSHA2
+	url = https://github.com/okdshin/PicoSHA2.git
