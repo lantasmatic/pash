@@ -417,6 +417,7 @@ TEST_CASE("help knows where it runs")
 TEST_CASE("version lists all bundled libraries with their versions")
 {
     const std::string text = Shell::VersionText();
+    CHECK(text.ends_with("https://github.com/" PASH_GITHUB_REPOSITORY));
     for (const std::string_view name :
          { "cloader ", "CLI11 ", "tinyxml2 ", "Monocypher ", "nlohmann/json ", "PicoSHA2 " })
     {
@@ -442,6 +443,7 @@ TEST_CASE("version shows the author and the copyright, and help does not")
 
     f.ClearOutput();
     CHECK(f.Repl("help") == sdk::ExitCode::Ok);
+    CHECK(f.Out().ends_with("https://lantasmatic.github.io/pash/\n"));
     CHECK_FALSE(Contains(f.Out(), "Copyright"));
 
     f.ClearOutput();
@@ -471,7 +473,8 @@ TEST_CASE("help lists names only, in columns that line up across headings")
                      "  config     (flush)    (history)  plugins    (unlock)   update\n"
                      "\n"
                      "(name) not available here\n"
-                     "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n");
+                     "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n"
+                     "\nRead the documentation at https://lantasmatic.github.io/pash/\n");
 }
 
 TEST_CASE("help marks what asks for the master password, until the vault is unlocked")

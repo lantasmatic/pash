@@ -366,8 +366,10 @@ ExitCode HelpCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     ContextImpl& context = ContextImpl::From(ctx);
     const Shell& shell = context.GetShell();
     const auto command = args.Get("command");
-    return command ? ShowCommandHelp(ctx, shell, std::string(*command), context.Mode())
-                   : ShowOverview(ctx, shell, context.Mode());
+    const auto result = command ? ShowCommandHelp(ctx, shell, std::string(*command), context.Mode())
+                                : ShowOverview(ctx, shell, context.Mode());
+    ctx.GetConsole().Out() << '\n' << Shell::kDocumentationHint << '\n';
+    return result;
 }
 
 // ---------- version
