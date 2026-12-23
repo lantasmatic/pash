@@ -5,6 +5,12 @@
 
 #pragma once
 
+/**
+ * @defgroup algo_api Secret storage and password generation
+ * @brief Use SecureString for passwords. Views borrow storage and must never outlive their owner.
+ * @see pash::algo
+ */
+
 #include "pash/algo/detail/Pages.h"
 
 #include <cstddef>
@@ -21,7 +27,8 @@ namespace pash::algo
  *   still works, and IsLocked() reports it.
  * - The content is wiped when the buffer is destroyed, cleared or assigned over.
  * - There is no copy constructor. Copies are explicit, with Clone().
- * - Every buffer owns at least one page, so keep few of them alive: a key, a password, a payload.
+ * - Every nonempty buffer owns at least one page, so keep few of them alive: a key, a password, a payload.
+ * @ingroup algo_api
  */
 class SecureBuffer
 {
@@ -59,31 +66,37 @@ public:
      */
     [[nodiscard]] SecureBuffer Clone() const;
 
+    /// @brief Borrow writable storage for Size() bytes. Prefer Span() when the size is needed.
     std::byte* Data() noexcept
     {
         return _pages.Data();
     }
 
+    /// @brief Borrow the bytes without copying. Clear() releases the storage.
     const std::byte* Data() const noexcept
     {
         return _pages.Data();
     }
 
+    /// @brief Requested byte count, excluding page padding.
     std::size_t Size() const noexcept
     {
         return _size;
     }
 
+    /// @brief True if the buffer owns no bytes, including after a move.
     bool Empty() const noexcept
     {
         return _size == 0;
     }
 
+    /// @brief Writable view invalidated when the underlying pages are released.
     std::span<std::byte> Span() noexcept
     {
         return { Data(), _size };
     }
 
+    /// @brief Read-only view. Use Clone() for an independent lifetime.
     std::span<const std::byte> Span() const noexcept
     {
         return { Data(), _size };

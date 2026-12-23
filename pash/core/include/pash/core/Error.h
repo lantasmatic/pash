@@ -20,6 +20,7 @@ namespace pash::core
  * @details Every core error type is exported and has an out-of-line destructor (its key function), so there is exactly
  * one vtable and typeinfo per process and plugins can throw or catch it by type across library boundaries
  * (ARCHITECTURE.md §9.1). Messages are lowercase, quote paths and names, and never contain field values.
+ * @ingroup core_api
  */
 class PASH_CORE_API Error : public std::runtime_error
 {

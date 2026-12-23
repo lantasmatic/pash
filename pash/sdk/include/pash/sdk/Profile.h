@@ -13,6 +13,7 @@ namespace pash::sdk
 
 /**
  * @brief The resolved profile of one dispatch.
+ * @ingroup sdk_api
  */
 struct ProfileInfo
 {

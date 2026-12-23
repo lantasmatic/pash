@@ -5,6 +5,12 @@
 
 #pragma once
 
+/**
+ * @defgroup core_api Vault model and storage
+ * @brief Use VaultPath and Vault for edits. The shell coordinates Transaction, FileLock and VaultStore.
+ * @see pash::core
+ */
+
 #include "pash/core/Export.h"
 #include "pash/core/Node.h"
 #include "pash/core/VaultPath.h"
@@ -50,6 +56,7 @@ enum class WalkAction : std::uint8_t
  * - **Secrets:** field values and notes are wiped on a best-effort basis when they are overwritten or removed and when
  *   entries are destroyed. Copies a caller made are out of reach.
  * - Nothing here is thread-safe.
+ * @ingroup core_api
  */
 class PASH_CORE_API Vault
 {
@@ -89,6 +96,7 @@ public:
 
     // ---- viewing ---------------------------------------------------------------------------------------------------
 
+    /// @brief Borrow the always-present root group. Its absolute path is `/`.
     const Group& Root() const noexcept
     {
         return _root;
@@ -100,21 +108,28 @@ public:
     const Node* Find(const VaultPath& path) const noexcept;
 
     /**
+     * @brief Borrow a node of either kind. For an optional lookup use Find().
      * @throws NotFound If there is no node at the path. NotAGroup If the path goes through an entry.
      */
     const Node& Get(const VaultPath& path) const;
 
     /**
+     * @brief Borrow a group for traversal. Use Group::Children() before making changes.
      * @throws NotFound, NotAGroup
      */
     const Group& GetGroup(const VaultPath& path) const;
 
     /**
+     * @brief Borrow an entry by absolute vault path. A group cannot be used as an entry.
      * @throws NotFound, NotAGroup, NotAnEntry
      */
     const Entry& GetEntry(const VaultPath& path) const;
 
     /**
+     * @brief Resolve a field without copying its value.
+     * @param entry Path to the containing entry.
+     * @param selector Field name or zero-based decimal position.
+     * @return A borrowed field. Look it up again after changing the entry's fields.
      * @throws NotFound If the entry or the field does not exist. NotAGroup, NotAnEntry
      */
     const Field& GetField(const VaultPath& entry, std::string_view selector) const;

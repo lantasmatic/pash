@@ -21,6 +21,7 @@ namespace pash::core
  * @brief An immutable, normalised path: the list of names from the root down. The empty list is the root.
  * @details Every segment is a valid node name (ValidateNodeName), so a VaultPath can always be looked up; whether it
  * names a group, an entry or nothing is the vault's business.
+ * @ingroup core_api
  */
 class PASH_CORE_API VaultPath
 {
@@ -44,6 +45,7 @@ public:
      */
     [[nodiscard]] static VaultPath FromSegments(std::vector<std::string> segments);
 
+    /// @brief True for the empty sequence of names, displayed as `/`.
     bool IsRoot() const noexcept
     {
         return _segments.empty();
@@ -57,6 +59,7 @@ public:
         return _segments.size();
     }
 
+    /// @brief Names in root-to-leaf order. The span borrows storage from this path.
     std::span<const std::string> Segments() const noexcept
     {
         return _segments;

@@ -1,6 +1,8 @@
-# PassBash Renovated
+# PassBash (pash)
 
-> PassBash (pash) is a light-weight cross-platform command-line password manager.
+🔑 **Remember one password. Let pash remember the rest.**
+
+PassBash is a command-line password manager for Windows, macOS and Linux. Store logins in an encrypted vault on your computer, generate passwords and copy them without showing them on screen. Your sticky notes can retire.
 
 [![GitHub Release](https://img.shields.io/github/v/release/lantasmatic/pash?label=Release&color=yellow)](https://github.com/lantasmatic/pash/releases/latest)
 [![C++ 20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=%2300599C)](https://en.cppreference.com/w/cpp/20)
@@ -10,99 +12,62 @@
 [![Release Build](https://github.com/lantasmatic/pash/actions/workflows/release.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/release.yml)
 [![Docs Build](https://github.com/lantasmatic/pash/actions/workflows/docs.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/docs.yml)
 
-- **Secured** storage with Argon2id and XChaCha20-Poly1305 &mdash; Your password is safe behind the encryption.
-- **CLI interface** password management experience &mdash; Ideal tool for geeks.
-- **Multi-platform** support Windows/Linux/macOS &mdash; Use it anywhere you want.
-- **Backup and sync** using Git for version control and sync, with changes from two devices merged entry by entry &mdash; Never lose contact with your password.
+[📖 User guide](docs/USER_GUIDE.md) · [🛠️ Developer guide](docs/DEVELOPMENT.md) · [📚 API reference](https://lantasmatic.github.io/pash/topics.html)
 
-Checkout the source code on [GitHub](https://github.com/lantasmatic/pash/)!
+## Why pash?
 
-## Installation
+- 🔐 **Keep it local.** Your vault uses Argon2id and XChaCha20-Poly1305. No account required.
+- 🔍 **Find a login quickly.** Organize entries in folders, search by name and press Tab to complete commands.
+- 🎒 **Take it with you.** The whole application runs from one folder.
+- 🔄 **Sync when you want.** Use your own Git remote to share an encrypted vault across devices.
 
-Install the latest stable portable release on **Linux or macOS** with `curl`, `tar`, and either `sha256sum` or `shasum`.
+## Install
+
+Open a terminal in a folder where you want to keep pash. These commands download and run the installer, and by default installs to `./pash` in your current working directory. You can also [download a portable archive](https://github.com/lantasmatic/pash/releases/latest) yourself.
+
+**Linux or macOS** — open Terminal and paste this line.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh
 ```
 
-On **Windows**, run this in Windows PowerShell 5.1 or PowerShell 7.
+**Windows** — open Windows PowerShell 5.1 or PowerShell 7 and paste this line.
 
 ```powershell
 irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 | iex
 ```
 
-Press Enter to install into `pash/` under the current directory, or enter `y` to choose a different folder.
-The installer verifies the archive against the release's SHA-256 checksum and requires a new or empty folder.
-Run `./pash/pash` or `.\pash\pash.exe` from the original directory. To run `pash` from anywhere,
-follow the printed PATH instructions. The portable folder itself contains the executable.
-The installer leaves your PATH unchanged.
+Press **Enter** to install the latest stable release in a new or empty `pash` folder here, or type **y** to choose another folder. The installer checks the archive's SHA-256 checksum and leaves your PATH unchanged. It is recommended to add pash to `PATH` for easier access.
 
-For unattended installs, specify the exact destination. This skips the prompt and is required without a terminal.
+## Your first login
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh -s -- "$HOME/apps/pash"
+1. In the same terminal, run `pash` on Linux or macOS, or `pash.exe` on Windows. For a custom folder, use the launch command the installer prints.
+2. Accept the offer to create a profile. Name it (e.g. `alice`) and enter a unique master password twice. Keep it somewhere safe. There's no password reset.
+3. At the `alice:/$` prompt, try these lines **one at a time**. Use a made-up login password. The first command asks for your master password again. Type passwords only at the hidden prompts.
+
+```text
+mkdir /work
+edit /work/github username alice
+edit /work/github password
+cat /work/github
+clip --entry /work/github
+exit
 ```
 
-```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1))) -InstallDir "$HOME\apps\pash"
-```
+You should see Alice's username and a masked password. The `clip` command copies the password to your clipboard. Use `clip --clear` before exiting if you want to clear it immediately. Changes are saved automatically.
 
-You can also [download the portable archive](https://github.com/lantasmatic/pash/releases/latest) directly.
-For a system-wide installation on Linux or macOS, [build from source](#build-from-source) with the `distrib` preset.
-Windows supports only the portable layout.
+Learn to generate passwords, back up your vault and troubleshoot setup in [User Guide](docs/USER_GUIDE.md).
 
-### Updating pash
+## Updating pash
 
-Run `pash update` from your system shell. It checks GitHub for the latest stable release,
-shows the release notes, and asks before downloading an upgrade. Press Enter to decline.
-You can check without installing with `pash update --check`, or skip the question with
-`pash --yes update`. In the interactive pash shell, `update` only checks for releases.
+Close other sessions. In your regular terminal, run `./pash/pash update` from the installation folder. Use `pash update` if you added pash to PATH. Review the release notes and confirm to install. Inside pash, `update` only checks for releases.
 
-Close other pash sessions before upgrading. Automatic installation requires a writable
-official portable release with its original `pash-files.txt`, `curl`, and `tar` (on Windows,
-use the system tar with ZIP support). Keep the entire release folder together. The updater
-checks the signature and file hashes, replaces the bundled programs, plugins and documents,
-and leaves your vault, settings and extra files in place. On Windows installation finishes
-after pash exits. The next time you launch pash, it reports the result and removes the
-temporary update files automatically.
+**Interrupted update?** Wait until pash and the updater have exited. In the installation folder, if `.pash-update/journal` exists, run `./.pash-update/pash-updater --recover` or `.\.pash-update\pash-updater.exe --recover` in PowerShell to restore the previous release. If there's no journal and no update running, move the leftover `.pash-update` folder aside before retrying.
 
-For older releases, local builds and system installations, use the
-[release page](https://github.com/lantasmatic/pash/releases/latest) or your original install
-method. If your vault lives beside the executable, keep it when moving to a new folder.
+## Build from source
 
-**Interrupted installation.** After confirming all pash and updater processes have exited,
-look for `.pash-update/journal` in the installation folder. If present, run
-`./.pash-update/pash-updater --recover` (Windows PowerShell
-`.\.pash-update\pash-updater.exe --recover`) from that folder to restore the previous release.
-If the directory exists without a journal and no update is running, move it aside before retrying.
+The [developer guide](docs/DEVELOPMENT.md) covers portable builds on all three platforms and system-wide installation on Linux and macOS.
 
-### Build from source
+## Contributing
 
-Before configuring CMake, run `git submodule update --init --recursive` from the repository root to fetch the pinned dependencies.
-
-On Windows, pash supports only portable layout. By default it installs to `C:/Program Files/PassBash`, you will find the binary at `path/to/install/pash.exe`.
-
-```bash
-cmake --preset portable -G Ninja
-cmake --build --preset portable --parallel
-cmake --install build/portable --prefix path/to/install
-```
-
-On Linux/macOS, you follow the same portable install as Windows, or you can install it system-wide using the distrib preset. By default it installs to `/usr/local`, you will find the binary at `path/to/install/bin/pash`.
-
-```bash
-cmake --preset distrib
-cmake --build --preset distrib --parallel
-cmake --install build/distrib --prefix path/to/install
-```
-
-## Documentation
-
-You can find the online document at [https://lantasmatic.github.io/pash](https://lantasmatic.github.io/pash). Currently you can only generate the documentation on Linux/macOS, and you need to install `doxygen` and `graphviz` first. Then you can generate the documentation using the following command:
-
-```bash
-cmake --preset docs
-cmake --build --preset docs --parallel
-```
-
-You can find the generated documentation at `build/docs/html/`.
+👋 Found a confusing instruction? Have a plugin idea? [Report an issue](https://github.com/lantasmatic/pash/issues) or [make your first contribution](CONTRIBUTING.md). A clearer sentence counts too.

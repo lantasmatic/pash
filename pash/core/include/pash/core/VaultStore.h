@@ -53,6 +53,7 @@ enum class RefreshResult : std::uint8_t
 
 /**
  * @brief The outcome of a successful save.
+ * @ingroup core_api
  */
 struct SaveResult
 {
@@ -65,6 +66,7 @@ struct SaveResult
 /**
  * @brief An opened vault: the tree, its header and the key, which never leaves core.
  * @details Move-only. The key is wiped when the object is destroyed, so the shell destroys it to lock.
+ * @ingroup core_api
  */
 class PASH_CORE_API UnlockedVault
 {
@@ -75,16 +77,19 @@ public:
     UnlockedVault& operator=(const UnlockedVault&) = delete;
     ~UnlockedVault();
 
+    /// @brief Borrow the editable in-memory tree. Persist changes separately with VaultStore::Save().
     Vault& GetVault() noexcept
     {
         return _vault;
     }
 
+    /// @brief Borrow the current tree. A reload can invalidate references into the tree.
     const Vault& GetVault() const noexcept
     {
         return _vault;
     }
 
+    /// @brief Borrow the current header. Copy it before saving to retain the previous generation.
     const VaultHeader& GetHeader() const noexcept
     {
         return _header;
@@ -126,6 +131,7 @@ private:
  * - **Deleting a profile:** take the exclusive lock, Destroy(), release the lock, then remove the directory. Later
  *   processes see NotFound. On Windows the directory cannot be removed or renamed while the lock is held.
  * - Not thread-safe.
+ * @ingroup core_api
  */
 class PASH_CORE_API VaultStore
 {
@@ -139,13 +145,17 @@ public:
      */
     explicit VaultStore(const std::filesystem::path& directory);
 
+    /// @brief Absolute path owned by this store. Construction does not create it.
     const std::filesystem::path& Directory() const noexcept
     {
         return _directory;
     }
 
+    /// @brief Path to the active encrypted file, `pash.db`.
     std::filesystem::path DatabaseFile() const;
+    /// @brief Path to the optional previous version, `pash.db.bak`.
     std::filesystem::path BackupFile() const;
+    /// @brief Path used by Lock() to coordinate processes sharing the vault.
     std::filesystem::path LockFile() const;
 
     /**
@@ -195,6 +205,9 @@ public:
 
     /**
      * @brief Save atomically.
+     * @param exclusive Exclusive lock for this store, held through the entire operation.
+     * @param vault Open vault whose tree should replace the current file.
+     * @return Inspect SaveResult::backupError separately. A backup warning does not undo the save.
      * @details
      * 1. Read pash.db. If it is not the file this vault was read from, throw ConflictError and save nothing.
      * 2. Seal the vault with a new nonce and generation.

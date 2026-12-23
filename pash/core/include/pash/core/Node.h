@@ -32,6 +32,7 @@ namespace detail
 struct NodeAccess;
 }
 
+/// @brief Discriminator for Node::AsGroup() and Node::AsEntry() across shared library boundaries.
 enum class NodeKind : std::uint8_t
 {
     Group,
@@ -40,11 +41,12 @@ enum class NodeKind : std::uint8_t
 
 /**
  * @brief One named value of an entry, such as "username" or "password".
+ * @ingroup core_api
  */
 struct Field
 {
-    std::string name;
-    std::string value;
+    std::string name;       ///< Display name and selector within this entry.
+    std::string value;      ///< Plaintext even when sensitive. Apply masking before displaying it.
     bool sensitive = false; ///< masked by `cat` unless asked; guessed only when the field is created
 
     friend bool operator==(const Field&, const Field&) = default;
@@ -54,6 +56,7 @@ struct Field
  * @brief A group or an entry.
  * @details Use Kind(), AsGroup() or AsEntry() rather than dynamic_cast, which is unreliable across shared libraries
  * (ARCHITECTURE.md §9.4).
+ * @ingroup core_api
  */
 class PASH_CORE_API Node
 {
@@ -63,16 +66,19 @@ public:
     Node(const Node&) = delete;
     Node& operator=(const Node&) = delete;
 
+    /// @brief The node type, fixed at creation.
     NodeKind Kind() const noexcept
     {
         return _kind;
     }
 
+    /// @brief True when AsGroup() returns a non-null pointer.
     bool IsGroup() const noexcept
     {
         return _kind == NodeKind::Group;
     }
 
+    /// @brief True when AsEntry() returns a non-null pointer.
     bool IsEntry() const noexcept
     {
         return _kind == NodeKind::Entry;
@@ -210,6 +216,7 @@ private:
 
 /**
  * @brief A folder of groups and entries. The root is a group with the empty name.
+ * @ingroup core_api
  */
 class PASH_CORE_API Group final : public Node
 {
@@ -251,6 +258,7 @@ private:
 /**
  * @brief A password item: an ordered list of fields with unique names, and an optional note. PassBashPro called it an
  * Item.
+ * @ingroup core_api
  */
 class PASH_CORE_API Entry final : public Node
 {

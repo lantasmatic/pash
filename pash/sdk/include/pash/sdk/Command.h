@@ -36,15 +36,16 @@ inline constexpr std::string_view Shell = "Shell";           ///< The shell itse
 
 /**
  * @brief Static description of a command.
+ * @ingroup sdk_api
  */
 struct CommandInfo
 {
-    std::string name;                 ///< What the user types, e.g. "ls".
-    std::string summary;              ///< One line for `help COMMAND` and `--help`.
-    std::string category;             ///< Group heading in `help`, e.g. "Navigation".
-    std::vector<std::string> aliases; ///< Alternative names, e.g. {"l"}.
-    Access access = Access::None;     ///< Minimum access level.
-    std::uint32_t flags = CommandFlag::None;
+    std::string name;                        ///< What the user types, e.g. "ls".
+    std::string summary;                     ///< One line for `help COMMAND` and `--help`.
+    std::string category;                    ///< Group heading in `help`, e.g. "Navigation".
+    std::vector<std::string> aliases;        ///< Alternative names, e.g. {"l"}.
+    Access access = Access::None;            ///< Minimum access level.
+    std::uint32_t flags = CommandFlag::None; ///< Always applied, combined with Command::Flags().
 };
 
 /**
@@ -52,12 +53,14 @@ struct CommandInfo
  * @details A command is stateless: everything one run needs arrives through the Context and the Arguments, so the same
  * object serves every dispatch, help render and completion request. The host owns the argument parser; plugins only
  * declare their arguments (ARCHITECTURE.md §9.9).
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Command
 {
 public:
     virtual ~Command();
 
+    /// @brief Return stable metadata owned by the command. Keep it valid throughout registration and dispatch.
     virtual const CommandInfo& Info() const = 0;
 
     /**
@@ -85,7 +88,11 @@ public:
      * @brief Run the command.
      * @param ctx Grants exactly the access the host resolved for this run.
      * @param args The parsed and checked arguments.
-     * @throws sdk::Error, core::Error To report a failure to the user.
+     * @return ExitCode::Ok to accept changes. Other codes roll back a write transaction.
+     * @throws sdk::Error To report a diagnostic, exit code and optional hint.
+     * @throws core::Error For a vault failure that the dispatcher can report directly.
+     * @warning Do not retain references to ctx or args. Schedule work requiring a saved file with
+     * Context::AfterSave() and capture local values by value.
      */
     virtual ExitCode Run(Context& ctx, const Arguments& args) const = 0;
 };

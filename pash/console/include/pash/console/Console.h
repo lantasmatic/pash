@@ -5,6 +5,12 @@
 
 #pragma once
 
+/**
+ * @defgroup console_api Terminal input and output
+ * @brief Use Console for streams, LineEditor for commands and SecretSink for password input.
+ * @see pash::console
+ */
+
 #include "pash/console/Export.h"
 #include "pash/console/Style.h"
 #include "pash/console/Terminal.h"
@@ -24,6 +30,7 @@ struct ConsoleAccess;
 
 /**
  * @brief How a Console's streams are connected.
+ * @ingroup console_api
  */
 struct ConsoleOptions
 {
@@ -53,6 +60,7 @@ using TerminalOpener = std::function<std::unique_ptr<Terminal>()>;
  *
  * The shell creates one Console and passes it down through sdk::Context; there are no global console objects, so
  * tests can build a Console over string streams and a fake terminal.
+ * @ingroup console_api
  */
 class PASH_CONSOLE_API Console
 {
@@ -90,8 +98,10 @@ public:
      */
     void SetColors(ColorDepth out, ColorDepth err, ColorDepth terminal);
 
+    /// @brief Borrow the data stream. Keep prompts and diagnostics out of piped results.
     std::ostream& Out() const noexcept;
 
+    /// @brief Borrow the diagnostics stream for notices, warnings and errors.
     std::ostream& Err() const noexcept;
 
     /**
@@ -99,6 +109,7 @@ public:
      */
     bool IsInteractive() const noexcept;
 
+    /// @brief Whether the data stream goes to a terminal. Independent of input and diagnostic streams.
     bool OutIsTerminal() const noexcept;
 
     /**
@@ -108,7 +119,7 @@ public:
 
     /**
      * @brief The controlling terminal, opened on the first call.
-     * @return nullptr if the process has none.
+     * @return A borrowed pointer valid until console destruction, or nullptr without a controlling terminal.
      */
     Terminal* GetTerminal();
 

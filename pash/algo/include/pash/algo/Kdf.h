@@ -40,6 +40,7 @@ inline constexpr std::uint32_t kMaxKdfLanes = 64;
  * @brief Argon2id cost parameters, stored in every vault header.
  * @details The defaults (64 MiB, 3 passes, 1 lane) follow RFC 9106's second recommended option, with one lane
  * because Monocypher computes lanes one after another anyway.
+ * @ingroup algo_api
  */
 struct KdfParams
 {

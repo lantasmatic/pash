@@ -28,6 +28,7 @@ class Terminal;
 
 /**
  * @brief How a read ended.
+ * @ingroup console_api
  */
 enum class ReadStatus : std::uint8_t
 {
@@ -39,6 +40,7 @@ enum class ReadStatus : std::uint8_t
 
 /**
  * @brief The result of a read.
+ * @ingroup console_api
  */
 struct ReadResult
 {
@@ -100,11 +102,13 @@ struct ReadOptions
  *
  * Without a terminal, or on one that does not understand escape sequences (TERM=dumb), lines are read with
  * std::getline from the fallback stream instead: that is how scripts feed pash.
+ * @ingroup console_api
  */
 class PASH_CONSOLE_API LineEditor
 {
 public:
     /**
+     * @brief Create an editor borrowing the supplied terminal and streams for its lifetime.
      * @param terminal The terminal to edit on, or nullptr to read from `fallback`.
      * @param fallback Read with std::getline when there is no terminal.
      * @param fallbackPrompt Where the prompt is written when reading from `fallback`; nowhere if null.
@@ -125,6 +129,7 @@ public:
      */
     void SetCompleter(Completer completer);
 
+    /// @brief Borrow the editable history for this editor. Keep secrets out of this list.
     History& GetHistory() noexcept;
 
     /**
@@ -132,6 +137,8 @@ public:
      * @param prompt Shown before the line: may hold several lines, escape sequences and the zero-width markers of
      * Text.h (see ExpandPrompt()).
      * @param options How the read behaves.
+     * @return Check ReadResult::status before using the text. A cancelled read can contain partial input.
+     * @see ReadSecret() for hidden password entry.
      */
     ReadResult ReadLine(std::string_view prompt, const ReadOptions& options = {});
 

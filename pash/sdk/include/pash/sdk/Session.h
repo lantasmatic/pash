@@ -27,6 +27,7 @@ inline constexpr std::size_t kResultCount = 10;
 /**
  * @brief Implemented by the shell. One-shot runs see a fresh session: the current group is the root and nothing is
  * remembered afterwards.
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Session
 {

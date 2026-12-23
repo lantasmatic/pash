@@ -1,0 +1,48 @@
+# Contributing to PassBash
+
+👋 A clearer example, a reproducible bug report or a small regression test can make someone's first five minutes with pash much easier.
+
+## Pick a starting point
+
+| You want to…                   | Start here                                                                                         |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| 📝 Improve the instructions    | Follow the [user guide](docs/USER_GUIDE.md) with a practice profile. Describe where you got stuck. |
+| 💻 Work on a command           | Compare `plugins/echo/plugin.cpp` with `tests/commands/TestEcho.cpp`.                              |
+| 🧩 Build a new plugin          | Follow the [developer guide](docs/DEVELOPMENT.md) from setup through the tested `hello` example.   |
+| ⚙️ Change the shell or storage | Read the [architecture](docs/ARCHITECTURE.md) and the tests for the component first.               |
+
+For a large change, consider discussing the problem and expected behavior in [an issue](https://github.com/lantasmatic/pash/issues) before writing code.
+
+## Report a problem
+
+Include the OS, terminal, installation method, `pash --version`, steps to reproduce, expected result and what happened instead. Use made-up data in a fresh home. Remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
+
+## Send a pull request
+
+1. Fork [lantasmatic/pash](https://github.com/lantasmatic/pash) on GitHub. Clone your fork with its submodules and create a topic branch. Replace `YOUR-NAME` with your GitHub username.
+
+   ```sh
+   git clone --recurse-submodules https://github.com/YOUR-NAME/pash.git
+   cd pash
+   git switch -c improve-first-run
+   ```
+
+2. Make one focused change. Follow the [developer guide](docs/DEVELOPMENT.md) for prerequisites, tests and formatting. For prose changes, check the links and render the affected pages. A typo fix doesn't need a C++ build.
+3. Check `git status --short` and `git diff --check`. Stage only the intended files. For example, for a user guide change:
+
+   ```sh
+   git add docs/USER_GUIDE.md
+   git diff --cached
+   git commit -m "Explain the first unlock prompt"
+   git push -u origin HEAD
+   ```
+
+4. Open a pull request against `lantasmatic/pash` on `main`. Describe the problem, the change and how someone else can verify it. List the systems and commands you tested and any gaps. Respond to review by pushing further commits to the same branch.
+
+### Before requesting review
+
+- [ ] The example or test reproduces the behavior, including relevant errors.
+- [ ] Help, guides and public API comments agree with the change.
+- [ ] Changed C++ files follow `.clang-format`. Relevant tests pass.
+- [ ] The diff contains no secrets, build outputs or accidental submodule changes.
+- [ ] Installer changes have been tested with the offline fixtures.

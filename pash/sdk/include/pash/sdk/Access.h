@@ -18,6 +18,7 @@ namespace pash::sdk
  * @details Levels are ordered; each one implies the levels below it. A command declares a minimum level, and an
  * invocation may raise it after parsing its arguments (Command::Required()). The host decides from the level
  * whether to resolve a profile and whether to unlock the vault.
+ * @ingroup sdk_api
  */
 enum class Access : std::uint8_t
 {

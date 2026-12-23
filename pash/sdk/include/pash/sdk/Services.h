@@ -43,6 +43,7 @@ struct ClipboardResult
 
 /**
  * @brief The system clipboard (ARCHITECTURE.md §4.6).
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Clipboard
 {
@@ -52,6 +53,8 @@ public:
     /**
      * @brief Put text on the clipboard, and clear it after `clipboard-clear` seconds if it still holds this text.
      * @details The clearing survives the end of a one-shot pash: a detached helper does it.
+     * @param text The value to copy. Clipboard history may retain a copy even after clearing.
+     * @return Check ClipboardResult::autoClear before reporting a clearing deadline to the user.
      * @throws sdk::Error If no clipboard is available.
      */
     virtual ClipboardResult Copy(std::string_view text) = 0;
@@ -152,12 +155,14 @@ struct NestedShellSpec
 
 /**
  * @brief Implemented by the shell.
+ * @ingroup sdk_api
  */
 class PASH_SDK_API Services
 {
 public:
     virtual ~Services();
 
+    /// @brief Borrow the host clipboard. Copy and clear can fail even when a service is present.
     virtual Clipboard& GetClipboard() = 0;
 
     /**

@@ -56,7 +56,16 @@ jobs:
         run: cmake --install build/portable --config Release --prefix "dist/${{ steps.name.outputs.package }}"
 
       - name: Add the documents
-        run: cp README.md docs/ARCHITECTURE.md docs/DEVELOPMENT.md "dist/${{ steps.name.outputs.package }}/"
+        run: |
+          package="dist/${{ steps.name.outputs.package }}"
+          # The updater accepts three Markdown files at the package root. Link other guides to this release.
+          source="https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA"
+          sed -e 's|(docs/DEVELOPMENT.md)|(DEVELOPMENT.md)|g' \
+              -e "s|(docs/USER_GUIDE.md)|($source/docs/USER_GUIDE.md)|g" \
+              -e "s|(CONTRIBUTING.md)|($source/CONTRIBUTING.md)|g" README.md > "$package/README.md"
+          sed -e "s|(USER_GUIDE.md)|($source/docs/USER_GUIDE.md)|g" \
+              -e "s|(../CONTRIBUTING.md)|($source/CONTRIBUTING.md)|g" docs/DEVELOPMENT.md > "$package/DEVELOPMENT.md"
+          cp docs/ARCHITECTURE.md "$package/"
 
       - name: Record release-owned files
         run: python3 scripts/update_release.py inventory "dist/${{ steps.name.outputs.package }}"
