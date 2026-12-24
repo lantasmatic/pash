@@ -30,10 +30,26 @@ using sdk::ExitCode;
  */
 bool CanUpdate(const std::filesystem::path& root, bool local)
 {
+    if (std::string_view(PASH_UPDATE_LAYOUT) != "portable")
+    {
+        return false;
+    }
+
+    const bool hasReleaseKey = !std::string_view(PASH_UPDATE_KEY).empty();
+    // local update does not need a release key, otherwise a key is required
+    const bool allowed = local ? !hasReleaseKey : hasReleaseKey;
+    if (!allowed)
+    {
+        return false;
+    }
+
     const std::filesystem::path inventory = root / update::kInventoryFile;
-    return std::string_view(PASH_UPDATE_LAYOUT) == "portable" && std::string_view(PASH_UPDATE_KEY).empty() == local &&
-           std::filesystem::is_regular_file(std::filesystem::symlink_status(inventory)) &&
-           update::ReadInventory(inventory).package == "pash-" PASH_VERSION "-" PASH_UPDATE_TARGET;
+    if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(inventory)))
+    {
+        return false;
+    }
+
+    return update::ReadInventory(inventory).package == "pash-" PASH_VERSION "-" PASH_UPDATE_TARGET;
 }
 
 void CheckAssets(const update::Release& release, const std::string& url)
