@@ -1,4 +1,4 @@
-"""Pack a portable build for offline testing with pash update --local."""
+"""Pack a portable build for testing pash update."""
 
 import argparse
 from pathlib import Path
@@ -15,8 +15,8 @@ def pack(build: Path, dist: Path) -> None:
     settings = dict(
         re.findall(r'^#define (PASH_\w+)\s+"([^"]*)"', config + version_header, re.M)
     )
-    if settings["PASH_UPDATE_LAYOUT"] != "portable" or settings["PASH_UPDATE_KEY"]:
-        raise SystemExit("Use a portable build without an embedded release key.")
+    if settings["PASH_UPDATE_LAYOUT"] != "portable":
+        raise SystemExit("Use a portable build.")
     version = settings["PASH_VERSION"]
     target = settings["PASH_UPDATE_TARGET"]
     root = dist / f"pash-{version}-{target}"
