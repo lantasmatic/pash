@@ -363,11 +363,11 @@ After building the portable preset, use Python 3.9 or later to create a disposab
 python3 scripts/pack_local.py build/portable build/local-update
 # Substitute the package directory printed by the script. On Windows use pash.exe.
 program=build/local-update/pash-1.5.1-linux-x64/pash
-"$program" --config build/test.conf --home build/test-data update --local build/local-update --check
-"$program" --config build/test.conf --home build/test-data update --local build/local-update
+"$program" --config build/test.conf --home build/test-data update --local build/local-update --force --check
+"$program" --config build/test.conf --home build/test-data update --local build/local-update --force
 ```
 
-Only use packages you built and trust. `--local DIR` reads from the given directory relative to the working directory, without contacting GitHub. Only portable builds without an embedded key can install unsigned updates. The updater still checks the archive and file hashes, but these cannot authenticate an unsigned package. You can reinstall the same version or point the command at a newer package in another directory. Downgrades are rejected. On Windows, start pash again to see the result.
+Only use packages you built and trust. `--local DIR` reads from the given directory relative to the working directory, without contacting GitHub. Only portable builds without an embedded key can install unsigned updates. The updater still checks the archive and file hashes, but these cannot authenticate an unsigned package. The example uses `--force` to reinstall the same build. This flag also permits downgrades. Omit it to accept only newer versions. On Windows, start pash again to see the result.
 
 For the Unix directory layout on Linux or macOS, install into your account:
 

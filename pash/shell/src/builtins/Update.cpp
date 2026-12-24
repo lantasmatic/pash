@@ -159,7 +159,7 @@ ExitCode OfferUpdate(sdk::Context& ctx, const sdk::Arguments& args, const platfo
         {
             CheckAssets(release, url);
         }
-        const char* action = local ? "Install unsigned local pash " : "Upgrade to pash ";
+        const char* action = local ? "Install unsigned local pash " : "Install pash ";
         if (!ctx.Confirm(action + release.version + "?"))
         {
             return ExitCode::Ok;
@@ -184,6 +184,7 @@ UpdateCommand::UpdateCommand()
 void UpdateCommand::Define(sdk::ArgSpec& spec) const
 {
     spec.Option("dir", "--local", "Test an unsigned update from a local release directory");
+    spec.Flag("force", "--force", "Allow reinstalling the current version or installing an older version");
     spec.Flag("check", "--check", "Only show available updates");
 }
 
@@ -199,9 +200,10 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
         try
         {
             const auto release = update::Local(std::u8string(dir->begin(), dir->end()));
-            if (update::ParseVersion(release.version) < update::ParseVersion(PASH_VERSION))
+            if (!args.Flag("force") && update::ParseVersion(release.version) <= update::ParseVersion(PASH_VERSION))
             {
-                throw sdk::Error(ExitCode::Error, "local updates cannot downgrade pash");
+                throw sdk::Error(ExitCode::Error, "local package is not newer than pash " PASH_VERSION,
+                                 "use --force to reinstall or downgrade");
             }
             const std::string path = console::EscapeControls(*dir);
             out << "Warning: unsigned local update from " << path << ". Only install packages you trust.\n"
@@ -224,7 +226,7 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     const update::Release release = update::Latest(spawn);
     progress.Stop();
 
-    if (update::ParseVersion(release.version) <= update::ParseVersion(PASH_VERSION))
+    if (!args.Flag("force") && update::ParseVersion(release.version) <= update::ParseVersion(PASH_VERSION))
     {
         out << "pash " PASH_VERSION " is up to date.\n";
         return ExitCode::Ok;
