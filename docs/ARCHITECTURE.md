@@ -1781,7 +1781,7 @@ Exactly one of the first three is defined. Sources test them with `#ifdef PASH_P
 | PicoSHA2 (submodule) | Header-only `PicoSHA2::PicoSHA2`, private to the shell and standalone updater for SHA-256 verification. |
 | Monocypher (submodule) | A local static PIC C target `monocypher::monocypher` wrapping `src/monocypher.c` (upstream ships no CMake). |
 
-**Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest fetched the same way as in cloader). The unit suites build into one binary, `pash-unit-tests`, and each test file is a CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctest's `--source-file` filter:
+**Tests** (`PASH_BUILD_TESTS=ON`, top-level `tests/`, doctest sources shared across build configurations). The unit suites build into one binary, `pash-unit-tests`, and each test file is a CTest test of its own, `unit-<suite>-<file>`, which runs that binary with doctest's `--source-file` filter:
 
 | Suite | Implemented | Planned |
 |---|---|---|

@@ -1,17 +1,16 @@
 # Unit and integration tests (ARCHITECTURE.md §13). Enabled with -DPASH_BUILD_TESTS=ON.
 #
-# doctest is fetched on demand, like in cloader, so the first configure needs a network connection.
-include(FetchContent)
+# All test configurations share the same pinned doctest checkout.
+include("${PROJECT_SOURCE_DIR}/cmake/shared-content.cmake")
 
 set(DOCTEST_NO_INSTALL ON)
 set(DOCTEST_WITH_TESTS OFF)
-FetchContent_Declare(
-    doctest
+pash_shared_content(
+    doctest "doctest-${doctest_tag}-src"
     GIT_REPOSITORY https://github.com/doctest/doctest
     GIT_TAG v2.5.3
     GIT_SHALLOW TRUE
 )
-FetchContent_MakeAvailable(doctest)
 
 # ---------- unit tests
 # One binary for every suite directory, and one CTest test for each of its files (below). Sources are
