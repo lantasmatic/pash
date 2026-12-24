@@ -7,11 +7,15 @@
 .claude/
 .codex/
 .agents/
+
 .cache/
+.aws/
 
 build/
 install/
 out/
+
+__pycache__/
 
 CMakeUserPresets.json
 compile_commands.json

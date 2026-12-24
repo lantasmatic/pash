@@ -32,18 +32,18 @@ TEST_CASE("a finished Windows update is reported once and its running copy is cl
     SUBCASE("success from the previous updater")
     {
         WriteFile(work / kFinishedFile, "Successfully updated pash to " PASH_VERSION ".\n");
-        expected = "Installation completed.\n";
+        expected = "Successfully updated pash to " PASH_VERSION ".\n\n";
     }
     SUBCASE("rollback with a control character in the error")
     {
         WriteFile(work / kFinishedFile, "Update failed: bad\x1b[31m file. Previous installation retained.\n");
-        expected = "Update failed: bad^[[31m file. Previous installation retained.\n";
+        expected = "Update failed: bad^[[31m file. Previous installation retained.\n\n";
     }
     SUBCASE("recovery after the helper has already been removed")
     {
         std::filesystem::remove(work / kUpdater);
         WriteFile(work / kFinishedFile, "Restored previous pash installation.\n");
-        expected = "Restored previous pash installation.\n";
+        expected = "Restored previous pash installation.\n\n";
     }
     std::ostringstream err;
     CleanupUpdate(root.Path(), err);
