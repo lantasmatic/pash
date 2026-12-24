@@ -181,7 +181,8 @@ struct ListView::Impl
         }
         for (const ListSpan& span : line.spans)
         {
-            const Style style = highlight && span.style.IsPlain() ? styles::Selected : span.style;
+            const bool value = span.style.IsPlain() || span.style == styles::Link || span.style == styles::Sensitive;
+            const Style style = highlight && value ? styles::Selected : span.style;
             std::string_view text = span.text;
             for (;;)
             {

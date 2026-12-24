@@ -107,8 +107,7 @@ TEST_CASE("release notes render GitHub headings, bullets and changelog links wit
     CHECK(console::StripEscapes(styled.str()) == plain.str());
     CHECK(styled.str().starts_with(console::Paint("What's Changed", console::styles::Selected, depth)));
     CHECK(styled.str().find(console::Paint("Full Changelog", console::styles::Strong, depth)) != std::string::npos);
-    const std::string url =
-        console::Paint("https://github.com/lantasmatic/pash/pull/16", console::styles::Hint.Underline(), depth);
+    const std::string url = console::Paint("https://github.com/lantasmatic/pash/pull/16", console::styles::Link, depth);
     CHECK(styled.str().find(url) != std::string::npos);
 }
 

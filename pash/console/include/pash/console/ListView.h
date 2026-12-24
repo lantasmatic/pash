@@ -46,7 +46,7 @@ struct ListLine
  * @details
  * - Draws with the line editor's renderer, in raw mode, with the cursor on the selected row. A list longer than the
  *   window shows the part around the selection.
- * - The selected row starts with a marker (❯ or >); its plain spans are drawn in styles::Selected.
+ * - The selected row starts with a marker (❯ or >); plain text, links and sensitive masks use styles::Selected.
  * - Suspend() erases the view, so that a prompt can ask in its place; the next NextKey() draws it again. The
  *   destructor erases it too.
  * - Needs a terminal with escape sequences: there is no way to redraw a list on any other.
