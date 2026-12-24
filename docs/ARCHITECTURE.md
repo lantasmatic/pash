@@ -1721,7 +1721,8 @@ only a component-specific debug note in this metadata. The CLI version and plugi
 available in every configuration.
 
 - Windows uses a `VERSIONINFO` resource with a zero fourth version component and the Debug flag for
-  Debug builds. Both executables include `favicon.ico` in every configuration. Inspect the Details
+  Debug builds. In every configuration, `pash.exe` embeds `assets/favicon.ico` and `pash-updater.exe`
+  embeds `assets/favicon-updater.ico`, which adds an update badge to each original frame. Inspect the Details
   tab in Explorer or run `(Get-Item .\pash.exe).VersionInfo | Format-List *` in PowerShell.
 - Linux uses the UAPI.8 ELF package note. Run `readelf -n bin/pash` to display the JSON, even after stripping.
 - macOS embeds a property list in the Mach-O file. Run `otool -s __TEXT __info_plist bin/pash` to inspect the section.
