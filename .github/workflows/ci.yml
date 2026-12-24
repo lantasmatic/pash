@@ -43,8 +43,12 @@ jobs:
         if: matrix.config.packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.config.packages }}
 
+      - name: Set up MSVC for Ninja
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }}
+        run: cmake --preset ${{ matrix.preset }} ${{ runner.os == 'Windows' && '-G Ninja' || '' }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }} --parallel

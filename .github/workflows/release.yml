@@ -41,10 +41,14 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Set up MSVC for Ninja
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Configure
         run: |
           test -n "$PASH_UPDATE_PUBLIC_KEY" || { echo "::error::Set PASH_UPDATE_PUBLIC_KEY"; exit 1; }
-          cmake --preset portable -DPASH_UPDATE_PUBLIC_KEY="$PASH_UPDATE_PUBLIC_KEY"
+          cmake --preset portable ${{ runner.os == 'Windows' && '-G Ninja' || '' }} -DPASH_UPDATE_PUBLIC_KEY="$PASH_UPDATE_PUBLIC_KEY"
 
       - name: Build
         env:
