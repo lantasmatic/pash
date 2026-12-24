@@ -54,8 +54,7 @@ jobs:
     uses: ./.github/workflows/sanitize.yml
 
   checks:
-    # A skipped draft job must not satisfy the required check on the same commit.
-    name: ${{ github.event.pull_request.draft && 'Draft PR' || 'PR checks' }}
+    name: PR checks
     needs: [changes, build, sanitize]
     if: ${{ always() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
