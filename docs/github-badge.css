@@ -1,0 +1,27 @@
+#top {
+    padding-right: 7rem;
+}
+
+#top .github-badge {
+    position: absolute;
+    top: var(--spacing-large);
+    right: var(--spacing-large);
+    padding: 0.4rem 0.75rem;
+    border-radius: 2rem;
+    background: #24292f;
+    color: white !important;
+    font: 600 0.875rem/1.25 system-ui, sans-serif;
+    white-space: nowrap;
+    box-shadow: 0 0 0 1px var(--separator-color);
+}
+
+/* On mobile the menu and search box use their own full-width row. */
+@media (max-width: 767px) {
+    #top {
+        padding-right: 0;
+    }
+
+    #titlearea {
+        padding-right: 7rem;
+    }
+}

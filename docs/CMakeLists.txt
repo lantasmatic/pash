@@ -96,6 +96,20 @@ set(PASH_DOC_INPUT_LIST
 )
 string(JOIN " " PASH_DOC_INPUT ${PASH_DOC_INPUT_LIST})
 
+# Extend the installed Doxygen header so its scripts and theme hooks stay up to date.
+execute_process(
+    COMMAND "${DOXYGEN_EXECUTABLE}" -w html header.html footer.html doxygen.css
+    WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+file(READ "${CMAKE_CURRENT_BINARY_DIR}/header.html" header)
+set(title_area "<div id=\"titlearea\">")
+string(REPLACE "${title_area}"
+    "${title_area}
+<a class=\"github-badge\" href=\"${PROJECT_HOMEPAGE_URL}\" aria-label=\"View $projectname on GitHub\">GitHub &#8599;</a>"
+    header "${header}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/header.html" "${header}")
+
 # Generate the Doxyfile
 set(DOXYFILE_IN ${CMAKE_CURRENT_SOURCE_DIR}/Doxyfile.in)
 set(DOXYFILE_OUT ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile)
