@@ -2,6 +2,8 @@
 
 The vault model and its storage. See [ARCHITECTURE.md §6](../../docs/ARCHITECTURE.md#6-core-data-model-and-storage).
 
+Include `<pash/core/core.h>` for the shared core API. The shell includes `VaultStore.h` and `FileLock.h` separately. Plugins use `<pash/sdk/sdk.h>`.
+
 | Header | Contents |
 |---|---|
 | `Vault.h` | `Vault`: the tree, viewed through const references and changed only through its methods; `Walk` |

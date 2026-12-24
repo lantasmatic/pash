@@ -5,14 +5,7 @@
 
 #pragma once
 
-#include <pash/core/Node.h>
-#include <pash/core/VaultPath.h>
-#include <pash/sdk/ExitCode.h>
-
-namespace pash::sdk
-{
-class Context;
-} // namespace pash::sdk
+#include <pash/sdk/sdk.h>
 
 namespace edit
 {

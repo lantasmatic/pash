@@ -83,7 +83,7 @@ flowchart TB
 - `algo` knows nothing about vaults, files or terminals.
 - `core` works only on the data model and its files. It knows nothing about users, profiles, the shell or terminals, as stated in `pash/core/README.md`.
 - `console` is generic terminal I/O and depends on no other pash component. Hidden input goes into a buffer the caller supplies (§8.6), so console needs no secure memory of its own.
-- `sdk` is the only API plugins see. It re-exports `core` and `console` types and adds plugin interfaces and helpers shared by several plugins.
+- Plugins include only `<pash/sdk/sdk.h>` from Pash. It provides plugin interfaces and shared helpers and re-exports selected `core`, `console` and `algo` APIs in their original namespaces.
 - **CLI11 is private to the shell.** Commands declare their arguments as plain data (`sdk::ArgSpec`) and receive the parsed values (`sdk::Arguments`), so neither the SDK nor any plugin compiles against CLI11 (§9.9).
 - `shell` implements the SDK interfaces. It owns users and profiles, sessions, passwords, plugin loading and dispatch.
 - Plugins depend only on `pash::sdk`.
@@ -761,7 +761,7 @@ Implemented in Phase 2 (§15). `pash::console` replaces PassBashPro's Windows-on
 
 | Header | Contents |
 |---|---|
-| `Console.h` | `Console`: `Out()` for data, `Err()` for everything else, the controlling terminal (`GetTerminal()`, opened on first use, so commands that never prompt never touch it), the color depth of each stream and of the terminal, and whether non-ASCII glyphs can be shown. The shell makes one with `Console::Standard()` and passes it down through `sdk::Context`. **No globals.** |
+| `ConsoleIO.h` | `Console`: `Out()` for data, `Err()` for everything else, the controlling terminal (`GetTerminal()`, opened on first use, so commands that never prompt never touch it), the color depth of each stream and of the terminal, and whether non-ASCII glyphs can be shown. The shell makes one with `Console::Standard()` and passes it down through `sdk::Context`. **No globals.** |
 | `Terminal.h` | `Terminal`: `ReadKey(timeout)`, `Write`, `Size()`, nesting raw mode (RAII `RawMode`), `ReadCookedLine` for terminals without escape sequences, `Suspend()`, `SetCursorVisible`. `OpenControllingTerminal()`, async-signal-safe `RestoreTerminal()`, `IsTty`, `InitializeTerminal`. |
 | `Key.h`, `KeyDecoder.h` | `KeyEvent` (key, Shift/Alt/Ctrl, code point, pasted text) and the decoder of xterm input (§8.2) |
 | `Text.h` | UTF-8, terminal cell widths, clusters, escape sequences, `EscapeControls` |

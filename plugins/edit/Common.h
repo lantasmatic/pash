@@ -5,9 +5,7 @@
 
 #pragma once
 
-#include <pash/console/Text.h>
-#include <pash/core/Vault.h>
-#include <pash/sdk/Error.h>
+#include <pash/sdk/sdk.h>
 
 #include <string>
 #include <string_view>

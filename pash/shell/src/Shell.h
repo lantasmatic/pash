@@ -17,7 +17,7 @@
 #include "SessionImpl.h"
 #include "UnlockChain.h"
 
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 #include <pash/console/History.h>
 
 #include <chrono>

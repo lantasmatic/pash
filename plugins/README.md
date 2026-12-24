@@ -2,6 +2,8 @@
 
 Each subdirectory builds one loadable command. The shell provides built-ins such as `profile`, `clip` and `update`. Run `pash plugins` to check which modules loaded. Inside pash, type `help NAME` to see a command's options.
 
+Use only `<pash/sdk/sdk.h>` for Pash includes. The [SDK](../pash/sdk/README.md) re-exports the component APIs used by commands. The `pash_add_plugin` helper links each module to `pash::sdk`.
+
 | Plugin | Command |
 |---|---|
 | [`ls`](ls/README.md) | `ls [PATH] [-l] [-1]`: list a group |

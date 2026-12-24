@@ -1,10 +1,6 @@
 #include "Repo.h"
 
-#include <pash/console/Style.h>
-#include <pash/console/Text.h>
-#include <pash/core/Error.h>
-#include <pash/core/Files.h>
-#include <pash/core/VaultHeader.h>
+#include <pash/sdk/sdk.h>
 
 #include <algorithm>
 #include <cctype>

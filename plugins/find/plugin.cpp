@@ -1,6 +1,5 @@
 // find: search a group for names, and optionally fields (ARCHITECTURE.md §12.2).
 
-#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>

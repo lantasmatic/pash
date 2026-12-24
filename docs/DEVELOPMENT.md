@@ -98,7 +98,7 @@ terminal → shell (parse, authorize, dispatch, save)
 | `plugins` | One loadable command per directory | `echo` for arguments, `ls` for reading, `edit` for writing |
 | `pash/sdk` | Interfaces shared by host and plugins | `Command.h`, `Context.h` and `ArgSpec.h` |
 | `pash/core` | Tree, paths, transactions, encrypted files | `Vault.h` and `VaultStore.h` |
-| `pash/console` | Terminal input, rendering and prompts | `Console.h`, `Prompts.h` and `tests/console/FakeTerminal.h` |
+| `pash/console` | Terminal input, rendering and prompts | `ConsoleIO.h`, `Prompts.h` and `tests/console/FakeTerminal.h` |
 | `pash/algo` | Secret buffers, password generation and cryptographic operations | `SecureString.h` and `Password.h` |
 | `scripts` and `.github/workflows` | Installation, signing and automation | `install.sh`, `install.ps1` and `release.yml` |
 
@@ -197,10 +197,9 @@ This builds a module named `hello` linked to `pash::sdk`. `NO_INSTALL` keeps the
 
 ### 2. Register the command
 
-Save this as `plugins/hello/plugin.cpp`.
+Save this as `plugins/hello/plugin.cpp`. The only Pash header a plugin needs is `<pash/sdk/sdk.h>`. It exposes helpers such as `console::EscapeControls` in their original namespaces.
 
 ```cpp
-#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <ostream>

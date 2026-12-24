@@ -2,15 +2,6 @@
 
 #include "Common.h"
 
-#include <pash/algo/Password.h>
-#include <pash/algo/SecureString.h>
-#include <pash/algo/Wipe.h>
-#include <pash/console/Error.h>
-#include <pash/console/ListView.h>
-#include <pash/console/Prompts.h>
-#include <pash/console/Secret.h>
-#include <pash/core/Error.h>
-#include <pash/core/Names.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>

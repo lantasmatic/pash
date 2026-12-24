@@ -1,8 +1,6 @@
 #include "Git.h"
 
-#include <pash/console/Console.h>
-#include <pash/console/Terminal.h>
-#include <pash/console/Text.h>
+#include <pash/sdk/sdk.h>
 
 #include <algorithm>
 #include <utility>

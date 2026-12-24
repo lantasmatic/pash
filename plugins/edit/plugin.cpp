@@ -1,11 +1,5 @@
 // edit: change an entry's fields and its note (ARCHITECTURE.md §5.7, §12.2).
 
-#include <pash/algo/SecureString.h>
-#include <pash/algo/Wipe.h>
-#include <pash/console/Prompts.h>
-#include <pash/console/Secret.h>
-#include <pash/console/Text.h>
-#include <pash/core/Names.h>
 #include <pash/sdk/sdk.h>
 
 #include "Common.h"

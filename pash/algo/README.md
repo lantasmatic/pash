@@ -2,6 +2,8 @@
 
 The cryptography behind the vault format. See [ARCHITECTURE.md §7](../../docs/ARCHITECTURE.md#7-algo-cryptography).
 
+Include `<pash/algo/algo.h>` for the shared algo API. Plugins use `<pash/sdk/sdk.h>`.
+
 | Header | Contents |
 |---|---|
 | `Kdf.h` | `DeriveKey`: Argon2id from the master password (default 64 MiB, 3 passes, 1 lane); `KdfParams` and `ValidateKdfParams` (at most 2 GiB, 10 passes, 64 lanes) |

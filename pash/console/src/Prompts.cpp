@@ -1,6 +1,6 @@
 #include "pash/console/Prompts.h"
 
-#include "pash/console/Console.h"
+#include "pash/console/ConsoleIO.h"
 #include "pash/console/Error.h"
 #include "pash/console/LineEditor.h"
 #include "pash/console/ListView.h"

@@ -1,8 +1,7 @@
 #include "Commands.h"
 #include "Repo.h"
 
-#include <pash/console/Style.h>
-#include <pash/console/Table.h>
+#include <pash/sdk/sdk.h>
 
 #include <algorithm>
 #include <charconv>
