@@ -1,7 +1,6 @@
 #include "builtins/Banner.h"
 
-#include <pash/console/Text.h>
-#include <pash/sdk/Version.h>
+#include <pash/sdk/sdk.h>
 
 #include <algorithm>
 #include <array>

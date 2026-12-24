@@ -1,16 +1,11 @@
 // profile list|create|info|delete|rename|passwd|use (ARCHITECTURE.md §6.5, §12.1).
 
 #include "ContextImpl.h"
+#include "ProfileStore.h"
 #include "Shell.h"
+#include "UnlockChain.h"
 #include "builtins/Commands.h"
 
-#include <pash/algo/Kdf.h>
-#include <pash/algo/SecureString.h>
-#include <pash/console/Progress.h>
-#include <pash/console/Style.h>
-#include <pash/core/Error.h>
-#include <pash/core/FileLock.h>
-#include <pash/core/VaultStore.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>

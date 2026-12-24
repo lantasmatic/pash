@@ -4,10 +4,6 @@
 #include "SessionImpl.h"
 #include "builtins/Commands.h"
 
-#include <pash/algo/SecureString.h>
-
-#include <pash/core/Node.h>
-#include <pash/core/Vault.h>
 #include <pash/sdk/sdk.h>
 
 #include <cstddef>

@@ -4,8 +4,6 @@
 #include "builtins/Banner.h"
 #include "builtins/Commands.h"
 
-#include <pash/console/ConsoleIO.h>
-#include <pash/console/Terminal.h>
 #include <pash/sdk/sdk.h>
 
 #include <chrono>
