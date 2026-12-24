@@ -13,7 +13,14 @@ env:
   PASH_UPDATE_PUBLIC_KEY: ${{ vars.PASH_UPDATE_PUBLIC_KEY }}
 
 jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  sanitize:
+    uses: ./.github/workflows/sanitize.yml
+
   package:
+    needs: [build, sanitize]
     name: Package (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:

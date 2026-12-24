@@ -39,6 +39,10 @@ Include the OS, terminal, installation method, `pash --version`, steps to reprod
 
 4. Open a pull request against `lantasmatic/pash` on `main`. Describe the problem, the change and how someone else can verify it. List the systems and commands you tested and any gaps. Respond to review by pushing further commits to the same branch.
 
+Keep your PR in draft while you work. Mark it ready for review to start CI. Each new push cancels the previous run and checks the entire PR. Converting the PR back to draft stops the current run.
+
+CI skips builds and sanitizers only when all changes are confined to `README.md`, `CONTRIBUTING.md`, Markdown or CSS files under `docs/`, `docs/favicon.ico` and `docs/Doxyfile.in`.
+
 ### Before requesting review
 
 - [ ] The example or test reproduces the behavior, including relevant errors.
