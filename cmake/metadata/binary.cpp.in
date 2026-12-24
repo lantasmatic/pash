@@ -1,0 +1,30 @@
+// UAPI.8 ELF package metadata. Let the assembler compute the NUL-inclusive
+// descriptor length and emit an allocated SHT_NOTE on both GCC and Clang.
+asm(R"note(
+    .pushsection .note.package,"a",%note
+    .balign 4
+    .long 4, 2f-1f, 0xcafe1a7e
+    .asciz "FDO"
+1:
+)note"
+#if $<CONFIG:Debug>
+R"note(    .asciz "{\"description\":\"@debug_note@\"}"
+)note"
+#else
+R"note(
+    .ascii "{\"name\":\"@PROJECT_NAME@\","
+    .ascii "\"version\":\"@PROJECT_VERSION@\","
+    .ascii "\"vendor\":\"@PASH_COMPANY@\","
+    .ascii "\"author\":\"@PASH_AUTHOR@\","
+    .ascii "\"copyright\":\"@copyright@\","
+    .ascii "\"url\":\"@PROJECT_HOMEPAGE_URL@\","
+    .ascii "\"description\":\"@description@\","
+    .ascii "\"internalName\":\"@target@\","
+    .ascii "\"filename\":\"@filename@\","
+    .asciz "\"configuration\":\"$<CONFIG>\"}"
+)note"
+#endif
+R"note(2:
+    .balign 4
+    .popsection
+)note");
