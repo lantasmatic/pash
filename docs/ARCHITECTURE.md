@@ -1555,6 +1555,7 @@ Built-ins and external plugins use `<pash/sdk/sdk.h>` as their only public Pash 
 | Command | Access, flags | Notes |
 |---|---|---|
 | `help [CMD]` (h) | None, EntryScoped | §4.3 |
+| `issue` | None | Print a short guide to reporting a bug safely and a link to the GitHub bug report form |
 | `version` (ver) | None | Also `pash -V`. The version, then the copyright line, then the SDK API, ABI tag and vendor versions |
 | `update [--check]` | None | Check GitHub on demand and show release notes. One-shot installation uses the normal confirmation prompt (§13). |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |

@@ -496,6 +496,39 @@ TEST_CASE("help, version and diagnostics highlight links on their own streams")
     }
 }
 
+TEST_CASE("issue gives a public reporting guide without a profile or terminal")
+{
+    ShellFixture f;
+    constexpr std::string_view url = "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=bug_report.yml";
+    REQUIRE(f.Run({ "issue" }) == sdk::ExitCode::Ok);
+    const std::string guide = f.Out();
+    CHECK(Contains(guide, "steps to reproduce"));
+    CHECK(Contains(guide, "pash --version"));
+    CHECK(Contains(guide, "Never share passwords"));
+    CHECK(guide.ends_with(std::string(url) + "\n"));
+    CHECK(guide == console::StripEscapes(guide));
+    CHECK(f.Err().empty());
+
+    f.ClearOutput();
+    constexpr auto depth = console::ColorDepth::Basic;
+    f.fake.console.SetColors(depth, depth, depth);
+    REQUIRE(f.Repl("issue") == sdk::ExitCode::Ok);
+    CHECK(console::StripEscapes(f.Out()) == guide);
+    CHECK(Contains(f.Out(), console::Paint(url, console::styles::Link, depth)));
+    CHECK(f.source->requests.empty());
+}
+
+TEST_CASE("issue supports command help and rejects extra arguments")
+{
+    ShellFixture f;
+    REQUIRE(f.Run({ "help", "issue" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "report a bug on GitHub"));
+    f.ClearOutput();
+    REQUIRE(f.Run({ "issue", "--help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "report a bug on GitHub"));
+    CHECK(f.Run({ "issue", "extra" }) == sdk::ExitCode::Usage);
+}
+
 TEST_CASE("version lists all bundled libraries with their versions")
 {
     const std::string text = Shell::VersionText();
@@ -551,8 +584,8 @@ TEST_CASE("help lists names only, in columns that line up across headings")
                      "  (passwd)   profile\n"
                      "\n"
                      "Shell:\n"
-                     "  (clear)    (exit)     help       (lock)     (set)      (unset)    version\n"
-                     "  config     (flush)    (history)  plugins    (unlock)   update\n"
+                     "  (clear)    (exit)     help       issue      plugins    (unlock)   update\n"
+                     "  config     (flush)    (history)  (lock)     (set)      (unset)    version\n"
                      "\n"
                      "(name) not available here\n"
                      "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n"
@@ -565,7 +598,7 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
     f.home.CreateProfile("alice", "password1");
     CHECK(f.Repl("help") == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "\nNavigation:\n  cd*      pwd\n"));
-    CHECK(Contains(f.Out(), "  config   flush    history  plugins  unlock*  update\n"));
+    CHECK(Contains(f.Out(), "  config   flush    history  lock     set      unset    version\n"));
     CHECK(Contains(f.Out(), "  passwd*  profile\n"));
     CHECK(Contains(f.Out(), "\n* asks for the master password\nRun 'help COMMAND'"));
     CHECK_FALSE(Contains(f.Out(), "not available here"));

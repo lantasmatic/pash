@@ -1,6 +1,7 @@
-// help, version and plugins.
+// help, version, issue and plugins.
 
 #include "ArgParser.h"
+#include "BuildConfig.h"
 #include "ContextImpl.h"
 #include "Dispatcher.h"
 #include "Shell.h"
@@ -379,6 +380,28 @@ VersionCommand::VersionCommand()
 ExitCode VersionCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 {
     ctx.GetConsole().Out() << console::LinkedText{ Shell::VersionText() } << '\n';
+    return ExitCode::Ok;
+}
+
+// ---------- issue
+
+IssueCommand::IssueCommand() : BuiltinCommand("issue", category::Shell, "Show how to report a bug on GitHub", {})
+{
+}
+
+ExitCode IssueCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
+{
+    constexpr std::string_view url = "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=bug_report.yml";
+    ctx.GetConsole().Out() << console::Styled{ "Report an issue", console::styles::Strong } << "\n\n"
+                           << "1. Search existing issues for the same problem.\n"
+                              "2. Give steps to reproduce it with made-up data in a fresh home.\n"
+                              "3. Describe what you expected and what happened instead.\n"
+                              "4. Include your OS, terminal, installation method and pash --version output.\n\n"
+                           << console::Styled{ "GitHub issues are public.", console::styles::Warning } << '\n'
+                           << "Never share passwords, vault files, backups, signing keys or private paths.\n"
+                              "Keep sensitive vulnerability details out of public issues.\n\n"
+                              "Report a bug on GitHub:\n"
+                           << console::LinkedText{ url } << '\n';
     return ExitCode::Ok;
 }
 

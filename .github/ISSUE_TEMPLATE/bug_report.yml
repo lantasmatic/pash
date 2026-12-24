@@ -1,0 +1,89 @@
+name: Bug report
+description: Report a reproducible problem with PassBash.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This report will be public.** Reproduce the problem in a fresh pash home with made-up data.
+        Never share passwords, vaults, backups, signing keys or unedited terminal recordings.
+        Remove private names, paths and remote URLs. Keep sensitive vulnerability details out of public issues.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before reporting
+      options:
+        - label: I searched existing issues for this problem.
+          required: true
+        - label: I removed secrets and personal information from this report.
+          required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What went wrong?
+      description: Briefly describe what you were trying to do and how the problem affected you.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the commands or keys you used and whether you ran them in the interactive shell.
+      placeholder: |
+        1. Start pash with a practice profile.
+        2. Run ...
+        3. Press ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and version
+      placeholder: Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal application
+      placeholder: Windows Terminal, Terminal.app, GNOME Terminal or no terminal
+    validations:
+      required: true
+  - type: input
+    id: installation
+    attributes:
+      label: Installation method
+      placeholder: Installer script, portable release or built from source
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: pash --version output
+      description: Run this in your system terminal. If pash cannot start, give the release or commit you installed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized error messages or logs
+      description: Paste only the relevant lines after removing all private information.
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Does this happen every time? Did it work in an earlier release?
