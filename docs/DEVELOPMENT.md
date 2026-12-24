@@ -353,7 +353,21 @@ cmake --build --preset portable --parallel 4
 cmake --install build/portable --config Release --prefix install/portable
 ```
 
-Launch `install/portable/pash` or `.\install\portable\pash.exe`. Use a fresh prefix. Local builds can check for releases, but automatic upgrades require an official package with the signing key embedded and the original inventory.
+Launch `install/portable/pash` or `.\install\portable\pash.exe`. Use a fresh prefix. Local builds can check GitHub for releases. Installing updates from GitHub requires an official package with the verification key embedded and the original inventory.
+
+#### Test a portable update offline
+
+After building the portable preset, use Python 3.9 or later to create a disposable installation, an unsigned archive and its manifest in a fresh directory. The script runs the install step for you.
+
+```sh
+python3 scripts/pack_local.py build/portable build/local-update
+# Substitute the package directory printed by the script. On Windows use pash.exe.
+program=build/local-update/pash-1.5.1-linux-x64/pash
+"$program" --config build/test.conf --home build/test-data update --local build/local-update --check
+"$program" --config build/test.conf --home build/test-data update --local build/local-update
+```
+
+Only use packages you built and trust. `--local DIR` reads from the given directory relative to the working directory, without contacting GitHub. Only portable builds without an embedded key can install unsigned updates. The updater still checks the archive and file hashes, but these cannot authenticate an unsigned package. You can reinstall the same version or point the command at a newer package in another directory. Downgrades are rejected. On Windows, start pash again to see the result.
 
 For the Unix directory layout on Linux or macOS, install into your account:
 
