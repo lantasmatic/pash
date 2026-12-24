@@ -11,7 +11,7 @@
 #include "pash/sdk/Services.h"
 #include "pash/sdk/Session.h"
 
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 #include <pash/core/Vault.h>
 #include <pash/core/VaultHeader.h>
 

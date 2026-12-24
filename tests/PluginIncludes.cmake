@@ -1,0 +1,12 @@
+# Check plugin-local headers too, including plugins omitted by PASH_PLUGINS.
+foreach(directory IN ITEMS "${CMAKE_CURRENT_LIST_DIR}/../plugins" "${CMAKE_CURRENT_LIST_DIR}/plugins")
+    file(GLOB_RECURSE sources "${directory}/*.cpp" "${directory}/*.h")
+    foreach(source IN LISTS sources)
+        file(STRINGS "${source}" includes REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]pash/")
+        foreach(line IN LISTS includes)
+            if(NOT line MATCHES "^[ \t]*#[ \t]*include[ \t]*<pash/sdk/sdk[.]h>")
+                message(SEND_ERROR "${source} uses ${line}. Include <pash/sdk/sdk.h> instead.")
+            endif()
+        endforeach()
+    endforeach()
+endforeach()

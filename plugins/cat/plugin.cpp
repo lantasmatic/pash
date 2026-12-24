@@ -1,6 +1,5 @@
 // cat: show an entry's fields (ARCHITECTURE.md §4.6, §12.2).
 
-#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <ostream>

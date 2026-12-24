@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "pash/console/Console.h"
+#include "pash/console/ConsoleIO.h"
 
 namespace pash::console::detail
 {

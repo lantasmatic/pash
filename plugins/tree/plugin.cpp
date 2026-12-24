@@ -1,6 +1,5 @@
 // tree: show a group and everything under it (ARCHITECTURE.md §12.2).
 
-#include <pash/console/Table.h>
 #include <pash/sdk/sdk.h>
 
 #include <cstdint>

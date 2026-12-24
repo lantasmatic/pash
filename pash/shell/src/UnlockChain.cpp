@@ -2,7 +2,7 @@
 
 #include "Tokenizer.h"
 
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 #include <pash/console/Progress.h>
 #include <pash/console/Prompts.h>
 #include <pash/console/Secret.h>

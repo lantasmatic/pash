@@ -1,6 +1,6 @@
 #include "pash/console/Secret.h"
 
-#include "pash/console/Console.h"
+#include "pash/console/ConsoleIO.h"
 #include "pash/console/Error.h"
 #include "pash/console/Terminal.h"
 #include "pash/console/Text.h"

@@ -1,4 +1,4 @@
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 
 #include <doctest/doctest.h>
 

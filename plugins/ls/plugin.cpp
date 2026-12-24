@@ -1,6 +1,5 @@
 // ls: list the contents of a group (ARCHITECTURE.md §12.2).
 
-#include <pash/console/Table.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>

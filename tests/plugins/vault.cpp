@@ -14,9 +14,6 @@
 
 #include <pash/sdk/sdk.h>
 
-#include <pash/console/Secret.h>
-#include <pash/core/Node.h>
-
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>

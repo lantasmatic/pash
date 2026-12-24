@@ -8,7 +8,7 @@
 // combinations a terminal sends.
 
 #include <pash/algo/SecureString.h>
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 #include <pash/console/Error.h>
 #include <pash/console/LineEditor.h>
 #include <pash/console/Progress.h>

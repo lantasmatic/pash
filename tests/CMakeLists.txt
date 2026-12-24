@@ -102,6 +102,8 @@ if(PASH_PLATFORM_WINDOWS)
 endif()
 
 # ---------- test plugins
+add_test(NAME plugin-includes COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/PluginIncludes.cmake")
+
 # Built into their own directory, so they are never mistaken for bundled plugins, and never installed.
 set(PASH_TEST_PLUGIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/plugins")
 

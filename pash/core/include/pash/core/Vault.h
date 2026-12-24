@@ -5,12 +5,6 @@
 
 #pragma once
 
-/**
- * @defgroup core_api Vault model and storage
- * @brief Use VaultPath and Vault for edits. The shell coordinates Transaction, FileLock and VaultStore.
- * @see pash::core
- */
-
 #include "pash/core/Export.h"
 #include "pash/core/Node.h"
 #include "pash/core/VaultPath.h"

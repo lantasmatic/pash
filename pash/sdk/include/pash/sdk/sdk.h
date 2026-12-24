@@ -29,7 +29,8 @@
 #include "pash/sdk/Ui.h"
 #include "pash/sdk/Version.h"
 
-#include <pash/console/Console.h>
-#include <pash/core/Error.h>
-#include <pash/core/Vault.h>
-#include <pash/core/VaultPath.h>
+// re-export other modules for convenience
+
+#include <pash/algo/algo.h>
+#include <pash/console/console.h>
+#include <pash/core/core.h>

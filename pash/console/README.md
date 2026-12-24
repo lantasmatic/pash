@@ -2,6 +2,8 @@
 
 Terminal input and output for PassBash: the controlling terminal and its keys, colors, a bash-like line editor and multi-line text area, prompts and hidden input, inline lists for menus and forms, PS1 prompts, a spinner and a progress bar, tables and trees. It runs on Linux, macOS and Windows, and depends on no other pash component.
 
+Include `<pash/console/console.h>` for the shared console API. Plugins use `<pash/sdk/sdk.h>`.
+
 See [ARCHITECTURE.md §8](../../docs/ARCHITECTURE.md#8-console-terminal-io) for the design.
 
 ## Using it

@@ -1,15 +1,9 @@
 /**
- * @file Console.h
+ * @file ConsoleIO.h
  * @brief The console object handed to every command.
  */
 
 #pragma once
-
-/**
- * @defgroup console_api Terminal input and output
- * @brief Use Console for streams, LineEditor for commands and SecretSink for password input.
- * @see pash::console
- */
 
 #include "pash/console/Export.h"
 #include "pash/console/Style.h"

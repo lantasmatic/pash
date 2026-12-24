@@ -5,12 +5,6 @@
 
 #pragma once
 
-/**
- * @defgroup algo_api Secret storage and password generation
- * @brief Use SecureString for passwords. Views borrow storage and must never outlive their owner.
- * @see pash::algo
- */
-
 #include "pash/algo/detail/Pages.h"
 
 #include <cstddef>

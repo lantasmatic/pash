@@ -1,6 +1,6 @@
 #include "pash/console/Progress.h"
 
-#include "pash/console/Console.h"
+#include "pash/console/ConsoleIO.h"
 #include "pash/console/Style.h"
 #include "pash/console/Terminal.h"
 #include "pash/console/Text.h"

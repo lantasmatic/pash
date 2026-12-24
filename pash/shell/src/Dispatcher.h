@@ -10,7 +10,7 @@
 #include "ServicesImpl.h"
 #include "SessionImpl.h"
 
-#include <pash/console/Console.h>
+#include <pash/console/ConsoleIO.h>
 #include <pash/sdk/ExitCode.h>
 
 #include <cstdint>

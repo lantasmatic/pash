@@ -1,9 +1,5 @@
 // generate: random passwords from the operating system's random source (ARCHITECTURE.md §12.2).
 
-#include <pash/algo/Password.h>
-#include <pash/algo/SecureString.h>
-#include <pash/console/Style.h>
-#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <cstddef>
