@@ -20,7 +20,9 @@ Run `pash issue` for a short guide. Search [existing issues](https://github.com/
 - [Report a bug](https://github.com/lantasmatic/pash/issues/new?template=bug_report.yml) with your OS, terminal, installation method, `pash --version`, steps to reproduce, expected result and what happened instead.
 - [Suggest a feature](https://github.com/lantasmatic/pash/issues/new?template=feature_request.yml) by describing your goal and how pash could help. An example command and its expected output are helpful.
 
-Use made-up data in a fresh home. Remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
+To reproduce a bug with made-up data, open a terminal in an empty folder and run `pash --config ./test.conf --home ./test-data`. Keep both options on every launch so the test uses its own settings and vault.
+
+Before posting, remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
 
 ## Send a pull request
 

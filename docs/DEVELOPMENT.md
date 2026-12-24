@@ -49,7 +49,15 @@ Expect a debug executable under `build/debug/bin` and a CTest summary with no fa
 
 ### Run an isolated copy
 
-Open a fresh terminal in the project root. These variables apply to that terminal and its children. Close the terminal when done. The scratch folder may persist, so use only fictional data. Keep both overrides in place while testing.
+To reproduce a bug with made-up data, open a terminal in an empty folder and run the installed pash with both overrides.
+
+```sh
+pash --config ./test.conf --home ./test-data
+```
+
+`--config` selects separate settings and `--home` keeps practice profiles in a separate data directory. Check both paths with `config --path` and `config --home` inside pash. Repeat both options on every launch.
+
+For repeated tests of a local build, open a fresh terminal in the project root and set the equivalent environment variables below. They apply to that terminal and its children. Close the terminal when done. The scratch folder may persist, so use only fictional data.
 
 **Linux and macOS (Bash or Zsh)**
 
