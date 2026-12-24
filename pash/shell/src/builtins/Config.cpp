@@ -1,4 +1,4 @@
-// config: show or change the settings in .pash.conf (ARCHITECTURE.md §11.1).
+// config: show or change the settings in the configuration file (ARCHITECTURE.md §11.1).
 
 #include "Config.h"
 #include "ContextImpl.h"
@@ -63,7 +63,7 @@ const ConfigKey* Find(const std::vector<ConfigKey>& keys, std::string_view name)
  * @brief The key named on the command line.
  * @details A key with a dot that no command declares is still a plugin's: pash keeps plugin settings as written, so it
  * has no default and takes any value. A new value needs a well-formed key; reading or removing takes any line
- * .pash.conf has.
+ * the configuration file has.
  */
 ConfigKey Resolve(const std::vector<ConfigKey>& keys, std::string_view name, bool writing)
 {
@@ -83,8 +83,8 @@ ConfigKey Resolve(const std::vector<ConfigKey>& keys, std::string_view name, boo
 }
 
 /**
- * @brief Every key with its value, and "default" where .pash.conf does not set it. Then the plugin settings that
- * .pash.conf sets but no command declares.
+ * @brief Every key with its value, and "default" where the configuration file does not set it. Then the plugin settings
+ * that the configuration file sets but no command declares.
  */
 void List(std::ostream& out, const Config& config, const std::vector<ConfigKey>& keys)
 {
@@ -128,11 +128,11 @@ void ListKeys(std::ostream& out, const std::vector<ConfigKey>& keys)
 }
 
 /**
- * @brief Replace .pash.conf without touching the data home.
+ * @brief Replace the configuration file without touching the data home.
  */
 void Write(const std::filesystem::path& file, const std::string& text)
 {
-    // A .pash.conf that is a symlink (kept with the dotfiles, say) stays one: the file it points to is replaced.
+    // Preserve symlinks by replacing the file they point to.
     std::filesystem::path target = file;
     std::error_code error;
     if (std::filesystem::is_symlink(file, error))
@@ -148,8 +148,7 @@ void Write(const std::filesystem::path& file, const std::string& text)
 
 } // namespace
 
-ConfigCommand::ConfigCommand()
-    : BuiltinCommand("config", category::Shell, "Show or change the settings in .pash.conf", {})
+ConfigCommand::ConfigCommand() : BuiltinCommand("config", category::Shell, "Show or change the active settings", {})
 {
 }
 
@@ -160,11 +159,12 @@ void ConfigCommand::Define(sdk::ArgSpec& spec) const
                     "setting is listed")
         .Kind(sdk::ValueKind::Setting);
     spec.Positional("value", "Its new value").Placeholder("VALUE");
-    spec.Flag("unset", "--unset", "Remove the setting from .pash.conf, so that its default applies").Excludes("value");
-    spec.Flag("keys", "-k,--keys", "List the keys of .pash.conf, their defaults and what they do")
+    spec.Flag("unset", "--unset", "Remove a setting to restore its default").Excludes("value");
+    spec.Flag("keys", "-k,--keys", "List settings, their defaults and what they do").Excludes("key").Excludes("unset");
+    spec.Flag("path", "--path", "Show the active configuration file path")
         .Excludes("key")
-        .Excludes("unset");
-    spec.Flag("path", "--path", "Show where .pash.conf is").Excludes("key").Excludes("unset").Excludes("keys");
+        .Excludes("unset")
+        .Excludes("keys");
     spec.Flag("home", "--home", "Show the current data home directory")
         .Excludes("key")
         .Excludes("unset")
@@ -203,7 +203,7 @@ ExitCode ConfigCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
 
     const std::string text = ReadConfigText(file).value_or("");
     std::vector<std::string> ignored; // shown when pash started
-    const Config config = ParseConfig(text, ".pash.conf", ignored);
+    const Config config = ParseConfig(text, PathText(file.filename()), ignored);
     if (!name)
     {
         List(out, config, keys);

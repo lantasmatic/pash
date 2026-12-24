@@ -138,7 +138,7 @@ void PluginManager::LoadFile(const std::filesystem::path& file, const std::files
     if (disabled.contains(record.name))
     {
         record.status = PluginStatus::Disabled;
-        record.reason = "disabled in .pash.conf";
+        record.reason = "disabled by configuration";
         _records.push_back(std::move(record));
         return;
     }

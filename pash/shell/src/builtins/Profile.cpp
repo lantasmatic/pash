@@ -122,7 +122,7 @@ void WarnIfDefault(sdk::Context& ctx, Shell& shell, std::string_view name, std::
 {
     if (shell.Settings().defaultProfile == name)
     {
-        Warn(ctx, ".pash.conf still names " + Quote(name) + " as default-profile; " + std::string(what));
+        Warn(ctx, "The configuration file still names " + Quote(name) + " as default-profile; " + std::string(what));
     }
 }
 

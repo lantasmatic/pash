@@ -908,7 +908,7 @@ TEST_CASE("git through a stand-in: interrupted, and a program that is not there"
     (void)f.shell.ReloadConfig();
     f.ClearOutput();
     CHECK(f.Run({ "git", "status" }) == sdk::ExitCode::Error);
-    CHECK(f.Err().find("cannot find the git program '/nonexistent/bin/git' (git.program in .pash.conf)") !=
+    CHECK(f.Err().find("cannot find the git program '/nonexistent/bin/git' (git.program in the configuration file)") !=
           std::string::npos);
     CHECK(f.Err().find("hint: install git, or give its path: config git.program PATH") != std::string::npos);
 

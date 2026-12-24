@@ -423,8 +423,9 @@ TEST_CASE("plugins fits each library path to the current terminal width")
             fake.out.str({});
             REQUIRE(shell.GetDispatcher().Dispatch({ "plugins" }, DispatchMode::OneShot()) == sdk::ExitCode::Ok);
             CHECK(Contains(fake.out.str(), "  (built-in)\n"));
-            CHECK(Contains(fake.out.str(), shortRow + shortGap + shortPath + "\n          disabled in .pash.conf\n"));
-            CHECK(Contains(fake.out.str(), longRow + longGap + longPath + "\n          disabled in .pash.conf\n"));
+            CHECK(
+                Contains(fake.out.str(), shortRow + shortGap + shortPath + "\n          disabled by configuration\n"));
+            CHECK(Contains(fake.out.str(), longRow + longGap + longPath + "\n          disabled by configuration\n"));
         };
         if (!outIsTerminal)
         {
@@ -814,6 +815,24 @@ TEST_CASE("config lists, shows, sets and unsets the settings of .pash.conf")
     f.ClearOutput();
     CHECK(f.Run({ "config", "--path" }) == sdk::ExitCode::Ok);
     CHECK(f.Out() == file.string() + "\n");
+}
+
+TEST_CASE("--config selects a separate file for startup, editing and live reload")
+{
+    tests::TempDir dir;
+    const auto file = dir / "test settings.conf";
+    tests::WriteFile(file, "auto-lock = 3\n");
+    ShellFixture f({}, { "--config", file.string() });
+    CHECK(f.shell.Settings().autoLock == std::chrono::minutes(3));
+    CHECK(f.Repl("config --path") == sdk::ExitCode::Ok);
+    CHECK(f.Out() == file.string() + "\n");
+    CHECK(f.Repl("config auto-lock 7") == sdk::ExitCode::Ok);
+    CHECK(f.shell.Settings().autoLock == std::chrono::minutes(7));
+    CHECK(tests::ReadFile(file) == "auto-lock = 7\n");
+    CHECK(f.Repl("config --unset auto-lock") == sdk::ExitCode::Ok);
+    CHECK(f.shell.Settings().autoLock == std::chrono::minutes(10));
+    CHECK(tests::ReadFile(file).empty());
+    CHECK_FALSE(std::filesystem::exists(f.home.dir / ".pash.conf"));
 }
 
 TEST_CASE("config --home reports the active home after the saved default changes")

@@ -64,9 +64,19 @@ Run `pash config --home` (or `config --home` inside pash) to print the active
 data directory. `pash config default-home` shows the saved setting, which can
 differ from the active path.
 
-Run `pash config --path` to locate your settings file. All data homes share
-`~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows), including those selected
-with `--home`.
+Run `pash config --path` to see which file pash reads and edits. It uses
+`--config FILE`, then a nonempty `PASH_CONFIG`, then `~/.pash.conf`
+(`%USERPROFILE%\.pash.conf` on Windows). Only the selected file is read.
+A missing file gives you the built-in defaults until you save a setting.
+
+To try pash with local settings and data, run these commands from the same directory.
+
+```sh
+pash --config ./test.conf --home ./test-data config auto-lock 5
+pash --config ./test.conf --home ./test-data
+```
+
+To change the default data directory for the active configuration, run
 
 ```sh
 pash config default-home ~/Documents/pash
@@ -75,9 +85,14 @@ pash config --unset default-home
 ```
 
 You can also put `default-home = ~/Documents/pash` in the file. Relative paths
-start at your user home. The change takes effect on the next launch.
-`--home`, `PASH_HOME`, and a portable `vault/` beside the executable take
-precedence, in that order. An empty or unset value restores the OS default.
+start in the configuration file's directory. A leading `~/` refers to your user home.
+The change takes effect on the next launch. pash checks `--home`, `PASH_HOME`,
+and `default-home` in that order before using the OS default.
+
+**Upgrading a portable installation**  A `vault/` folder beside the executable
+no longer selects the data directory automatically. To keep using those profiles,
+set `PASH_HOME` or pass `--home` with the directory containing `vault/`.
+Your files stay in place.
 
 If the configured directory is missing, pash asks before creating it. Declining
 exits with an error. Use `--yes` to approve creation without a terminal.
@@ -86,7 +101,7 @@ existing vaults and plugins in place.
 
 > **Upgrading from per-home settings**
 > 
-> pash no longer reads `<data-home>/pash.conf`. Copy the settings you want to keep into `~/.pash.conf`. If you used multiple homes, merge their files by key and review `password-command`, `default-profile`, and plugin settings carefully. They now apply to every home. The old files remain untouched.
+> pash no longer reads `<data-home>/pash.conf` automatically. Copy the settings you want to keep into `~/.pash.conf`. If you used multiple homes, merge their files by key and review `password-command`, `default-profile`, and plugin settings carefully. They now apply to every home. The old files remain untouched.
 
 ## Updating pash
 

@@ -9,6 +9,7 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 set(ENV{PASH_HOME} "${WORK_DIR}/home")
 set(ENV{HOME} "${WORK_DIR}")
 set(ENV{USERPROFILE} "${WORK_DIR}")
+unset(ENV{PASH_CONFIG})
 unset(ENV{PASH_USER})
 # Never touch the real clipboard of the machine running the tests.
 set(ENV{PASH_CLIPBOARD} "none")

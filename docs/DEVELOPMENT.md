@@ -49,13 +49,13 @@ Expect a debug executable under `build/debug/bin` and a CTest summary with no fa
 
 ### Run an isolated copy
 
-Open a fresh terminal in the project root. These variables apply to that terminal and its children. Close the terminal when done. The scratch folder may persist, so use only fictional data. Avoid `--home` overrides while testing.
+Open a fresh terminal in the project root. These variables apply to that terminal and its children. Close the terminal when done. The scratch folder may persist, so use only fictional data. Keep both overrides in place while testing.
 
 **Linux and macOS (Bash or Zsh)**
 
 ```sh
 export PASH_HOME="$(mktemp -d)"
-export HOME="$PASH_HOME"
+export PASH_CONFIG="$PASH_HOME/test.conf"
 export PASH_CLIPBOARD=none
 build/debug/bin/pash --version
 build/debug/bin/pash plugins
@@ -67,7 +67,7 @@ build/debug/bin/pash
 ```powershell
 $env:PASH_HOME = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $env:PASH_HOME | Out-Null
-$env:USERPROFILE = $env:PASH_HOME
+$env:PASH_CONFIG = Join-Path $env:PASH_HOME "test.conf"
 $env:PASH_CLIPBOARD = "none"
 .\build\debug\bin\pash.exe --version
 .\build\debug\bin\pash.exe plugins
@@ -116,7 +116,7 @@ cmake --build --preset sanitize --parallel 4
 ctest --preset sanitize
 ```
 
-For debugging, launch the debug executable under your debugger with a scratch directory for both `PASH_HOME` and `HOME` (`USERPROFILE` on Windows), `PASH_CLIPBOARD=none` and the command as arguments. Set a breakpoint in `Dispatcher::Dispatch` or the command's `Run`. Make and Ninja builds generate `compile_commands.json` in the build directory for clangd.
+For debugging, launch the debug executable under your debugger with a scratch directory for `PASH_HOME`, a file inside it for `PASH_CONFIG`, `PASH_CLIPBOARD=none` and the command as arguments. Set a breakpoint in `Dispatcher::Dispatch` or the command's `Run`. Make and Ninja builds generate `compile_commands.json` in the build directory for clangd.
 
 Every unit test file is its own CTest test, named `unit-<suite>-<file>`: `tests/shell/TestClipboard.cpp` is `unit-shell-clipboard`, `tests/console/TestKeyDecoder.cpp` is `unit-console-key-decoder`. They all run the one `pash-unit-tests` binary, filtered to that file. The integration tests are `cli-*`.
 
@@ -141,7 +141,7 @@ In a fresh Bash session at the project root, use two temporary homes and a local
 
 ```sh
 scratch="$(mktemp -d)"
-export HOME="$scratch"
+export PASH_CONFIG="$scratch/test.conf"
 export PASH_CLIPBOARD=none
 p() { build/debug/bin/pash --home "$scratch/first" "$@"; }
 q() { build/debug/bin/pash --home "$scratch/second" "$@"; }
@@ -395,12 +395,11 @@ pash-install-directory/
   |-- pash-updater(.exe)              # standalone installer and recovery tool
   |-- pash-files.txt                  # official release inventory
   |-- pash-core / pash-console / pash-sdk (.dll/.so/.dylib)   # shared libraries used by pash and plugins
-  |-- plugins/                        # one command per plugin
-  |     |-- ls.dll/so/dylib           # example plugin
-  |     |-- cat.dll/so/dylib
-  |     |-- git.dll/so/dylib
-  |     \-- ...
-  \-- (vault/)                        # optional, selects portable data storage
+  \-- plugins/                        # one command per plugin
+        |-- ls.dll/so/dylib           # example plugin
+        |-- cat.dll/so/dylib
+        |-- git.dll/so/dylib
+        \-- ...
 ```
 
 The FHS layout follows this pattern on Linux. macOS uses `.dylib` extensions.
@@ -415,16 +414,15 @@ The build tree mirrors the layout under `build/PRESET` (FHS) or `build/PRESET/bi
 
 #### User data
 
-All data homes share the user's `~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows).
+The configuration file is selected by `--config FILE`, then a nonempty `PASH_CONFIG`, then `~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows). Relative file paths start at the launch directory.
 See [Configuration](../README.md#configuration) for migration from per-home settings.
 
 User data lives in the **data home** (`PASH_HOME`), resolved in this order:
 
 1. `--home <dir>`
 2. the `PASH_HOME` environment variable
-3. **portable mode**: the directory containing the executable, if it has a `vault/` folder
-4. `default-home` in `~/.pash.conf`
-5. the OS default: `$XDG_DATA_HOME/pash` or `~/.local/share/pash` (Linux), `~/Library/Application Support/pash` (macOS) or `%APPDATA%\pash` (Windows)
+3. `default-home` in the active configuration file
+4. the OS default: `$XDG_DATA_HOME/pash` or `~/.local/share/pash` (Linux), `~/Library/Application Support/pash` (macOS) or `%APPDATA%\pash` (Windows)
 
 ```
 <PASH_HOME>/

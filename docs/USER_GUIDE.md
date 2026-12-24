@@ -188,9 +188,11 @@ The portable download contains the program. Your data normally lives in a separa
 | macOS | `~/Library/Application Support/pash` |
 | Linux | `~/.local/share/pash` or `$XDG_DATA_HOME/pash` if set |
 
-Inside that folder, Alice's encrypted file is `vault/alice/pash.db`. Run `config --home` inside pash or `pash config --home` in your terminal to print the active folder. To set a [default folder](../README.md#configuration), add `default-home = ~/Documents/pash` to `~/.pash.conf`. This setting applies on the next launch and leaves existing vaults in place.
+Inside that folder, Alice's encrypted file is `vault/alice/pash.db`. Run `config --home` inside pash or `pash config --home` in your terminal to print the active folder. To set a [default folder](../README.md#configuration), add `default-home = ~/Documents/pash` to the file shown by `config --path`. This setting applies on the next launch and leaves existing vaults in place.
 
-pash checks `--home`, `PASH_HOME`, a `vault` folder beside the executable, and `default-home` in that order before using the usual location. To keep new profiles beside the program, create that `vault` folder **before** the first launch. Creating it later changes where pash looks for profiles.
+pash checks `--home`, `PASH_HOME`, then `default-home` before using the usual location. If you previously kept a `vault` folder beside pash, pass its parent directory with `--home` to keep using it.
+
+For a separate test session, run `pash --config ./test.conf --home ./test-data`. The `config` command reads and edits only the selected file. You can set `PASH_CONFIG` to reuse that file across launches. An explicit `--config` takes precedence.
 
 ### Make a backup and check it
 
