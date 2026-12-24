@@ -61,9 +61,11 @@ def members(archive: Path) -> Iterator[tuple[str, bytes]]:
                     yield member.name.removeprefix(prefix), stream.read()
 
 
-def sign(dist: Path, version: str) -> None:
+def write_manifest(dist: Path, version: str) -> Path:
     packages: dict[str, Package] = {}
     for path in sorted(dist.glob(f"pash-{version}-*")):
+        if path.is_dir():
+            continue
         files = {name: digest(data) for name, data in members(path)}
         if "pash-files.txt" not in files:
             raise ValueError("missing inventory")
@@ -76,6 +78,11 @@ def sign(dist: Path, version: str) -> None:
     manifest.write_bytes(
         json.dumps(dict(version=version, packages=packages), sort_keys=True).encode()
     )
+    return manifest
+
+
+def sign(dist: Path, version: str) -> None:
+    manifest = write_manifest(dist, version)
     key = os.environ.pop("PASH_UPDATE_PRIVATE_KEY").encode()
     public = subprocess.check_output(
         ["openssl", "pkey", "-pubout", "-outform", "DER"], input=key

@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "SessionImpl.h"
 #include "Shell.h"
+#include "update/Package.h"
 
 #include "console/FakeTerminal.h"
 
@@ -984,6 +985,29 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     CHECK(Contains(f.Out(), "Changes\n  • New lines^[[31m"));
     CHECK(Contains(f.Out(), "outside the interactive shell"));
     CHECK(requests == 2);
+}
+
+TEST_CASE("update --local checks a matching package offline and permits reinstalls but not downgrades")
+{
+    ShellHooks hooks;
+    hooks.spawn = [](const platform::SpawnSpec&) {
+        FAIL_CHECK("local checks must not start a process");
+        return platform::SpawnResult{ 1 };
+    };
+    ShellFixture f({}, {}, false, hooks);
+    tests::TempDir dir;
+    const auto check = [&](const std::string& version) {
+        const std::string archive = "pash-" + version + "-" PASH_UPDATE_TARGET + update::kArchiveExtension;
+        tests::WriteFile(dir / "pash-update.json",
+                         R"({"version":")" + version + R"(","packages":{")" + archive + R"(":{}}})");
+        tests::WriteFile(dir / archive, "unused");
+        return f.Run({ "update", "--local", dir.Path().string(), "--check" });
+    };
+    CHECK(f.Run({ "update", "--local", dir.Path().string(), "--check" }) != sdk::ExitCode::Ok);
+    CHECK(check(PASH_VERSION) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), "unsigned local update"));
+    CHECK(check("999.0.0") == sdk::ExitCode::Ok);
+    CHECK(check("0.0.0") != sdk::ExitCode::Ok);
 }
 
 TEST_CASE("configured home creation requires confirmation and config remains usable")

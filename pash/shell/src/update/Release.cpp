@@ -5,6 +5,7 @@
 
 #include <pash/console/Secret.h>
 #include <pash/console/Text.h>
+#include <pash/core/Files.h>
 #include <pash/sdk/Error.h>
 #include <pash/sdk/Version.h>
 
@@ -26,11 +27,12 @@ namespace pash::update
 
 namespace platform = shell::platform;
 
+const char kDownloadHint[] = "manual downloads: https://github.com/" PASH_GITHUB_REPOSITORY "/releases/latest";
+
 namespace
 {
 
 constexpr std::size_t kMiB = 1024 * 1024;
-constexpr char kDownloadHint[] = "manual downloads: https://github.com/" PASH_GITHUB_REPOSITORY "/releases/latest";
 
 struct OutputBuffer final : console::SecretSink
 {
@@ -127,6 +129,12 @@ nlohmann::json Parse(std::string_view text)
         false);
     Require(value.is_object(), "invalid release metadata");
     return value;
+}
+
+std::string ReadLocal(const std::filesystem::path& path, std::size_t limit)
+{
+    const auto bytes = core::ReadFile(path, limit);
+    return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
 void Verify(const std::string& manifest, const std::string& signature, std::string_view key)
@@ -265,30 +273,57 @@ Release Latest(const platform::Spawner& spawn)
     return ParseRelease(Fetch(spawn, "https://api.github.com/repos/" PASH_GITHUB_REPOSITORY "/releases/latest", kMiB));
 }
 
+Release Local(const std::filesystem::path& directory)
+{
+    Require(!directory.empty(), "missing local update directory");
+    auto data = Parse(ReadLocal(directory / "pash-update.json", kMiB));
+    Require(data["version"].is_string() && data["packages"].is_object(), "invalid local release manifest");
+    Release release;
+    release.localDir = directory;
+    release.version = data["version"].get<std::string>();
+    ParseVersion(release.version);
+    const std::string archive = "pash-" + release.version + "-" PASH_UPDATE_TARGET + kArchiveExtension;
+    Require(data["packages"].contains(archive) && std::filesystem::is_regular_file(directory / archive),
+            "missing local package for " PASH_UPDATE_TARGET);
+    return release;
+}
+
 void Stage(const Release& release, const std::filesystem::path& work, const platform::Spawner& spawn,
            std::string_view publicKey)
 {
     const std::string package = "pash-" + release.version + "-" PASH_UPDATE_TARGET;
     const std::string archive = package + kArchiveExtension;
-    const auto download = [&](const std::string& name, std::size_t limit) {
+    const auto readAsset = [&](const std::string& name, std::size_t limit) {
+        if (!release.localDir.empty())
+        {
+            return ReadLocal(release.localDir / name, limit);
+        }
         Require(release.assets.contains(name), "release is missing " + name);
         return Fetch(spawn,
                      "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/download/v" + release.version + "/" + name,
                      limit);
     };
 
-    const std::string manifest = download("pash-update.json", kMiB);
-    Verify(manifest, download("pash-update.sig", 64), publicKey);
+    const std::string manifest = readAsset("pash-update.json", kMiB);
+    if (release.localDir.empty())
+    {
+        Verify(manifest, readAsset("pash-update.sig", 64), publicKey);
+    }
+    else
+    {
+        Require(publicKey.empty() && std::string_view(PASH_UPDATE_LAYOUT) == "portable",
+                "unsigned local updates require a portable build without a release key");
+    }
 
     nlohmann::json data = Parse(manifest);
     Require(data["version"] == release.version && data["packages"].is_object(), "wrong release manifest");
     nlohmann::json& entry = data["packages"][archive];
     Require(entry.is_object() && entry["files"].is_object() && entry["size"].is_number_unsigned(),
-            "missing signed package");
+            "missing release package");
     const std::uint64_t size = entry["size"].get<std::uint64_t>();
     Require(size > 0 && size <= 128 * kMiB, "invalid package size");
 
-    const std::string bytes = download(archive, static_cast<std::size_t>(size));
+    const std::string bytes = readAsset(archive, static_cast<std::size_t>(size));
     Require(bytes.size() == size && entry["sha256"] == picosha2::hash256_hex_string(bytes),
             "package checksum mismatch");
     WriteFile(work / archive, bytes);
