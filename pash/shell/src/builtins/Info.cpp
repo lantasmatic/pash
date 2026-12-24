@@ -395,20 +395,23 @@ ExitCode IssueCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
     constexpr std::string_view bug = "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=bug_report.yml";
     constexpr std::string_view feature =
         "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=feature_request.yml";
-    ctx.GetConsole().Out() << "Kindly search existing issues before opening a new one.\n\n"
-                           << console::Styled{ "GitHub issues are public.", console::styles::Warning }
-                           << " Use made-up data.\n"
-                              "Never share passwords, vault files, backups, signing keys or private paths.\n"
-                              "Keep sensitive vulnerability details out of public issues.\n\n"
-                           << console::Styled{ "Report a bug", console::styles::Strong } << '\n'
-                           << "Give steps to reproduce it in a fresh home. Explain what you expected and\n"
-                              "what happened instead. Include your OS, terminal, installation method and\n"
-                              "pash --version output.\n"
-                           << console::LinkedText{ bug } << "\n\n"
-                           << console::Styled{ "Suggest a feature", console::styles::Strong } << '\n'
-                           << "Describe what you want to do and how pash could help. An example command\n"
-                              "and its expected output can make the idea clearer.\n"
-                           << console::LinkedText{ feature } << '\n';
+    ctx.GetConsole().Out()
+        << "Kindly search existing issues before opening a new one.\n\n"
+        << console::Styled{ "GitHub issues are public.", console::styles::Warning } << " Use made-up data.\n"
+        << console::Styled{ "Never share passwords, vault files, backups, signing keys or private paths.",
+                            console::styles::Error }
+        << "\nKeep sensitive vulnerability details out of public issues.\n\n"
+        << console::Styled{ "Create a clean environment:", console::styles::Strong } << '\n'
+        << "In an empty folder, start pash with test config and test vault, e.g.\n"
+           "  pash --config ./test.conf --home ./test-data\n\n"
+        << console::Styled{ "Report a bug:", console::styles::Strong } << '\n'
+        << "Give steps to reproduce the bug, what you expected and what happened.\n"
+           "Include your OS, terminal, installation method and pash --version output.\n"
+        << console::LinkedText{ bug } << "\n\n"
+        << console::Styled{ "Suggest a feature:", console::styles::Strong } << '\n'
+        << "Describe what you want to do and how pash could help. An example command\n"
+           "and its expected output can make the idea clearer.\n"
+        << console::LinkedText{ feature } << '\n';
     return ExitCode::Ok;
 }
 

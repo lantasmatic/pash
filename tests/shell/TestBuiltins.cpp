@@ -505,6 +505,8 @@ TEST_CASE("issue gives a public reporting guide without a profile or terminal")
         "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=feature_request.yml";
     REQUIRE(f.Run({ "issue" }) == sdk::ExitCode::Ok);
     const std::string guide = f.Out();
+    CHECK(Contains(guide, "made-up data"));
+    CHECK(Contains(guide, "pash --config ./test.conf --home ./test-data"));
     CHECK(Contains(guide, "steps to reproduce"));
     CHECK(Contains(guide, "pash --version"));
     CHECK(Contains(guide, "Never share passwords"));

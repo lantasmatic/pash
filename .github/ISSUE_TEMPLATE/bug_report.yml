@@ -5,9 +5,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        **This report will be public.** Reproduce the problem in a fresh pash home with made-up data.
+        **This report will be public.** Use only made-up data.
+
         Never share passwords, vaults, backups, signing keys or unedited terminal recordings.
         Remove private names, paths and remote URLs. Keep sensitive vulnerability details out of public issues.
+        
+        In an empty folder, run `pash --config ./test.conf --home ./test-data` to use separate settings and a test vault.
+        Or you can also set them via `PASH_CONFIG` and `PASH_HOME` environment variables.
+        Keep both options on every launch while reproducing the problem.
   - type: checkboxes
     id: checks
     attributes:
