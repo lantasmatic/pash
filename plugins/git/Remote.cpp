@@ -44,7 +44,7 @@ sdk::ExitCode Remote(sdk::Context& ctx, const sdk::Arguments& args)
     {
         throw sdk::Error(sdk::ExitCode::Error, "profile " + name + " has no remote", "set one with: git remote URL");
     }
-    ctx.GetConsole().Out() << console::EscapeControls(MaskUrl(*current)) << '\n';
+    ctx.GetConsole().Out() << console::LinkedText{ console::EscapeControls(MaskUrl(*current)) } << '\n';
     return sdk::ExitCode::Ok;
 }
 

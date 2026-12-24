@@ -48,6 +48,18 @@ public:
         // Results only last in the interactive shell, so a one-shot run never reads the setting.
         const bool results =
             selectors.empty() && ctx.GetSession().IsInteractive() && sdk::BoolSetting(ctx, "cat.results", false);
+        // Single values are a raw interface for scripts, even with --color always.
+        const auto printValue = [&](std::string_view value) {
+            if (console.OutIsTerminal())
+            {
+                out << console::LinkedText{ console::EscapeControls(value, true) };
+            }
+            else
+            {
+                out << value;
+            }
+            out << '\n';
+        };
         if (args.Flag("note"))
         {
             const std::string& note = entry.Note();
@@ -57,7 +69,7 @@ public:
             }
             if (!note.empty())
             {
-                out << (console.OutIsTerminal() ? console::EscapeControls(note, true) : note) << '\n';
+                printValue(note);
             }
             return sdk::ExitCode::Ok;
         }
@@ -82,8 +94,7 @@ public:
         }
         for (const core::Field* field : fields)
         {
-            // As they are for a pipe; on a terminal, no value may drive it.
-            out << (console.OutIsTerminal() ? console::EscapeControls(field->value, true) : field->value) << '\n';
+            printValue(field->value);
         }
         return sdk::ExitCode::Ok;
     }

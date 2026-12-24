@@ -438,3 +438,21 @@ TEST_CASE("the form needs a terminal that can draw it")
     CHECK(dumb.Err().find("this terminal cannot show the form") != std::string::npos);
     CHECK(dumb.Err().find("edit ENTRY FIELD VALUE") != std::string::npos);
 }
+
+TEST_CASE("edit highlights URLs in previews and keeps sensitive URLs masked")
+{
+    CommandFixture f([](core::Vault& v) {
+        FillVault(v);
+        v.SetField(P("/work/github"), "user", "https://example.org");
+        v.SetField(P("/work/github"), "password", "https://hidden.example");
+        v.SetNote(P("/work/github"), "More: http://notes.example.");
+    });
+    constexpr auto depth = console::ColorDepth::Basic;
+    f.fake.console.SetColors(depth, depth, depth);
+    f.Keys().Type("q");
+    REQUIRE(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
+    const auto link = console::Sgr(console::styles::Link, depth);
+    CHECK(f.Keys().output.find(link + "https://example.org") != std::string::npos);
+    CHECK(f.Keys().output.find(link + "http://notes.example") != std::string::npos);
+    CHECK(f.Keys().output.find("hidden.example") == std::string::npos);
+}

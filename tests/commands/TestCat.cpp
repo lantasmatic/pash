@@ -307,3 +307,40 @@ TEST_CASE("cat documents its setting, and config knows it")
     CHECK(f.Run({ "config" }) == sdk::ExitCode::Ok);
     CHECK(f.Out().find("cat.results         false   default\n") != std::string::npos);
 }
+
+TEST_CASE("cat colors visible links and keeps results and redirected selections raw")
+{
+    const std::string url = "https://example.org";
+    const std::string note = "See\n" + url + ".";
+    const auto fill = [&](core::Vault& v) {
+        const auto path = core::VaultPath::Parse("/site");
+        v.CreateEntry(path);
+        v.SetField(path, "other", url);
+        v.SetField(path, "password", "https://hidden.example");
+        v.SetNote(path, note);
+    };
+    CommandFixture f(fill, { .terminal = true, .outIsTerminal = true, .columns = 80, .globalOptions = {} });
+    REQUIRE(f.Run({ "config", "cat.results", "true" }) == sdk::ExitCode::Ok);
+    constexpr auto depth = console::ColorDepth::Basic;
+    f.fake.console.SetColors(depth, depth, depth);
+    const auto link = console::Paint(url, console::styles::Link, depth);
+    REQUIRE(f.Repl("cat /site") == sdk::ExitCode::Ok);
+    CHECK(f.Out().find(link + "\n") != std::string::npos);
+    CHECK(f.Out().find(link + ".\n") != std::string::npos);
+    CHECK(f.Out().find("hidden.example") == std::string::npos);
+    CHECK(f.shell.GetSession().Result(0) == url);
+    REQUIRE(f.Repl("clip $9") == sdk::ExitCode::Ok);
+    CHECK(f.clipboard.state->text == note);
+    f.ClearOutput();
+    REQUIRE(f.Run({ "cat", "/site", "other" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == link + "\n");
+    f.ClearOutput();
+    REQUIRE(f.Run({ "cat", "-n", "/site" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "See\n" + link + ".\n");
+
+    CommandFixture pipe(fill);
+    pipe.fake.console.SetColors(depth, depth, depth);
+    REQUIRE(pipe.Run({ "cat", "/site", "other" }) == sdk::ExitCode::Ok);
+    REQUIRE(pipe.Run({ "cat", "-n", "/site" }) == sdk::ExitCode::Ok);
+    CHECK(pipe.Out() == url + "\n" + note + "\n");
+}

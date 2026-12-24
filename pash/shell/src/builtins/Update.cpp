@@ -173,7 +173,7 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
 
     const std::string url = "https://github.com/" PASH_GITHUB_REPOSITORY "/releases/tag/v" + release.version;
     out << "Update available: pash " PASH_VERSION " -> " << release.version;
-    out << "\n\nCheckout " << url << " for details.";
+    out << "\n\nCheckout " << console::LinkedText{ url } << " for details.";
 
     out << "\n\nRelease notes:\n\n";
     update::RenderReleaseNotes(out, release.notes);

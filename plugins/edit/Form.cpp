@@ -485,6 +485,12 @@ private:
 
     // ---------- drawing
 
+    static void AppendLinkedText(ListLine& row, std::string_view text)
+    {
+        console::LinkedText{ text }.ForEachSpan(
+            [&](console::Styled span) { row.spans.push_back({ std::string(span.text), span.style }); });
+    }
+
     void Refresh()
     {
         using console::styles::Entry;
@@ -534,7 +540,7 @@ private:
                 {
                     value.insert(at + 1, under);
                 }
-                row.spans.push_back({ std::move(value), {} });
+                AppendLinkedText(row, value);
             }
             rows.push_back(std::move(row));
         }
@@ -550,7 +556,9 @@ private:
         }
         else
         {
-            rows.push_back({ { { console::EscapeControls(_note.View(), true), {} } }, true });
+            ListLine note{ {}, true };
+            AppendLinkedText(note, console::EscapeControls(_note.View(), true));
+            rows.push_back(std::move(note));
         }
         _view.SetRows(std::move(rows));
 

@@ -421,4 +421,82 @@ std::string EscapeControls(std::string_view text, bool allowLineBreaks)
     return out;
 }
 
+UrlMatch FindUrl(std::string_view text, std::size_t start) noexcept
+{
+    const auto word = [](char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    };
+    for (std::size_t i = start; i < text.size(); ++i)
+    {
+        if ((text[i] != 'h' && text[i] != 'H') || (i && word(text[i - 1])))
+        {
+            continue;
+        }
+        const std::string_view tail = text.substr(i);
+        if (tail.size() < 8 || (tail[1] != 't' && tail[1] != 'T') || (tail[2] != 't' && tail[2] != 'T') ||
+            (tail[3] != 'p' && tail[3] != 'P'))
+        {
+            continue;
+        }
+        const std::size_t scheme = tail[4] == 's' || tail[4] == 'S' ? 5 : 4;
+        if (!tail.substr(scheme).starts_with("://"))
+        {
+            continue;
+        }
+        const std::size_t host = i + scheme + 3;
+        std::size_t end = host;
+        std::size_t parentheses = 0;
+        std::size_t brackets = 0;
+        for (; end < text.size(); ++end)
+        {
+            const char c = text[end];
+            if (static_cast<unsigned char>(c) <= ' ' || c == '\x7f' ||
+                std::string_view("<>\"'`{}").find(c) != std::string_view::npos)
+            {
+                break;
+            }
+            if (c == '(')
+            {
+                ++parentheses;
+            }
+            else if (c == ')')
+            {
+                if (parentheses == 0)
+                {
+                    break;
+                }
+                --parentheses;
+            }
+            else if (c == '[')
+            {
+                ++brackets;
+            }
+            else if (c == ']')
+            {
+                if (brackets == 0)
+                {
+                    break;
+                }
+                --brackets;
+            }
+        }
+        while (end > host && std::string_view(".,;:!?").find(text[end - 1]) != std::string_view::npos)
+        {
+            --end;
+        }
+        const auto body = text.substr(host, end - host);
+        auto authority = body.substr(0, body.find_first_of("/?#"));
+        if (const auto at = authority.rfind('@'); at != std::string_view::npos)
+        {
+            authority.remove_prefix(at + 1);
+        }
+        if (!authority.empty() && authority.front() != ':')
+        {
+            return { i, end - i };
+        }
+        i = end - 1;
+    }
+    return {};
+}
+
 } // namespace pash::console

@@ -165,7 +165,8 @@ std::string Quote(std::string_view text)
 
 void Notice(sdk::Context& ctx, std::string_view message)
 {
-    ctx.GetConsole().Err() << console::Styled{ "pash:", console::styles::Hint } << ' ' << message << '\n';
+    ctx.GetConsole().Err() << console::Styled{ "pash:", console::styles::Hint } << ' ' << console::LinkedText{ message }
+                           << '\n';
 }
 
 void RemoveTree(const std::filesystem::path& path) noexcept

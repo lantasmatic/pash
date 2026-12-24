@@ -62,7 +62,9 @@ sdk::ExitCode Status(sdk::Context& ctx, const sdk::Arguments&)
 
     console::Table table;
     table.AddRow({ "branch", branch ? *branch : "none: HEAD is detached" });
-    table.AddRow({ "remote", url ? MaskUrl(*url) : "none" });
+    const std::string remote = url ? MaskUrl(*url) : "none";
+    const auto style = console::FindUrl(remote).position == 0 ? console::styles::Link : console::Style{};
+    table.AddRow({ "remote", console::Cell{ remote, style } });
     table.AddRow({ "vault", repo.HasChanges() ? "changed since the last commit" : "committed" });
     table.AddRow({ "sync", SyncState(repo, branch) });
     if (const std::optional<std::string> operation = repo.UnfinishedOperation())
