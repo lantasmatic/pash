@@ -35,7 +35,7 @@ jobs:
           if git diff --no-renames --name-only -z "$BASE...$HEAD_SHA" > "$files"; then
             while IFS= read -r -d '' path; do
               case "$path" in
-                README.md|CONTRIBUTING.md|docs/*.md|docs/favicon.ico|docs/*.css|docs/Doxyfile.in)
+                README.md|CONTRIBUTING.md|docs/*.md|docs/*.css|docs/Doxyfile.in)
                   docs_only=true ;;
                 *) docs_only=false; break ;;
               esac
