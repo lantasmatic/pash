@@ -15,6 +15,8 @@ For a large change, consider discussing the problem and expected behavior in [an
 
 ## Report a problem
 
+Run `pash issue` for a short guide. Search [existing issues](https://github.com/lantasmatic/pash/issues) before opening a [bug report](https://github.com/lantasmatic/pash/issues/new?template=bug_report.yml).
+
 Include the OS, terminal, installation method, `pash --version`, steps to reproduce, expected result and what happened instead. Use made-up data in a fresh home. Remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
 
 ## Send a pull request

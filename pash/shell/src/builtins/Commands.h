@@ -56,6 +56,13 @@ public:
     sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
 };
 
+class IssueCommand final : public BuiltinCommand
+{
+public:
+    IssueCommand();
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 class PluginsCommand final : public BuiltinCommand
 {
 public:
