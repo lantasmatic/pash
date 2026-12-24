@@ -5,10 +5,11 @@ include("${PROJECT_SOURCE_DIR}/cmake/shared-content.cmake")
 
 set(DOCTEST_NO_INSTALL ON)
 set(DOCTEST_WITH_TESTS OFF)
+set(doctest_tag v2.5.3)
 pash_shared_content(
     doctest "doctest-${doctest_tag}-src"
     GIT_REPOSITORY https://github.com/doctest/doctest
-    GIT_TAG v2.5.3
+    GIT_TAG ${doctest_tag}
     GIT_SHALLOW TRUE
 )
 
