@@ -332,7 +332,8 @@ pash_add_cli_test(home-from-environment ARGS -v help EXPECT_CODE 0 EXPECT_STDERR
 pash_add_cli_test(home-from-option ARGS -v --home "${PASH_TEST_HOMES}/elsewhere" help EXPECT_CODE 0
                   EXPECT_STDERR "data home: .*elsewhere \\(--home\\)")
 
-# .pash.conf
+# Configuration selection and settings
+pash_add_cli_test(config-missing-argument ARGS --config EXPECT_CODE 2 EXPECT_STDERR "--config")
 pash_add_cli_test(config-warning ARGS help EXPECT_CODE 0 CONFIG "colour = never"
                   EXPECT_STDERR ".pash.conf:1: unknown key 'colour'")
 pash_add_cli_test(config-warning-quiet ARGS -q help EXPECT_CODE 0 CONFIG "colour = never" REJECT_STDERR "colour")

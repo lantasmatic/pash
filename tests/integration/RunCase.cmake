@@ -33,6 +33,7 @@ file(MAKE_DIRECTORY "${HOME_DIR}")
 set(ENV{PASH_HOME} "${HOME_DIR}")
 set(ENV{HOME} "${HOME_DIR}")
 set(ENV{USERPROFILE} "${HOME_DIR}")
+unset(ENV{PASH_CONFIG})
 unset(ENV{PASH_USER})
 unset(ENV{PASH_PLUGIN_PATH})
 # Never touch the real clipboard of the machine running the tests.

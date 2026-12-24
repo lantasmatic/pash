@@ -79,7 +79,7 @@ const std::vector<ConfigKey>& Keys()
     namespace check = sdk::check;
     static const std::vector<ConfigKey> keys = {
         { .setting = SettingDef{ .key = "default-home",
-                                 .help = "Default data directory (relative paths start at your user home)",
+                                 .help = "Default data directory (relative to the config file, ~ means your user home)",
                                  .defaultValue = "",
                                  .check = {} },
           .live = false,
@@ -258,7 +258,8 @@ std::optional<std::string> ReadConfigText(const std::filesystem::path& file)
 
 Config LoadConfig(const std::filesystem::path& file, std::vector<std::string>& warnings)
 {
-    const std::string origin = file.filename().string();
+    const auto name = file.filename().u8string();
+    const std::string origin = console::EscapeControls(std::string(name.begin(), name.end()));
     try
     {
         const std::optional<std::string> text = ReadConfigText(file);

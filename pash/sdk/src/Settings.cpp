@@ -39,7 +39,7 @@ bool BoolSetting(Context& ctx, std::string_view key, bool fallback)
     {
         return *parsed;
     }
-    ctx.GetConsole().Err() << console::Styled{ "pash: warning:", console::styles::Warning } << " .pash.conf: " << key
+    ctx.GetConsole().Err() << console::Styled{ "pash: warning:", console::styles::Warning } << " config: " << key
                            << " = '" << console::EscapeControls(*value) << "' is not true or false; "
                            << (fallback ? "true" : "false") << " applies\n";
     return fallback;

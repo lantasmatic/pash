@@ -156,6 +156,7 @@ The root parser uses CLI11's `prefix_command()`. Everything after the first posi
 |---|---|---|
 | `-u, --user <profile>` | `PASH_USER` | Profile to use (§5.3 explains how the default is resolved) |
 | `--home <dir>` | `PASH_HOME` | Data home (§11.1) |
+| `--config <file>` | `PASH_CONFIG` | Configuration file (§11.1) |
 | `--password-stdin` | | Read the master password from the first line of stdin |
 | `--password-fd <n>` | | Read the master password from file descriptor *n* |
 | `--color <auto\|always\|never>` | `NO_COLOR` | Color policy. `auto` means only on a TTY with `TERM≠dumb`. |
@@ -1415,10 +1416,10 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 | Module | Responsibility |
 |---|---|
 | `main.cpp` | `Shell shell; int code = shell.Run(argc, argv); shell.Shutdown(); return code;` with a last-resort `catch`. |
-| `Shell` | Process hardening (§5.8). Runs the clipboard helper when started as `pash --internal-clear-clipboard`, before anything else. Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. Reloads `.pash.conf` after `config` changes it. Tests build it over a fake console with `ShellHooks`: their own bundled plugin directory and clipboard. |
+| `Shell` | Process hardening (§5.8). Runs the clipboard helper when started as `pash --internal-clear-clipboard`, before anything else. Parses global options with the root `CLI::App` (`prefix_command()`), builds the services, loads plugins, then runs either one dispatch (one-shot) or the `Repl`. Reloads the active configuration file after `config` changes it. Tests build it over a fake console with `ShellHooks`: their own bundled plugin directory and clipboard. |
 | `Options` | The global options, as parsed. |
-| `Paths` | Executable directory, `PASH_HOME` resolution (§11.1), bundled plugin directory, and private directories (0700 all the way down). |
-| `Config` | `~/.pash.conf`: `key = value` lines, `#` comments. Unknown keys and bad values produce warnings; plugin keys (with a dot) are kept as written. The key table (each key an `sdk::SettingDef` with its check, and where its value goes), value checks and in-place edits (keeping every other byte) for the `config` built-in. |
+| `Paths` | Configuration file and data home resolution (§11.1), vault and user plugin paths, and private directories (0700 all the way down). |
+| `Config` | Active configuration file (default `~/.pash.conf`): `key = value` lines, `#` comments. Unknown keys and bad values produce warnings; plugin keys (with a dot) are kept as written. The key table (each key an `sdk::SettingDef` with its check, and where its value goes), value checks and in-place edits (keeping every other byte) for the `config` built-in. |
 | `ProfileStore` | Lists, creates, deletes and renames profiles under `vault/`, one `core::VaultStore` per profile directory (§6.5): `profile create` is mkdir (0700), exclusive lock and `Create`; `info` is `Inspect`; `passwd` is `ChangePassword`; `delete` is `Destroy`, unlock, then removing the directory. Recognises PassBashPro profile directories (`config` + `data`) and points to `import-legacy` (§6.8). Profile names match `[A-Za-z0-9_-]{1,32}` and are unique case-insensitively, because they are directory names on case-insensitive filesystems. |
 | `SessionImpl` | Current profile, `UnlockedVault`, cwd, nested scope, the results `$0`–`$9` (paths, gaps, or values in wiped memory), shell variables, lock handles, and a command's request to lock. Implements `sdk::Session`. |
 | `UnlockChain` | `UnlockSource` implementations: cached key, fd/stdin, password command, TTY prompt (§5.4). |
@@ -1442,9 +1443,12 @@ The executable (`pash/shell`) owns everything stateful. Its source files:
 
 ### 11.1 Data home
 
-The shell reads `~/.pash.conf` (`%USERPROFILE%\.pash.conf` on Windows) before choosing the
-data home. The same file supplies all settings, including plugin settings, regardless of the
-data home. The updater's internal probe skips user configuration.
+The shell selects one configuration file before choosing the data home. It checks
+`--config FILE`, then a nonempty `PASH_CONFIG`, then `~/.pash.conf` (`%USERPROFILE%\.pash.conf`
+on Windows). Relative paths are resolved at launch against the working directory.
+The same file supplies plugin settings and all `config` reads, edits and reloads.
+A missing file gives built-in defaults. The first edit creates it.
+The updater's internal probe skips user configuration.
 
 When the selected `default-home` is missing, pash warns and asks to create it, defaulting to
 no. Refusal exits 1. With no terminal, confirmation requires `--yes` or pash exits 4.
@@ -1454,9 +1458,8 @@ The one-shot `config` command skips this check so users can correct the path.
 
 1. `--home <dir>`
 2. the `PASH_HOME` environment variable
-3. **portable mode**: if `<exe_dir>/vault/` exists, the home is `<exe_dir>`
-4. `default-home` from `~/.pash.conf`
-5. the OS default:
+3. `default-home` from the active configuration file
+4. the OS default:
 
 | OS | Default |
 |---|---|
@@ -1480,9 +1483,9 @@ The one-shot `config` command skips this check so users can correct the path.
     └── bob/
 ```
 
-| `.pash.conf` key | Default | Meaning |
+| Configuration key | Default | Meaning |
 |---|---|---|
-| `default-home` | (none) | Data directory, absolute or relative to the user home. A leading `~/` denotes the user home. |
+| `default-home` | (none) | Data directory, absolute or relative to the configuration file’s directory. A leading `~/` denotes the user home. |
 | `default-profile` | (none) | Profile used when `-u` and `PASH_USER` are absent |
 | `color` | `auto` | `auto`, `always`, `never` |
 | `auto-lock` | `10` | REPL idle minutes before locking, and how long the `edit` form waits for a key; `0` disables it |
@@ -1559,7 +1562,7 @@ Built-ins and external plugins use `<pash/sdk/sdk.h>` as their only public Pash 
 | `version` (ver) | None | Also `pash -V`. The version, then the copyright line, then the SDK API, ABI tag and vendor versions |
 | `update [--check]` | None | Check GitHub on demand and show release notes. One-shot installation uses the normal confirmation prompt (§13). |
 | `plugins` | None | Loaded, rejected, failed, untrusted and disabled plugins, with reasons |
-| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path`, `config --home` | None | Prints the active data home with `--home`. Shows and edits `.pash.conf`, plugin settings included, and checks a new value as its key declares (§11.1) |
+| `config [KEY [VALUE]]`, `config --unset KEY`, `config --keys`, `config --path`, `config --home` | None | Prints the active data home with `--home`. Shows and edits the active configuration file, plugin settings included, and checks a new value as its key declares (§11.1) |
 | `profile list` / `create NAME` / `info [NAME]` / `delete NAME` / `rename OLD NEW` / `passwd [--rehash]` / `use NAME` | None; `delete` Destructive, `use` ReplOnly | Most subcommands name a profile other than the current one, so the built-in drives the profile store, the lock and the unlock chain itself, never holding a lock while it asks. `create` asks twice for the new password. `delete` asks for the password again, then destroys the vault. `passwd` replaces `remaster`: the current password, then the new one twice, and a new salt. `use` replaces `checkout`: it switches the REPL to another profile and locks the current one. |
 | `passwd [--rehash]` | None, Reauth | `profile passwd` under its usual name. A built-in, because only the host asks for the master password (§5.8). |
 | `cd [GROUP\|-]` | Read, ReplOnly | No argument: the root. `-`: the previous group, which it prints. |

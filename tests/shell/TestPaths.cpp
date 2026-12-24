@@ -34,28 +34,21 @@ platform::EnvironmentLookup Environment(std::map<std::string, std::string> varia
 TEST_CASE("--home wins over everything")
 {
     tests::TempDir dir;
-    std::filesystem::create_directory(dir / "vault");
-    const DataHome home =
-        ResolveHome(dir / "chosen", Environment({ { "PASH_HOME", (dir / "env").string() } }), dir.Path());
+    const DataHome home = ResolveHome(dir / "chosen", Environment({ { "PASH_HOME", (dir / "env").string() } }));
     CHECK(home.source == HomeSource::Option);
     CHECK(home.directory == dir / "chosen");
 }
 
-TEST_CASE("PASH_HOME comes next, then portable mode")
+TEST_CASE("PASH_HOME overrides the OS default unless empty")
 {
     tests::TempDir dir;
     const auto env = Environment({ { "PASH_HOME", (dir / "env").string() }, { "HOME", (dir / "user").string() } });
-    CHECK(ResolveHome(std::nullopt, env, dir.Path()).source == HomeSource::Environment);
-    CHECK(ResolveHome(std::nullopt, env, dir.Path()).directory == dir / "env");
+    CHECK(ResolveHome(std::nullopt, env).source == HomeSource::Environment);
+    CHECK(ResolveHome(std::nullopt, env).directory == dir / "env");
 
     // An empty PASH_HOME counts as unset.
     const auto emptyHome = Environment({ { "PASH_HOME", "" }, { "HOME", (dir / "user").string() } });
-    CHECK(ResolveHome(std::nullopt, emptyHome, dir.Path()).source == HomeSource::Default);
-
-    std::filesystem::create_directory(dir / "vault");
-    const DataHome portable = ResolveHome(std::nullopt, emptyHome, dir.Path());
-    CHECK(portable.source == HomeSource::Portable);
-    CHECK(portable.directory == dir.Path());
+    CHECK(ResolveHome(std::nullopt, emptyHome).source == HomeSource::Default);
 }
 
 TEST_CASE("the home is absolute and normalised")
@@ -94,7 +87,6 @@ TEST_CASE("the files under the home")
     const std::filesystem::path home = "/h";
     CHECK(VaultRoot(home) == std::filesystem::path("/h") / "vault");
     CHECK(UserPluginDir(home) == std::filesystem::path("/h") / "plugins");
-    CHECK(ConfigFile(home) == std::filesystem::path("/h") / ".pash.conf");
 }
 
 TEST_CASE("the user configuration is independent of the data home")
@@ -105,11 +97,23 @@ TEST_CASE("the user configuration is independent of the data home")
                                    { "PASH_HOME", (dir / "data").string() } });
     const auto user = platform::UserHome(env);
     REQUIRE(user);
-    CHECK(ConfigFile(*user) == dir / ".pash.conf");
-    CHECK(ExpandHome("~/My Data", *user) == dir / "My Data");
-    CHECK(ExpandHome("My Data", *user) == dir / "My Data");
-    CHECK(ExpandHome("~", *user) == *user);
-    CHECK(ExpandHome(dir.Path().string(), dir / "other") == dir.Path());
+    CHECK(ResolveConfig({}, env, user) == dir / ".pash.conf");
+    const auto local = dir / "local";
+    CHECK(ExpandHome("~/My Data", local, user) == dir / "My Data");
+    CHECK(ExpandHome("My Data", local, user) == local / "My Data");
+    CHECK(ExpandHome("~", local, user) == *user);
+    CHECK(ExpandHome(dir.Path().string(), local, {}) == dir.Path());
+}
+
+TEST_CASE("config paths prefer the option, then PASH_CONFIG, then the user file")
+{
+    tests::TempDir dir;
+    const auto env = Environment({ { "PASH_CONFIG", "./local/test file.conf" } });
+    const auto cwd = std::filesystem::current_path();
+    CHECK(ResolveConfig("other.conf", env, dir.Path()) == cwd / "other.conf");
+    CHECK(ResolveConfig({}, env, {}) == cwd / "local" / "test file.conf");
+    CHECK(ResolveConfig({}, Environment({ { "PASH_CONFIG", "" } }), dir.Path()) == dir / ".pash.conf");
+    CHECK(ResolveConfig({}, Environment({}), {}).empty());
 }
 
 TEST_CASE("default-home overrides only the OS fallback")
@@ -118,11 +122,9 @@ TEST_CASE("default-home overrides only the OS fallback")
     const auto path = dir / "sub/../configured/";
     const auto env = Environment({ { "PASH_HOME", (dir / "data").string() } });
     const auto empty = Environment({});
-    const auto configured = ResolveHome({}, empty, dir.Path(), path);
+    const auto configured = ResolveHome({}, empty, path);
     CHECK(configured.source == HomeSource::Config);
     CHECK(configured.directory == dir / "configured");
-    std::filesystem::create_directory(dir / "vault");
-    CHECK(ResolveHome({}, empty, dir.Path(), path).source == HomeSource::Portable);
-    CHECK(ResolveHome({}, env, dir.Path(), path).source == HomeSource::Environment);
-    CHECK(ResolveHome(dir / "chosen", env, dir.Path(), path).source == HomeSource::Option);
+    CHECK(ResolveHome({}, env, path).source == HomeSource::Environment);
+    CHECK(ResolveHome(dir / "chosen", env, path).source == HomeSource::Option);
 }

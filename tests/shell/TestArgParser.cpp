@@ -435,7 +435,7 @@ TEST_CASE("help lists the settings a command reads, after its options")
     spec.Setting("test.a-rather-long-setting-name", "Short");
     spec.Subcommand("sub", "A subcommand");
     const std::string help = shell::Help(spec, "pash test", "A test command");
-    CHECK(Contains(help, "\nSETTINGS (.pash.conf; change them with 'config'):\n"
+    CHECK(Contains(help, "\nSETTINGS (change them with 'config'):\n"
                          "  test.results [false]            true or false. A description long enough that it has to\n"
                          "                                  wrap onto a second line of its own\n"
                          "  test.a-rather-long-setting-name\n"

@@ -84,7 +84,8 @@ public:
     int Run(int argc, char** argv);
 
     /**
-     * @brief Parse the global options, read .pash.conf, resolve the data home, build the session and load the plugins.
+     * @brief Parse the global options, read the configuration file, resolve the data home, build the session and load
+     * the plugins.
      * @return An exit code if pash should stop already (help, version, a usage error).
      */
     std::optional<int> Initialize(int argc, char** argv, bool updateProbe = false);
@@ -127,9 +128,10 @@ public:
     const Config& Settings() const noexcept;
 
     /**
-     * @brief Read .pash.conf again, after `config` changed it, and apply what a running shell can: the color (unless
+     * @brief Read the configuration file again, after `config` changed it, and apply what a running shell can: the
+     * color (unless
      * --color was given), auto-lock and clipboard-clear. The other keys take effect at the next start.
-     * @return The warnings about .pash.conf.
+     * @return The warnings about the configuration file.
      */
     std::vector<std::string> ReloadConfig();
 
@@ -174,10 +176,10 @@ private:
     std::optional<int> ParseOptions(int argc, char** argv, std::vector<std::string>& command);
 
     /**
-     * @brief Read .pash.conf, resolve the data home, and build the session and the dispatcher.
+     * @brief Read the configuration file, resolve the data home, and build the session and the dispatcher.
      * @return An exit code if pash cannot go on.
      */
-    std::optional<int> SetUp(const std::filesystem::path& executable, bool updateProbe);
+    std::optional<int> SetUp(bool updateProbe);
 
     void EnsureConfiguredHome();
 

@@ -332,7 +332,7 @@ std::string SettingsHelp(const sdk::ArgSpec& spec)
     {
         return {};
     }
-    std::string text = "\nSETTINGS (.pash.conf; change them with 'config'):\n";
+    std::string text = "\nSETTINGS (change them with 'config'):\n";
     for (const sdk::SettingDef& setting : spec.Settings())
     {
         std::string left = "  " + setting.key;
