@@ -28,17 +28,9 @@ using sdk::ExitCode;
 /**
  * @brief Local test packages and signed releases must both match their installed inventory.
  */
-bool CanUpdate(const std::filesystem::path& root, bool local)
+bool CanUpdate(const std::filesystem::path& root)
 {
     if (std::string_view(PASH_UPDATE_LAYOUT) != "portable")
-    {
-        return false;
-    }
-
-    const bool hasReleaseKey = !std::string_view(PASH_UPDATE_KEY).empty();
-    // local update does not need a release key, otherwise a key is required
-    const bool allowed = local ? !hasReleaseKey : hasReleaseKey;
-    if (!allowed)
     {
         return false;
     }
@@ -50,6 +42,31 @@ bool CanUpdate(const std::filesystem::path& root, bool local)
     }
 
     return update::ReadInventory(inventory).package == "pash-" PASH_VERSION "-" PASH_UPDATE_TARGET;
+}
+
+std::string UpdateKey(bool local)
+{
+    if (local)
+    {
+        if (!std::string_view(PASH_UPDATE_KEY).empty())
+        {
+            throw sdk::Error(ExitCode::Error,
+                             "builds with an embedded release key cannot install unsigned local updates");
+        }
+        return {};
+    }
+    if (!std::string_view(PASH_UPDATE_KEY).empty())
+    {
+        return PASH_UPDATE_KEY;
+    }
+
+    const auto key = platform::GetEnvironment("PASH_UPDATE_PUBLIC_KEY");
+    if (!key || key->size() != 64 || key->find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+    {
+        throw sdk::Error(ExitCode::Error, "GitHub updates require a release verification key",
+                         "set PASH_UPDATE_PUBLIC_KEY to the trusted 64-digit hexadecimal release public key");
+    }
+    return *key;
 }
 
 void CheckAssets(const update::Release& release, const std::string& url)
@@ -108,7 +125,7 @@ platform::SpawnSpec PrepareUpdater(const std::filesystem::path& root, const std:
 }
 
 ExitCode Install(sdk::Context& ctx, const platform::Spawner& spawn, const update::Release& release,
-                 const std::filesystem::path& root, const std::string& url)
+                 const std::filesystem::path& root, const std::string& url, std::string_view publicKey)
 {
     const std::filesystem::path work = root / update::kWorkDirectory;
     CreateWorkDirectory(work, url);
@@ -119,14 +136,12 @@ ExitCode Install(sdk::Context& ctx, const platform::Spawner& spawn, const update
         {
             const char* action = release.localDir.empty() ? "Downloading and verifying pash " : "Checking local pash ";
             console::Spinner progress(ctx.GetConsole(), action + release.version + "...");
-            update::Stage(release, work, spawn, PASH_UPDATE_KEY);
+            update::Stage(release, work, spawn, publicKey);
         }
 
-        {
-            console::Spinner progress(ctx.GetConsole(), "Installing pash " + release.version + "...");
-            const platform::SpawnSpec spec = PrepareUpdater(root, work, release.version);
-            result = spawn(spec);
-        }
+        Notice(ctx, "Installing pash " + release.version + ", this may take a few seconds...");
+        const platform::SpawnSpec spec = PrepareUpdater(root, work, release.version);
+        result = spawn(spec);
     }
     catch (...)
     {
@@ -159,18 +174,16 @@ ExitCode OfferUpdate(sdk::Context& ctx, const sdk::Arguments& args, const platfo
     {
         const std::filesystem::path root = platform::ExecutablePath().parent_path();
         const bool local = !release.localDir.empty();
-        if (!CanUpdate(root, local))
+        if (!CanUpdate(root))
         {
             if (local)
             {
-                throw sdk::Error(
-                    ExitCode::Error,
-                    "local updates require a portable build without a release key and with a matching inventory");
+                throw sdk::Error(ExitCode::Error, "local updates require a portable build with a matching inventory");
             }
-            ctx.GetConsole().Out() << "Only official portable releases can self-update. Checkout the repo to perform "
-                                      "manual upgrade from source.\n";
+            ctx.GetConsole().Out() << "Self-update requires a portable installation with a matching inventory.\n";
             return ExitCode::Ok;
         }
+        const std::string publicKey = UpdateKey(local);
         if (!local)
         {
             CheckAssets(release, url);
@@ -180,7 +193,7 @@ ExitCode OfferUpdate(sdk::Context& ctx, const sdk::Arguments& args, const platfo
         {
             return ExitCode::Ok;
         }
-        return Install(ctx, spawn, release, root, url);
+        return Install(ctx, spawn, release, root, url, publicKey);
     }
     catch (const std::system_error& e)
     {

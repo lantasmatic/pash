@@ -353,21 +353,39 @@ cmake --build --preset portable --parallel 4
 cmake --install build/portable --config Release --prefix install/portable
 ```
 
-Launch `install/portable/pash` or `.\install\portable\pash.exe`. Use a fresh prefix. Local builds can check GitHub for releases. Installing updates from GitHub requires an official package with the verification key embedded and the original inventory.
+Launch `install/portable/pash` or `.\install\portable\pash.exe`. Local builds can check GitHub for releases. Installing a GitHub release requires a portable package with a matching inventory and a trusted release public key. See the next section for offline testing.
 
 #### Test a portable update offline
 
-After building the portable preset, use Python 3.9 or later to create a disposable installation, an unsigned archive and its manifest in a fresh directory. The script runs the install step for you.
+After building the portable preset, create a disposable installation, an unsigned archive and its manifest in a fresh directory. The script runs the install step for you.
 
 ```sh
-python3 scripts/pack_local.py build/portable build/local-update
+# Pack a local portable release
+rm -rf install/local
+python3 scripts/pack_local.py build/portable install/local
+
+# Set a temporary config and home for the test run
+export PASH_CONFIG=install/pash.local.conf
+export PASH_HOME=install
+
 # Substitute the package directory printed by the script. On Windows use pash.exe.
-program=build/local-update/pash-1.5.1-linux-x64/pash
-"$program" --config build/test.conf --home build/test-data update --local build/local-update --force --check
-"$program" --config build/test.conf --home build/test-data update --local build/local-update --force
+program=install/local/pash-<version>-linux-x64/pash
+$program update --local install/local --force --check
+$program update --local install/local --force
 ```
 
 Only use packages you built and trust. `--local DIR` reads from the given directory relative to the working directory, without contacting GitHub. Only portable builds without an embedded key can install unsigned updates. The updater still checks the archive and file hashes, but these cannot authenticate an unsigned package. The example uses `--force` to reinstall the same build. This flag also permits downgrades. Omit it to accept only newer versions. On Windows, start pash again to see the result.
+
+#### Test a GitHub update from a local package
+
+Use the disposable installation created above. For a build without an embedded key, obtain the trusted 64-digit hexadecimal public key from the maintainer or the repository's `PASH_UPDATE_PUBLIC_KEY` Actions variable. Supply it to the update command for this run only.
+
+```sh
+PASH_UPDATE_PUBLIC_KEY="<trusted release public key>" $program update --force
+```
+
+Omit `--local` to fetch the latest stable GitHub release. Signature verification is mandatory even with `--force`. A build configured with `-DPASH_UPDATE_PUBLIC_KEY=...` always uses its embedded key and refuses unsigned local updates. After installing an official release, use a fresh local package to resume unsigned testing.
+
 
 For the Unix directory layout on Linux or macOS, install into your account:
 
