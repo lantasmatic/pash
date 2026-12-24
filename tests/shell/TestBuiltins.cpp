@@ -10,6 +10,7 @@
 #include <pash/console/History.h>
 #include <pash/console/Secret.h>
 #include <pash/console/Style.h>
+#include <pash/console/Text.h>
 #include <pash/core/Error.h>
 #include <pash/sdk/Error.h>
 #include <pash/sdk/Version.h>
@@ -17,9 +18,11 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -381,6 +384,59 @@ TEST_CASE("clear erases the screen and the scrollback")
     CHECK(f.Repl("cls") == sdk::ExitCode::Ok);
     CHECK(Contains(f.fake.Fake().output, "\x1b[2J"));
     CHECK(Contains(f.fake.Fake().output, "\x1b[3J"));
+}
+
+TEST_CASE("plugins fits each library path to the current terminal width")
+{
+    TestHome home;
+    const auto directory = home.dir.Path() / u8"插件";
+    std::filesystem::create_directory(directory);
+    tests::WriteFile(home.dir / ".pash.conf", "default-home = ~\ncolor = never\ndisabled-plugins = a, longer\n");
+    const auto candidate = [&](const std::string& name) {
+        const auto file = directory / (name + PASH_PLUGIN_SUFFIX);
+        tests::WriteFile(file, "");
+        const auto path = std::filesystem::canonical(file).u8string();
+        return std::string(path.begin(), path.end());
+    };
+    const std::string shortPath = candidate("a");
+    const std::string longPath = candidate("longer");
+    const std::string shortRow = "disabled  a         -";
+    const std::string longRow = "disabled  longer    -";
+    const std::string inlineGap(9, ' ');
+    const std::string wrappedGap = "\n          ";
+    const auto exact = console::DisplayWidth(shortRow + inlineGap + shortPath);
+    const auto size = [](std::size_t columns) {
+        return console::TerminalSize{ static_cast<std::uint16_t>(columns), 20 };
+    };
+
+    for (const bool outIsTerminal : { true, false })
+    {
+        CAPTURE(outIsTerminal);
+        FakeConsole fake(size(exact + 100), false, true, outIsTerminal);
+        ShellHooks hooks;
+        hooks.bundledPluginDir = directory;
+        Shell shell(fake.console, home.WithUserHome(hooks));
+        std::string program = "pash";
+        char* argv[] = { program.data(), nullptr };
+        REQUIRE_FALSE(shell.Initialize(1, argv));
+        const auto check = [&](const std::string& shortGap, const std::string& longGap) {
+            fake.out.str({});
+            REQUIRE(shell.GetDispatcher().Dispatch({ "plugins" }, DispatchMode::OneShot()) == sdk::ExitCode::Ok);
+            CHECK(Contains(fake.out.str(), "  (built-in)\n"));
+            CHECK(Contains(fake.out.str(), shortRow + shortGap + shortPath + "\n          disabled in .pash.conf\n"));
+            CHECK(Contains(fake.out.str(), longRow + longGap + longPath + "\n          disabled in .pash.conf\n"));
+        };
+        if (!outIsTerminal)
+        {
+            check(wrappedGap, wrappedGap);
+            continue;
+        }
+        check(inlineGap, inlineGap);
+        fake.Fake().ResizeTo(size(exact)).ReadKey(std::nullopt);
+        check(inlineGap, wrappedGap);
+        fake.Fake().ResizeTo(size(exact - 1)).ReadKey(std::nullopt);
+        check(wrappedGap, wrappedGap);
+    }
 }
 
 TEST_CASE("help knows where it runs")

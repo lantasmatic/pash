@@ -11,10 +11,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <iomanip>
 #include <map>
 #include <ostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace pash::shell::builtins
@@ -394,42 +394,51 @@ ExitCode PluginsCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
     const Shell& shell = ContextImpl::From(ctx).GetShell();
     std::ostream& out = ctx.GetConsole().Out();
 
-    std::size_t width = 0;
-    for (const PluginRecord& record : shell.Plugins().Records())
+    const auto& records = shell.Plugins().Records();
+    const std::size_t width = ctx.GetConsole().OutIsTerminal() ? sdk::ui::OutputWidth(ctx) : 0;
+    constexpr std::size_t statusWidth = 10;
+    std::size_t nameWidth = 0;
+    std::size_t versionWidth = 8;
+    for (const PluginRecord& record : records)
     {
-        width = std::max(width, record.name.size());
+        nameWidth = std::max(nameWidth, console::DisplayWidth(record.name));
+        versionWidth = std::max(versionWidth, console::DisplayWidth(record.version));
     }
 
-    // Per candidate, its status, name and version on one line, then indented below it the file it came from, why it
-    // is not loaded and what went wrong without stopping it.
-    for (const PluginRecord& record : shell.Plugins().Records())
+    const std::size_t pathColumn = statusWidth + nameWidth + 2 + versionWidth + 2;
+    const std::string indent(statusWidth, ' ');
+    for (const PluginRecord& record : records)
     {
-        // clang-format off
-        out << std::left
-            << std::setw(10) << ToString(record.status)
-            << std::setw(static_cast<int>(width)) << record.name << "  "
-            << std::setw(8) << (record.version.empty() ? "-" : record.version) << "  ";
-        // clang-format on
-        if (record.builtin)
+        const std::string_view status = ToString(record.status);
+        const std::string_view version = record.version.empty() ? "-" : std::string_view(record.version);
+        out << status << std::string(statusWidth - status.size(), ' ') << record.name
+            << std::string(nameWidth - console::DisplayWidth(record.name) + 2, ' ') << version;
+
+        std::string location = "(built-in)";
+        if (!record.builtin)
         {
-            out << "(built-in)";
+            const auto path = record.path.u8string();
+            location = console::EscapeControls(std::string(path.begin(), path.end()));
+        }
+        if (record.builtin || pathColumn + console::DisplayWidth(location) <= width)
+        {
+            out << std::string(versionWidth - console::DisplayWidth(version) + 2, ' ');
         }
         else
         {
-            out << '\n';
-            out << std::string(10, ' ') << record.path.string();
+            out << '\n' << indent;
         }
+        out << location;
 
         if (!record.reason.empty())
         {
             out << "\n";
-            out << std::string(10, ' ') << console::Styled{ record.reason, console::styles::Error };
+            out << indent << console::Styled{ record.reason, console::styles::Error };
         }
         out << '\n';
         for (const std::string& warning : record.warnings)
         {
-            out << std::string(10, ' ') << console::Styled{ "warning:", console::styles::Warning } << ' ' << warning
-                << '\n';
+            out << indent << console::Styled{ "warning:", console::styles::Warning } << ' ' << warning << '\n';
         }
     }
     return ExitCode::Ok;
