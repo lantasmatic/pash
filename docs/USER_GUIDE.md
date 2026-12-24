@@ -212,7 +212,7 @@ This optional feature requires Git on both devices and an empty private Git repo
 
 ## Update, move or uninstall
 
-**Update.** Close other sessions. From your system terminal run `pash update --check` to check or `pash update` to review the release notes and decide. Substitute your launch command for `pash` if needed. Enter declines the update. Inside the interactive shell, `update` only checks. For an unattended upgrade, `pash --yes update` skips confirmation.
+**Update.** Close other sessions. From your system terminal run `pash update --check` to check or `pash update` to review the release notes and decide. Substitute your launch command for `pash` if needed. Enter declines the update. Inside the interactive shell, `update` only checks. Use `pash update --force` to allow the latest stable release even if it is the same version or older. This still asks for confirmation. For an unattended upgrade, `pash --yes update` skips confirmation.
 
 Automatic installation needs a writable official portable release, its original `pash-files.txt`, `curl` and `tar` (Windows needs ZIP support). The updater checks a signed manifest and file hashes. Windows completes installation after exit. Start pash again to see the result. For an older or locally built copy, use your original installation method. For an interrupted update, follow the recovery steps under **Updating pash** in the bundled README.
 

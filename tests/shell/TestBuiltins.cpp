@@ -987,7 +987,25 @@ TEST_CASE("update checks only on request, escapes release notes and needs no pro
     CHECK(requests == 2);
 }
 
-TEST_CASE("update --local checks a matching package offline and permits reinstalls but not downgrades")
+TEST_CASE("update --force offers the latest GitHub release even when it is the same or older")
+{
+    for (const std::string version : { PASH_VERSION, "0.0.0" })
+    {
+        ShellHooks hooks;
+        hooks.spawn = [&](const platform::SpawnSpec& spec) {
+            spec.output->Append(R"({"draft":false,"prerelease":false,"tag_name":"v)" + version + R"(","assets":[]})");
+            return platform::SpawnResult{ 0 };
+        };
+        ShellFixture f({}, {}, false, hooks);
+        CHECK(f.Run({ "update", "--check" }) == sdk::ExitCode::Ok);
+        CHECK(Contains(f.Out(), "is up to date"));
+        f.ClearOutput();
+        CHECK(f.Run({ "update", "--check", "--force" }) == sdk::ExitCode::Ok);
+        CHECK(Contains(f.Out(), "pash " PASH_VERSION " -> " + version));
+    }
+}
+
+TEST_CASE("update --local checks offline and requires --force for reinstalls and downgrades")
 {
     ShellHooks hooks;
     hooks.spawn = [](const platform::SpawnSpec&) {
@@ -1004,10 +1022,12 @@ TEST_CASE("update --local checks a matching package offline and permits reinstal
         return f.Run({ "update", "--local", dir.Path().string(), "--check" });
     };
     CHECK(f.Run({ "update", "--local", dir.Path().string(), "--check" }) != sdk::ExitCode::Ok);
-    CHECK(check(PASH_VERSION) == sdk::ExitCode::Ok);
+    CHECK(check(PASH_VERSION) != sdk::ExitCode::Ok);
+    CHECK(f.Run({ "update", "--local", dir.Path().string(), "--force", "--check" }) == sdk::ExitCode::Ok);
     CHECK(Contains(f.Out(), "unsigned local update"));
     CHECK(check("999.0.0") == sdk::ExitCode::Ok);
     CHECK(check("0.0.0") != sdk::ExitCode::Ok);
+    CHECK(f.Run({ "update", "--local", dir.Path().string(), "--force", "--check" }) == sdk::ExitCode::Ok);
 }
 
 TEST_CASE("configured home creation requires confirmation and config remains usable")
