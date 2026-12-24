@@ -550,6 +550,17 @@ TEST_CASE("git remote shows, sets and removes the remote, credentials masked")
     CHECK(f.Out() == "https://***@example.com/me/vault.git\n");
     CHECK(In(f, { "remote", "get-url", "origin" }) == "https://alice:t0ken@example.com/me/vault.git");
 
+    constexpr auto depth = console::ColorDepth::Basic;
+    f.fake.console.SetColors(depth, depth, depth);
+    const auto link = console::Paint("https://***@example.com/me/vault.git", console::styles::Link, depth);
+    f.ClearOutput();
+    REQUIRE(f.Run({ "git", "remote" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == link + "\n");
+    f.ClearOutput();
+    REQUIRE(f.Run({ "git", "status" }) == sdk::ExitCode::Ok);
+    CHECK(f.Out().find(link) != std::string::npos);
+    CHECK(f.Out().find("t0ken") == std::string::npos);
+
     CHECK(f.Run({ "git", "remote", "git@example.com:me/vault.git" }) == sdk::ExitCode::Ok);
     CHECK(In(f, { "remote", "get-url", "origin" }) == "git@example.com:me/vault.git"); // ssh: left as it is
     CHECK(f.Run({ "git", "remote", "--remove" }) == sdk::ExitCode::Ok);

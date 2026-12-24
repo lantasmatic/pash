@@ -25,6 +25,7 @@
 #include <memory>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
@@ -112,7 +113,8 @@ std::string Shell::VersionText()
 
 void Shell::Warn(const std::string& message) const
 {
-    _console.Err() << console::Styled{ "pash: warning:", console::styles::Warning } << ' ' << message << '\n';
+    _console.Err() << console::Styled{ "pash: warning:", console::styles::Warning } << ' '
+                   << console::LinkedText{ message } << '\n';
 }
 
 int Shell::Run(int argc, char** argv)
@@ -148,7 +150,7 @@ std::optional<int> Shell::Initialize(int argc, char** argv, bool updateProbe)
     }
     catch (const std::exception& e)
     {
-        _console.Err() << "pash: cannot locate the executable: " << e.what() << '\n';
+        _console.Err() << "pash: cannot locate the executable: " << console::LinkedText{ e.what() } << '\n';
         return static_cast<int>(sdk::ExitCode::Error);
     }
     if (_harden)
@@ -272,6 +274,7 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
     root.add_flag("--no-plugins", _options.noPlugins, "Safe mode: load the built-in commands only");
     root.add_option("--color", _options.color, "When to color output; auto: only on a terminal, unless NO_COLOR is set")
         ->type_name("WHEN")
+        ->callback_priority(CLI::CallbackPriority::FirstPreHelp)
         ->check(CLI::IsMember({ "auto", "always", "never" }));
 
 #ifdef PASH_PLATFORM_WINDOWS
@@ -288,9 +291,14 @@ std::optional<int> Shell::ParseOptions(int argc, char** argv, std::vector<std::s
     {
         if (e.get_exit_code() == 0)
         {
-            return root.exit(e, out, err); // --help, --version
+            // CLI11 handles --help and --version before normal color setup.
+            _console.SetColorPolicy(ParseColorPolicy(_options.color));
+            std::ostringstream text;
+            const int status = root.exit(e, text, err);
+            out << console::LinkedText{ text.str() };
+            return status;
         }
-        err << "pash: " << e.what() << "\nhint: run 'pash --help' for usage\n";
+        err << "pash: " << console::LinkedText{ e.what() } << "\nhint: run 'pash --help' for usage\n";
         return static_cast<int>(sdk::ExitCode::Usage);
     }
 
@@ -383,10 +391,10 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable, bool up
     }
     catch (const sdk::Error& e)
     {
-        _console.Err() << "pash: " << e.what() << '\n';
+        _console.Err() << "pash: " << console::LinkedText{ e.what() } << '\n';
         if (!e.Hint().empty())
         {
-            _console.Err() << "hint: " << e.Hint() << '\n';
+            _console.Err() << "hint: " << console::LinkedText{ e.Hint() } << '\n';
         }
         return static_cast<int>(e.Code());
     }
@@ -401,7 +409,7 @@ std::optional<int> Shell::SetUp(const std::filesystem::path& executable, bool up
     }
     catch (const std::exception& e)
     {
-        _console.Err() << "pash: " << e.what() << '\n';
+        _console.Err() << "pash: " << console::LinkedText{ e.what() } << '\n';
         return static_cast<int>(sdk::ExitCode::Error);
     }
 

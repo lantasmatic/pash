@@ -117,4 +117,14 @@ PASH_CONSOLE_API std::string StripEscapes(std::string_view text);
  */
 PASH_CONSOLE_API std::string EscapeControls(std::string_view text, bool allowLineBreaks = false);
 
+/// Byte range of an HTTP(S) URL, or npos and zero if none was found.
+struct UrlMatch
+{
+    std::size_t position = std::string_view::npos;
+    std::size_t length = 0;
+};
+
+/// Find the next web link in plain display text, excluding surrounding prose punctuation.
+PASH_CONSOLE_API UrlMatch FindUrl(std::string_view text, std::size_t start = 0) noexcept;
+
 } // namespace pash::console

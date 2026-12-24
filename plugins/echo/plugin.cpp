@@ -30,7 +30,7 @@ public:
         bool first = true;
         for (const std::string& word : args.All("words"))
         {
-            out << (first ? "" : " ") << word;
+            out << (first ? "" : " ") << console::LinkedText{ word };
             first = false;
         }
         if (!args.Flag("no-newline"))

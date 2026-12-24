@@ -365,7 +365,7 @@ ExitCode HelpCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     const auto command = args.Get("command");
     const auto result = command ? ShowCommandHelp(ctx, shell, std::string(*command), context.Mode())
                                 : ShowOverview(ctx, shell, context.Mode());
-    ctx.GetConsole().Out() << '\n' << Shell::kDocumentationHint << '\n';
+    ctx.GetConsole().Out() << '\n' << console::LinkedText{ Shell::kDocumentationHint } << '\n';
     return result;
 }
 
@@ -378,7 +378,7 @@ VersionCommand::VersionCommand()
 
 ExitCode VersionCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 {
-    ctx.GetConsole().Out() << Shell::VersionText() << '\n';
+    ctx.GetConsole().Out() << console::LinkedText{ Shell::VersionText() } << '\n';
     return ExitCode::Ok;
 }
 

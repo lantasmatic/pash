@@ -101,10 +101,10 @@ void Dispatcher::Report(std::string_view command, std::string_view message, std:
         prefix += command;
         prefix += ":";
     }
-    err << console::Styled{ prefix, console::styles::Error } << ' ' << message << '\n';
+    err << console::Styled{ prefix, console::styles::Error } << ' ' << console::LinkedText{ message } << '\n';
     if (!hint.empty())
     {
-        err << console::Styled{ "hint:", console::styles::Hint } << ' ' << hint << '\n';
+        err << console::Styled{ "hint:", console::styles::Hint } << ' ' << console::LinkedText{ hint } << '\n';
     }
 }
 
@@ -117,7 +117,8 @@ void Dispatcher::Warn(std::string_view command, std::string_view message) const
         prefix += command;
         prefix += ":";
     }
-    _console.Err() << console::Styled{ prefix + " warning:", console::styles::Warning } << ' ' << message << '\n';
+    _console.Err() << console::Styled{ prefix + " warning:", console::styles::Warning } << ' '
+                   << console::LinkedText{ message } << '\n';
 }
 
 sdk::ExitCode Dispatcher::Dispatch(const std::vector<std::string>& args, DispatchMode mode)

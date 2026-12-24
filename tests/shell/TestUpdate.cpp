@@ -112,6 +112,17 @@ TEST_CASE("release notes render GitHub headings, bullets and changelog links wit
     CHECK(styled.str().find(url) != std::string::npos);
 }
 
+TEST_CASE("release notes recognize bare URLs alongside Markdown without styling punctuation")
+{
+    std::ostringstream out;
+    constexpr auto depth = console::ColorDepth::Basic;
+    console::EnableColor(out, depth);
+    RenderReleaseNotes(out, "**See** (HTTPS://example.org/a(b)), [more](https://two.org) and http://three.org.");
+    CHECK(out.str().find("(" + console::Paint("HTTPS://example.org/a(b)", console::styles::Link, depth) + "),") !=
+          std::string::npos);
+    CHECK(out.str().ends_with(console::Paint("http://three.org", console::styles::Link, depth) + "."));
+}
+
 TEST_CASE("release notes keep inline code literal and link destinations visible")
 {
     std::ostringstream out;

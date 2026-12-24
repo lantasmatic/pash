@@ -20,3 +20,12 @@ TEST_CASE("echo prints its arguments")
     CHECK(f.Out() == "-n\n");
     CHECK(f.source->requests.empty()); // no password for echo
 }
+
+TEST_CASE("echo highlights URLs while preserving spacing and -n")
+{
+    CommandFixture f;
+    constexpr auto depth = console::ColorDepth::Basic;
+    f.fake.console.SetColors(depth, depth, depth);
+    REQUIRE(f.Run({ "echo", "-n", "see", "(https://example.org)." }) == sdk::ExitCode::Ok);
+    CHECK(f.Out() == "see (" + console::Paint("https://example.org", console::styles::Link, depth) + ").");
+}

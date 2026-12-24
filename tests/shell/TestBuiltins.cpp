@@ -470,6 +470,32 @@ TEST_CASE("help knows where it runs")
     }
 }
 
+TEST_CASE("help, version and diagnostics highlight links on their own streams")
+{
+    constexpr auto depth = console::ColorDepth::Basic;
+    ShellFixture f;
+    f.fake.console.SetColors(depth, depth, depth);
+    const auto docs = console::Paint("https://lantasmatic.github.io/pash/", console::styles::Link, depth);
+    const auto repo = console::Paint("https://github.com/" PASH_GITHUB_REPOSITORY, console::styles::Link, depth);
+    REQUIRE(f.Run({ "help" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), docs));
+    f.ClearOutput();
+    REQUIRE(f.Run({ "version" }) == sdk::ExitCode::Ok);
+    CHECK(Contains(f.Out(), repo));
+    f.shell.GetDispatcher().Report("update", "manual download", Shell::kDocumentationHint);
+    CHECK(Contains(f.Err(), docs));
+
+    for (std::string flag : { "--help", "--version" })
+    {
+        FakeConsole fake;
+        Shell shell(fake.console);
+        std::string program = "pash", color = "--color", always = "always";
+        char* argv[] = { program.data(), color.data(), always.data(), flag.data(), nullptr };
+        REQUIRE(shell.Initialize(4, argv) == 0);
+        CHECK(Contains(fake.out.str(), flag == "--help" ? docs : repo));
+    }
+}
+
 TEST_CASE("version lists all bundled libraries with their versions")
 {
     const std::string text = Shell::VersionText();

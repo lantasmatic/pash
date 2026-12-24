@@ -6,6 +6,7 @@
 #pragma once
 
 #include "pash/console/Export.h"
+#include "pash/console/Text.h"
 
 #include <cstdint>
 #include <iosfwd>
@@ -171,6 +172,7 @@ namespace styles
 inline constexpr Style Error = Style().Fg(color::Red).Bold();
 inline constexpr Style Warning = Style().Fg(color::Yellow).Bold();
 inline constexpr Style Hint = Style().Fg(color::Cyan);
+inline constexpr Style Link = Hint.Underline();
 inline constexpr Style Success = Style().Fg(color::Green).Bold();
 inline constexpr Style Muted = Style().Dim();
 inline constexpr Style Strong = Style().Bold();
@@ -231,5 +233,35 @@ struct Styled
 };
 
 PASH_CONSOLE_API std::ostream& operator<<(std::ostream& out, const Styled& styled);
+
+/// Display HTTP(S) URLs in the link style. As with Styled, escape untrusted text before use.
+struct LinkedText
+{
+    std::string_view text;
+    Style style = {};
+
+    /// Visit nonempty spans without inserting terminal escapes, e.g. for ListView.
+    template <class Visitor>
+    void ForEachSpan(Visitor visit) const
+    {
+        std::size_t at = 0;
+        while (at < text.size())
+        {
+            const auto [position, length] = FindUrl(text, at);
+            if (position != at)
+            {
+                visit(Styled{ text.substr(at, position - at), style });
+            }
+            if (length == 0)
+            {
+                break;
+            }
+            visit(Styled{ text.substr(position, length), styles::Link });
+            at = position + length;
+        }
+    }
+};
+
+PASH_CONSOLE_API std::ostream& operator<<(std::ostream& out, const LinkedText& linked);
 
 } // namespace pash::console

@@ -269,4 +269,14 @@ std::ostream& operator<<(std::ostream& out, const Styled& styled)
     return out << sgr << styled.text << kSgrReset;
 }
 
+std::ostream& operator<<(std::ostream& out, const LinkedText& linked)
+{
+    if (ColorOf(out) == ColorDepth::None)
+    {
+        return out << linked.text;
+    }
+    linked.ForEachSpan([&](Styled span) { out << span; });
+    return out;
+}
+
 } // namespace pash::console

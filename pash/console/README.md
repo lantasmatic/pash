@@ -16,6 +16,14 @@ console.Out() << console::Styled{ "github", console::styles::Entry } << '\n';
 console.Err() << console::Styled{ "warning:", console::styles::Warning } << " entry is empty\n";
 ```
 
+Use `LinkedText` to highlight HTTP and HTTPS URLs in display text. Escape untrusted text first. The optional second argument sets the style for surrounding text. Streams without color receive the text unchanged.
+
+```cpp
+console.Out() << console::LinkedText{ console::EscapeControls(value, true) } << '\n';
+```
+
+For a form, use `LinkedText::ForEachSpan` to copy each `Styled` span into a `ListLine` before layout. `FindUrl(text, start)` returns the byte position and length of the next link, or `std::string_view::npos` and zero when there are no more.
+
 Prompts read from the controlling terminal, so they work while stdin is a pipe. Secrets go straight into a buffer the caller owns:
 
 ```cpp

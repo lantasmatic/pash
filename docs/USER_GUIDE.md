@@ -132,6 +132,8 @@ The examples below run **inside pash**. Type `help` to explore or `help edit` to
 
 Paths beginning with `/` start at the top of the vault. They refer to items inside pash. Quote names with spaces, as in `mkdir "/side projects"`.
 
+With color enabled, pash underlines HTTP and HTTPS links in visible field values and notes, including the `edit` preview. Try `edit /work/github website https://github.com` followed by `cat /work/github`. pash checks the value regardless of the field name. Copying a result with `clip` or redirecting a single field or note gives you the original text.
+
 ### Edit several fields together
 
 Run `edit /work/github`. Use the arrow keys to select a field, Enter to edit, `a` to add and `d` to delete. Use `s` to change whether a field is sensitive. Press `q` and confirm to save, or Ctrl + C to discard changes after confirmation. An idle timeout discards the draft. Close the form before using the same vault in another window.

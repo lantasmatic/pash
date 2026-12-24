@@ -136,7 +136,7 @@ void PrintLines(std::ostream& out, std::string_view value, std::string_view inde
     for (bool first = true;; first = false)
     {
         const std::size_t end = value.find('\n');
-        out << (first ? "" : indent) << value.substr(0, end) << '\n';
+        out << (first ? "" : indent) << console::LinkedText{ value.substr(0, end) } << '\n';
         if (end == std::string_view::npos)
         {
             break;
@@ -241,7 +241,7 @@ void PrintEntry(Context& ctx, const core::Entry& entry, const EntryView& view)
             {
                 out << padding;
             }
-            out << line << '\n';
+            out << console::LinkedText{ line } << '\n';
             if (end == std::string_view::npos)
             {
                 break;

@@ -71,3 +71,19 @@ TEST_CASE("Paint wraps text in a style and a reset")
     CHECK(Paint("x", Style(), ColorDepth::Basic) == "x");
     CHECK(Paint("x", styles::Success, ColorDepth::None) == "x");
 }
+
+TEST_CASE("LinkedText restores surrounding styles and leaves plain output alone")
+{
+    constexpr std::string_view text = "See https://one.org, <http://two.org>.";
+    std::ostringstream out;
+    out << LinkedText{ text, styles::Strong };
+    CHECK(out.str() == text);
+    out.str("");
+    constexpr auto depth = ColorDepth::Basic;
+    EnableColor(out, depth);
+    out << LinkedText{ text, styles::Strong };
+    CHECK(out.str() == Paint("See ", styles::Strong, depth) +
+                           Paint("https://one.org", styles::Hint.Underline(), depth) +
+                           Paint(", <", styles::Strong, depth) + Paint("http://two.org", styles::Link, depth) +
+                           Paint(">.", styles::Strong, depth));
+}

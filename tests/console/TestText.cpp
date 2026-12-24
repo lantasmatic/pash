@@ -153,3 +153,18 @@ TEST_CASE("EscapeControls makes untrusted text harmless")
     CHECK(EscapeControls("\x7f") == "^?");
     CHECK(EscapeControls("\xE4\xB8\xAD\xE6\x96\x87") == "\xE4\xB8\xAD\xE6\x96\x87");
 }
+
+TEST_CASE("FindUrl locates HTTP(S) links in prose by byte offset")
+{
+    const std::string_view text = "参见 (HtTpS://例子.org:8080/a(b)?q=1&x=2#part).\n'http://[::1]/login'!";
+    const auto first = FindUrl(text);
+    REQUIRE(first.position != std::string_view::npos);
+    CHECK(text.substr(first.position, first.length) == "HtTpS://例子.org:8080/a(b)?q=1&x=2#part");
+    const auto next = FindUrl(text, first.position + first.length);
+    REQUIRE(next.position != std::string_view::npos);
+    CHECK(text.substr(next.position, next.length) == "http://[::1]/login");
+    CHECK(FindUrl(text, next.position + next.length).length == 0);
+    CHECK(FindUrl("abcHTTP://host foo_https://host ftp://host www.example.org").length == 0);
+    CHECK(FindUrl("http:// https:///path http://:80 https://?q http://user@/").length == 0);
+    CHECK(FindUrl(std::string(100000, 'h') + " https://localhost").position == 100001);
+}
