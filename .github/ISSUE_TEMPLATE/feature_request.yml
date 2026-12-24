@@ -1,0 +1,44 @@
+name: Feature request
+description: Suggest a new capability or improvement for PassBash.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This suggestion will be public.** Use made-up data in examples.
+        Never include passwords, vaults, backups, signing keys or private paths.
+        Keep sensitive vulnerability details out of public issues.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for a similar suggestion.
+          required: true
+        - label: I removed secrets and personal information from this suggestion.
+          required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Explain where you get stuck or what takes more effort than you expect.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could pash help?
+      description: Describe how you would use the feature and what result you would expect.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example commands and expected output
+      description: Show how the feature might work with a practice profile and made-up entries.
+      render: text
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: What have you tried, and what could be improved?

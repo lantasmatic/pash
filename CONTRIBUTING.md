@@ -13,11 +13,14 @@
 
 For a large change, consider discussing the problem and expected behavior in [an issue](https://github.com/lantasmatic/pash/issues) before writing code.
 
-## Report a problem
+## Report a problem or suggest a feature
 
-Run `pash issue` for a short guide. Search [existing issues](https://github.com/lantasmatic/pash/issues) before opening a [bug report](https://github.com/lantasmatic/pash/issues/new?template=bug_report.yml).
+Run `pash issue` for a short guide. Search [existing issues](https://github.com/lantasmatic/pash/issues) before opening a new one.
 
-Include the OS, terminal, installation method, `pash --version`, steps to reproduce, expected result and what happened instead. Use made-up data in a fresh home. Remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
+- [Report a bug](https://github.com/lantasmatic/pash/issues/new?template=bug_report.yml) with your OS, terminal, installation method, `pash --version`, steps to reproduce, expected result and what happened instead.
+- [Suggest a feature](https://github.com/lantasmatic/pash/issues/new?template=feature_request.yml) by describing your goal and how pash could help. An example command and its expected output are helpful.
+
+Use made-up data in a fresh home. Remove private names, paths and remote URLs from output. Never attach real passwords, vault files, backups, signing keys or unedited terminal recordings. Keep sensitive vulnerability details out of public issues.
 
 ## Send a pull request
 
