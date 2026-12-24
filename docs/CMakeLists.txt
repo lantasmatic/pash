@@ -120,7 +120,7 @@ add_custom_target(pash-doc
         "-DDOXYFILE=${CMAKE_CURRENT_BINARY_DIR}/Doxyfile"
         "-DPASH_DOC_LOG_FILE=${PASH_DOC_LOG_FILE}"
         "-DWORKING_DIRECTORY=${PROJECT_SOURCE_DIR}"
-        -P "${CMAKE_SOURCE_DIR}/cmake/run-doxygen.cmake"
+        -P "${PROJECT_SOURCE_DIR}/cmake/run-doxygen.cmake"
     WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
     COMMENT "Generating the API documentation with Doxygen (${PASH_DOC_OUTPUT_DIR}/html/index.html); log: ${PASH_DOC_LOG_FILE}"
     VERBATIM
