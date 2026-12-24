@@ -1,9 +1,7 @@
 name: Sanitizers
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
 
 jobs:
   sanitize:
@@ -12,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Only Linux for now. To add a platform, append an entry here (same fields as in ci.yml);
+        # To add a platform, append an entry here (same fields as in ci.yml);
         # the steps below are platform-neutral.
         config:
           - name: Linux GCC

@@ -1,0 +1,76 @@
+name: Pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.diff.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the entire PR for documentation-only changes
+        id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Include both paths of renames. An empty or unavailable diff runs all tests.
+          files="$RUNNER_TEMP/pr-files"
+          docs_only=false
+          if git diff --no-renames --name-only -z "$BASE...$HEAD_SHA" > "$files"; then
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                README.md|CONTRIBUTING.md|docs/*.md|docs/favicon.ico|docs/*.css|docs/Doxyfile.in)
+                  docs_only=true ;;
+                *) docs_only=false; break ;;
+              esac
+            done < "$files"
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    uses: ./.github/workflows/ci.yml
+
+  sanitize:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    uses: ./.github/workflows/sanitize.yml
+
+  checks:
+    # A skipped draft job must not satisfy the required check on the same commit.
+    name: ${{ github.event.pull_request.draft && 'Draft PR' || 'PR checks' }}
+    needs: [changes, build, sanitize]
+    if: ${{ always() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both suites unless only documentation changed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          BUILD: ${{ needs.build.result }}
+          SANITIZE: ${{ needs.sanitize.result }}
+        run: |
+          test "$CHANGES" = success
+          expected=success
+          if [[ "$DOCS_ONLY" == true ]]; then
+            expected=skipped
+          fi
+          test "$BUILD" = "$expected"
+          test "$SANITIZE" = "$expected"

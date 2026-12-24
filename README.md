@@ -8,7 +8,7 @@ PassBash is a command-line password manager for Windows, macOS and Linux. Your s
 [![C++ 20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=%2300599C)](https://en.cppreference.com/w/cpp/20)
 [![Stars](https://img.shields.io/github/stars/lantasmatic/pash?style=social)](https://github.com/lantasmatic/pash/)
 
-[![CI](https://github.com/lantasmatic/pash/actions/workflows/ci.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/ci.yml)
+[![CI](https://github.com/lantasmatic/pash/actions/workflows/pr.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/pr.yml)
 [![Release Build](https://github.com/lantasmatic/pash/actions/workflows/release.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/release.yml)
 [![Docs Build](https://github.com/lantasmatic/pash/actions/workflows/docs.yml/badge.svg)](https://github.com/lantasmatic/pash/actions/workflows/docs.yml)
 

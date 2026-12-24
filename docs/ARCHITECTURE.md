@@ -112,7 +112,7 @@ flowchart TB
 ```
 pash/
 ├── CMakeLists.txt  CMakePresets.json  .clang-format
-├── .github/workflows/ci.yml  sanitize.yml  release.yml  docs.yml
+├── .github/workflows/pr.yml  ci.yml  sanitize.yml  release.yml  docs.yml
 ├── scripts/                   # portable installers, release inventory and signing
 ├── docs/                      # guides and Doxygen configuration
 ├── cmake/layout.cmake          # build/install directories, RPATHs, plugin suffix
@@ -1776,6 +1776,8 @@ Exactly one of the first three is defined. Sources test them with `#ifdef PASH_P
 
 **Continuous integration**
 
+- `pr.yml` runs both reusable workflows for ready pull requests. It compares the PR head with its merge base to identify [documentation-only changes](../CONTRIBUTING.md#send-a-pull-request). New pushes and conversion to draft cancel earlier runs for that PR.
+- Protect `main` by requiring a pull request and the `PR checks` status from GitHub Actions. Require branches to be up to date before merging and disallow bypasses. Once the aggregate check is available, replace individual matrix requirements with it so documentation-only PRs can merge. Pushes to `main` do not repeat the test suites.
 - `ci.yml` builds, tests and installs the debug and release presets on Linux (GCC and Clang with libc++), macOS and Windows. The installed program must load the Git plugin. Release jobs also test the installer against offline fixtures on Linux GCC, macOS and Windows, including both PowerShell versions.
 - `sanitize.yml` runs the sanitizer preset on Linux with both toolchains and on macOS. `docs.yml` builds Doxygen HTML and publishes GitHub Pages.
 
@@ -1783,6 +1785,7 @@ Exactly one of the first three is defined. Sources test them with `#ifdef PASH_P
 
 **Release** (`.github/workflows/release.yml`) runs when a `v*` tag is pushed:
 
+- Both `ci.yml` and `sanitize.yml` must pass on the tagged revision before packaging starts, including for prereleases.
 - **`package`** builds the portable preset with tests disabled, installs it and adds `README.md`, `DEVELOPMENT.md` and `ARCHITECTURE.md` before generating `pash-files.txt`. The archive is a ZIP on Windows and a gzipped tar archive elsewhere. The job unpacks it, checks the version and plugin loading, and exercises portable upgrades and rollback. Stable releases also pass through `tests/integration/install.py` using the actual archive.
 - **`publish`:** signs the update manifest and attaches it, its signature, `SHA256SUMS` and the archives to the tag's GitHub release. It creates the release with generated notes, or replaces the files when the release already exists. A tag with a `-` (`v1.2.0-rc1`) becomes a pre-release of `1.2.0`.
 
