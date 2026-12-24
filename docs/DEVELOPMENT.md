@@ -35,7 +35,7 @@ git clone --recurse-submodules https://github.com/lantasmatic/pash.git
 cd pash
 ```
 
-If you already cloned the project, run `git submodule update --init --recursive` from the root. Run it again when a branch changes the pinned dependencies. A source archive can omit those dependencies. The first test configuration also fetches doctest over the network.
+If you already cloned the project, run `git submodule update --init --recursive` from the root. Run it again when a branch changes the pinned dependencies. A source archive can omit those dependencies. The first test configuration fetches doctest over the network. Debug, Release, Sanitize, and custom builds share its source under `build/_deps/` and compile it separately.
 
 Run the following from the directory containing `CMakePresets.json`.
 
@@ -442,7 +442,9 @@ Plugins are never loaded from the current directory or from inside `vault/`, bec
 
 ## Build the documentation
 
-On Linux or macOS, install Graphviz (including `dot`) and Doxygen. The configuration fetches Doxygen 1.18.0 when a suitable version isn't available, and downloads the Doxygen Awesome stylesheet. Allow network access on first configure. Windows contributors can preview Markdown and check the generated site from a Linux environment.
+On Linux or macOS, install Graphviz (including `dot`) and Doxygen. The configuration fetches Doxygen 1.18.0 when a suitable version isn't available, and downloads the Doxygen Awesome stylesheet. The first docs configuration needs network access for any missing downloads. Later configurations reuse the stylesheet and any downloaded Doxygen binary from `build/_deps/`. Windows contributors can preview Markdown and check the generated site from a Linux environment.
+
+To refresh a download, remove its directory under `build/_deps/` while no builds are running, then configure again. Changing the doctest or Doxygen version selects a new directory automatically. The stylesheet follows the upstream `main` branch and stays cached until you remove `build/_deps/doxygen-awesome-css-main/`.
 
 ```sh
 cmake --preset docs

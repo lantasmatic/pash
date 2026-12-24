@@ -7,7 +7,7 @@ if(NOT UNIX)
     return()
 endif()
 
-include(FetchContent)
+include("${PROJECT_SOURCE_DIR}/cmake/shared-content.cmake")
 
 # The documentation requires Doxygen at least this version. On non-Unix platforms we skip the
 # target instead of trying to obtain a working Doxygen, but on Unix (Linux, macOS) a system
@@ -23,8 +23,8 @@ if(DOXYGEN_FOUND)
     if (DOXYGEN_VERSION VERSION_GREATER_EQUAL "${PASH_DOC_DOXYGEN_VERSION}")
         set(_pash_doc_have_doxygen ON)
     else()
-        message(WARNING "Found Doxygen ${DOXYGEN_VERSION}, but the 'pash-doc' target requires at least ${PASH_DOC_DOXYGEN_VERSION}; it will be downloaded")
-    endif()        
+        message(WARNING "Found Doxygen ${DOXYGEN_VERSION} < 1.18.0, using prebuilt ${PASH_DOC_DOXYGEN_VERSION} for 'pash-doc'")
+    endif()
 endif()
 
 if(NOT _pash_doc_have_doxygen)
@@ -47,15 +47,15 @@ if(NOT _pash_doc_have_doxygen)
         set(_pash_doc_doxygen_exe "bin/doxygen")
     endif()
 
-    FetchContent_Declare(
-        doxygen-bin
+    pash_shared_content(
+        doxygen-bin "doxygen-${PASH_DOC_DOXYGEN_VERSION}-${CMAKE_HOST_SYSTEM_NAME}-${CMAKE_HOST_SYSTEM_PROCESSOR}"
         URL "${_pash_doc_release_url}/${_pash_doc_doxygen_archive}"
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
-    FetchContent_MakeAvailable(doxygen-bin)
     FetchContent_GetProperties(doxygen-bin SOURCE_DIR _pash_doc_doxygen_dir)
 
     # Resolve the binary, tolerating a CMake version that keeps rather than strips the top folder.
+    set(DOXYGEN_EXECUTABLE "")
     foreach(_pash_doc_doxygen_root IN ITEMS "" "doxygen-${PASH_DOC_DOXYGEN_VERSION}/")
         set(_pash_doc_doxygen_candidate "${_pash_doc_doxygen_dir}/${_pash_doc_doxygen_root}${_pash_doc_doxygen_exe}")
         if(EXISTS "${_pash_doc_doxygen_candidate}")
@@ -70,12 +70,11 @@ if(NOT _pash_doc_have_doxygen)
 endif()
 
 # Make our docs look nicer.
-FetchContent_Declare(
-    doxygen-awesome-css
+pash_shared_content(
+    doxygen-awesome-css "doxygen-awesome-css-main"
     URL https://github.com/jothepro/doxygen-awesome-css/archive/refs/heads/main.zip
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
-FetchContent_MakeAvailable(doxygen-awesome-css)
 FetchContent_GetProperties(doxygen-awesome-css SOURCE_DIR AWESOME_CSS_DIR)
 
 set(PASH_DOC_OUTPUT_DIR "${PROJECT_BINARY_DIR}")
