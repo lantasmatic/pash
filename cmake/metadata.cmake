@@ -13,7 +13,11 @@ function(pash_add_metadata target description)
         get_target_property(kind "${target}" TYPE)
         if(kind STREQUAL "EXECUTABLE")
             set(file_type VFT_APP)
-            set(icon "${PROJECT_SOURCE_DIR}/favicon.ico")
+            if(target STREQUAL "pash-updater")
+                set(icon "${PROJECT_SOURCE_DIR}/assets/favicon-updater.ico")
+            else()
+                set(icon "${PROJECT_SOURCE_DIR}/assets/favicon.ico")
+            endif()
             set(icon_resource "1 ICON \"${icon}\"")
             # Regenerate the resource when the icon changes, even with generators
             # that do not track dependencies inside resource scripts.

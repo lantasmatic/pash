@@ -41,7 +41,7 @@ Include the OS, terminal, installation method, `pash --version`, steps to reprod
 
 Keep your PR in draft while you work. Mark it ready for review to start CI. Each new push cancels the previous run and checks the entire PR. Converting the PR back to draft stops the current run.
 
-CI skips builds and sanitizers only when all changes are confined to `README.md`, `CONTRIBUTING.md`, Markdown or CSS files under `docs/` and `docs/Doxyfile.in`. Changes to `favicon.ico` trigger builds because both Windows executables embed it.
+CI skips builds and sanitizers only when all changes are confined to `README.md`, `CONTRIBUTING.md`, Markdown or CSS files under `docs/` and `docs/Doxyfile.in`. Changes to either Windows executable icon (`assets/favicon.ico` or `assets/favicon-updater.ico`) trigger builds.
 
 ### Before requesting review
 
