@@ -49,16 +49,19 @@ def check_completion(root: Path, version: str, case: str) -> None:
             assert not early.stderr and marker.is_file()
 
     expected = {
-        "install": "Installation completed.",
+        "install": f"Successfully updated pash to {version.split('-')[0]}.",
         "rollback": "Update failed:",
         "recover": "Restored previous pash installation.",
     }
     first = subprocess.run(
         [program, "--version"], check=True, capture_output=True, text=True
     )
-    assert (
-        first.stderr.startswith(expected[case]) and len(first.stderr.splitlines()) == 1
-    ), first.stderr
+    lines = first.stderr.splitlines()
+    assert len(lines) == 2 and lines[1] == "", first.stderr
+    if case == "rollback":
+        assert lines[0].startswith(expected[case]), first.stderr
+    else:
+        assert lines[0] == expected[case], first.stderr
     assert not work.exists()
     second = subprocess.run(
         [program, "--version"], check=True, capture_output=True, text=True
