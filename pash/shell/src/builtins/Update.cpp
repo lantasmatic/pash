@@ -100,13 +100,16 @@ ExitCode Install(sdk::Context& ctx, const platform::Spawner& spawn, const update
     platform::SpawnResult result;
     try
     {
-        console::Spinner progress(ctx.GetConsole(), "Downloading and verifying pash " + release.version + "...");
-        update::Stage(release, work, spawn, PASH_UPDATE_KEY);
-        progress.Stop();
-
-        const platform::SpawnSpec spec = PrepareUpdater(root, work, release.version);
-        Notice(ctx, "Installing update...");
-        result = spawn(spec);
+        {
+            console::Spinner progress(ctx.GetConsole(), "Downloading and verifying pash " + release.version + "...");
+            update::Stage(release, work, spawn, PASH_UPDATE_KEY);
+        }
+        
+        {
+            console::Spinner progress(ctx.GetConsole(), "Installing pash " + release.version + "...");
+            const platform::SpawnSpec spec = PrepareUpdater(root, work, release.version);
+            result = spawn(spec);
+        }
     }
     catch (...)
     {
@@ -163,8 +166,10 @@ ExitCode UpdateCommand::Run(sdk::Context& ctx, const sdk::Arguments& args) const
     const platform::Spawner spawn = context.GetShell().Spawner();
     std::ostream& out = ctx.GetConsole().Out();
 
-    Notice(ctx, "Checking for updates...");
+    console::Spinner progress(ctx.GetConsole(), "Checking for updates...");
     const update::Release release = update::Latest(spawn);
+    progress.Stop();
+
     if (update::ParseVersion(release.version) <= update::ParseVersion(PASH_VERSION))
     {
         out << "pash " PASH_VERSION " is up to date.\n";
