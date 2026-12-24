@@ -385,23 +385,30 @@ ExitCode VersionCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 
 // ---------- issue
 
-IssueCommand::IssueCommand() : BuiltinCommand("issue", category::Shell, "Show how to report a bug on GitHub", {})
+IssueCommand::IssueCommand()
+    : BuiltinCommand("issue", category::Shell, "Show how to report a bug or suggest a feature on GitHub", {})
 {
 }
 
 ExitCode IssueCommand::Run(sdk::Context& ctx, const sdk::Arguments&) const
 {
-    constexpr std::string_view url = "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=bug_report.yml";
-    ctx.GetConsole().Out() << console::Styled{ "Report an issue", console::styles::Strong } << "\n\n"
-                           << "1. Search existing issues for the same problem.\n"
-                              "2. Give steps to reproduce it with made-up data in a fresh home.\n"
-                              "3. Describe what you expected and what happened instead.\n"
-                              "4. Include your OS, terminal, installation method and pash --version output.\n\n"
-                           << console::Styled{ "GitHub issues are public.", console::styles::Warning } << '\n'
-                           << "Never share passwords, vault files, backups, signing keys or private paths.\n"
+    constexpr std::string_view bug = "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=bug_report.yml";
+    constexpr std::string_view feature =
+        "https://github.com/" PASH_GITHUB_REPOSITORY "/issues/new?template=feature_request.yml";
+    ctx.GetConsole().Out() << "Kindly search existing issues before opening a new one.\n\n"
+                           << console::Styled{ "GitHub issues are public.", console::styles::Warning }
+                           << " Use made-up data.\n"
+                              "Never share passwords, vault files, backups, signing keys or private paths.\n"
                               "Keep sensitive vulnerability details out of public issues.\n\n"
-                              "Report a bug on GitHub:\n"
-                           << console::LinkedText{ url } << '\n';
+                           << console::Styled{ "Report a bug", console::styles::Strong } << '\n'
+                           << "Give steps to reproduce it in a fresh home. Explain what you expected and\n"
+                              "what happened instead. Include your OS, terminal, installation method and\n"
+                              "pash --version output.\n"
+                           << console::LinkedText{ bug } << "\n\n"
+                           << console::Styled{ "Suggest a feature", console::styles::Strong } << '\n'
+                           << "Describe what you want to do and how pash could help. An example command\n"
+                              "and its expected output can make the idea clearer.\n"
+                           << console::LinkedText{ feature } << '\n';
     return ExitCode::Ok;
 }
 

@@ -280,4 +280,4 @@ Inside pash, use `help NAME` for options. In your regular terminal, type `pash h
 | Vault busy | Finish any open edit form or sync in another window, then retry. |
 | Update interrupted | Close pash and the updater, then follow the recovery instructions in the bundled README. |
 
-💬 Still stuck? Run `pash issue` in your terminal or `issue` inside pash for a short guide and a link to the GitHub bug report form. The command only prints instructions. Search [existing issues](https://github.com/lantasmatic/pash/issues) first. Use made-up data and remove private information before posting.
+💬 Found a bug or have an idea? Run `pash issue` in your terminal or `issue` inside pash for a short guide and links to the GitHub bug report and feature request forms. The command only prints instructions. Search [existing issues](https://github.com/lantasmatic/pash/issues) first. Use made-up data and remove private information before posting.
