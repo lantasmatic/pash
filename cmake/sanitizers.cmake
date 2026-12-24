@@ -34,7 +34,7 @@ if(PASH_SANITIZERS)
             message(WARNING "MSVC supports only the 'address' sanitizer; ignoring: ${pash_ignored_sanitizers}")
         endif()
         if("address" IN_LIST PASH_SANITIZERS)
-            add_compile_options(/fsanitize=address)
+            add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/fsanitize=address>)
             add_link_options(/INCREMENTAL:NO)
             # The runtime checks of Debug builds (/RTC1) cannot be combined with /fsanitize=address.
             foreach(pash_lang IN ITEMS C CXX)
@@ -47,11 +47,11 @@ if(PASH_SANITIZERS)
     else()
         list(JOIN PASH_SANITIZERS "," pash_sanitizer_flags)
         add_compile_options(
-            "-fsanitize=${pash_sanitizer_flags}"
+            "$<$<COMPILE_LANGUAGE:C,CXX>:-fsanitize=${pash_sanitizer_flags}>"
             # Stop at the first report, so a test that triggers one fails.
-            -fno-sanitize-recover=all
+            $<$<COMPILE_LANGUAGE:C,CXX>:-fno-sanitize-recover=all>
             # Readable stack traces.
-            -fno-omit-frame-pointer
+            $<$<COMPILE_LANGUAGE:C,CXX>:-fno-omit-frame-pointer>
         )
         add_link_options("-fsanitize=${pash_sanitizer_flags}")
 

@@ -1,0 +1,42 @@
+#include <windows.h>
+
+@icon_resource@
+
+1 VERSIONINFO
+#if $<CONFIG:Debug>
+ FILEFLAGS VS_FF_DEBUG
+#else
+ FILEVERSION @version@
+ PRODUCTVERSION @version@
+ FILEFLAGS 0
+#endif
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE @file_type@
+ FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+#if $<CONFIG:Debug>
+            VALUE "FileDescription", "@debug_note@\0"
+#else
+            VALUE "CompanyName", "@PASH_COMPANY@\0"
+            VALUE "Author", "@PASH_AUTHOR@\0"
+            VALUE "FileDescription", "@description@\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@.0\0"
+            VALUE "InternalName", "@target@\0"
+            VALUE "LegalCopyright", "@copyright@\0"
+            VALUE "OriginalFilename", "@filename@\0"
+            VALUE "ProductName", "@PROJECT_NAME@\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@\0"
+            VALUE "Comments", "@PROJECT_HOMEPAGE_URL@ ($<CONFIG>)\0"
+#endif
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

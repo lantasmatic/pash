@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.github.lantasmatic.@target@</string>
+    <key>CFBundleName</key><string>@PROJECT_NAME@</string>
+    <key>CFBundleDisplayName</key><string>@description@</string>
+    <key>CFBundleExecutable</key><string>@filename@</string>
+    <key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>
+    <key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
+    <key>NSHumanReadableCopyright</key><string>@copyright@</string>
+    <key>CompanyName</key><string>@PASH_COMPANY@</string>
+    <key>Author</key><string>@PASH_AUTHOR@</string>
+    <key>Homepage</key><string>@PROJECT_HOMEPAGE_URL@</string>
+    <key>BuildConfiguration</key><string>$<CONFIG></string>
+</dict>
+</plist>

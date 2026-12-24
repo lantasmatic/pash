@@ -416,3 +416,28 @@ if(PASH_PLATFORM_POSIX)
             -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/UntrustedCase.cmake"
     )
 endif()
+
+# ---------- embedded metadata on all installed first-party targets
+if(PASH_PLATFORM_WINDOWS)
+    add_executable(pash-test-metadata WindowsMetadata.cpp)
+    target_link_libraries(pash-test-metadata PRIVATE version shell32 user32)
+    if(MINGW)
+        target_link_options(pash-test-metadata PRIVATE -municode)
+    endif()
+endif()
+get_property(metadata_targets GLOBAL PROPERTY PASH_METADATA_TARGETS)
+set(copyright "Copyright (C) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}")
+foreach(target IN LISTS metadata_targets)
+    if(PASH_PLATFORM_WINDOWS)
+        add_test(NAME metadata-${target} COMMAND pash-test-metadata "$<TARGET_FILE:${target}>" "${target}"
+                 "$<CONFIG>" "${PROJECT_NAME}" "${PROJECT_VERSION}" "${PASH_COMPANY}"
+                 "${PASH_AUTHOR}" "${copyright}" "${PROJECT_HOMEPAGE_URL}")
+    else()
+        add_test(NAME metadata-${target} COMMAND "${CMAKE_COMMAND}"
+                 "-Dbinary=$<TARGET_FILE:${target}>" "-Dtarget=${target}" "-Dconfig=$<CONFIG>"
+                 "-Dproduct=${PROJECT_NAME}" "-Dversion=${PROJECT_VERSION}" "-Dcopyright=${copyright}"
+                 "-Dcompany=${PASH_COMPANY}" "-Dauthor=${PASH_AUTHOR}"
+                 "-Dhomepage=${PROJECT_HOMEPAGE_URL}" "-Dstrip=${CMAKE_STRIP}" "-Dreadelf=${CMAKE_READELF}"
+                 -P "${CMAKE_CURRENT_SOURCE_DIR}/BinaryMetadata.cmake")
+    endif()
+endforeach()

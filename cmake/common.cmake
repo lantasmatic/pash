@@ -9,6 +9,7 @@
 include_guard(GLOBAL)
 
 include(GenerateExportHeader)
+include("${CMAKE_CURRENT_LIST_DIR}/metadata.cmake")
 
 # Compiler settings for every first-party target: C++20, warnings, and hidden
 # visibility so that only explicitly exported symbols cross library boundaries.
@@ -47,22 +48,22 @@ function(pash_configure_target target)
         target_compile_options(
             "${target}"
             PRIVATE
-                /W4
-                /permissive-
-                /utf-8
-                /Zc:__cplusplus
+                $<$<COMPILE_LANGUAGE:C,CXX>:/W4>
+                $<$<COMPILE_LANGUAGE:C,CXX>:/permissive->
+                $<$<COMPILE_LANGUAGE:C,CXX>:/utf-8>
+                $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:__cplusplus>
                 # C4251/C4275: exported classes holding or deriving from standard library
                 # types. Harmless here: host and plugins share one toolchain and CRT.
-                /wd4251
-                /wd4275
+                $<$<COMPILE_LANGUAGE:C,CXX>:/wd4251>
+                $<$<COMPILE_LANGUAGE:C,CXX>:/wd4275>
         )
     else()
         target_compile_options(
             "${target}"
             PRIVATE
-                -Wall
-                -Wextra
-                -Wpedantic
+                $<$<COMPILE_LANGUAGE:C,CXX>:-Wall>
+                $<$<COMPILE_LANGUAGE:C,CXX>:-Wextra>
+                $<$<COMPILE_LANGUAGE:C,CXX>:-Wpedantic>
         )
     endif()
 endfunction()
@@ -134,6 +135,7 @@ function(pash_add_library name kind)
             set_target_properties("${target}" PROPERTIES VERSION "${PROJECT_VERSION}" SOVERSION "${PROJECT_VERSION_MAJOR}")
         endif()
         _pash_stage_target("${target}")
+        pash_add_metadata("${target}" "${PROJECT_NAME} ${name} library")
 
         install(
             TARGETS "${target}"
@@ -158,6 +160,12 @@ function(pash_add_executable target)
             INSTALL_RPATH "${PASH_RPATH_EXECUTABLE}"
     )
     _pash_stage_target("${target}")
+
+    if(target STREQUAL "pash")
+        pash_add_metadata("${target}" "${PROJECT_NAME} Password Manager")
+    else()
+        pash_add_metadata("${target}" "${PROJECT_NAME} Updater")
+    endif()
 
     install(TARGETS "${target}" RUNTIME DESTINATION "${PASH_INSTALL_BINDIR}")
 endfunction()
@@ -199,6 +207,7 @@ function(pash_add_plugin name)
                 INSTALL_RPATH "${PASH_RPATH_PLUGIN}"
         )
         if(NOT arg_NO_INSTALL)
+            pash_add_metadata("${target}" "${PROJECT_NAME} Command Plugin (${name})")
             install(TARGETS "${target}" LIBRARY DESTINATION "${PASH_INSTALL_PLUGINDIR}")
         endif()
     endif()

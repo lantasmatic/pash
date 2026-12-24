@@ -16,7 +16,8 @@ set(PASH_SDK_API_MAJOR "${PROJECT_VERSION_MAJOR}")
 set(PASH_SDK_API_MINOR "${PROJECT_VERSION_MINOR}")
 set(PASH_SDK_API_PATCH "${PROJECT_VERSION_PATCH}")
 
-# Shown by `pash -V` and `pash version` (generated into pash/sdk/Version.h).
+# Shared by the binary metadata and pash/sdk/Version.h.
+set(PASH_COMPANY "Tony's Studio")
 set(PASH_AUTHOR "Tony Lewis")
 set(PASH_COPYRIGHT_YEAR "2026")
 
@@ -37,6 +38,7 @@ set(PASH_PLATFORM_MACOS OFF)
 set(PASH_PLATFORM_LINUX OFF)
 set(PASH_PLATFORM_POSIX OFF)
 if(WIN32)
+    enable_language(RC)
     set(PASH_PLATFORM "WINDOWS")
     set(PASH_PLATFORM_WINDOWS ON)
 elseif(APPLE)

@@ -1713,6 +1713,22 @@ The project declares CMake 3.21. Preset format 6 requires CMake 3.25 or newer.
 
 **`pash/sdk/CMakeLists.txt`** generates `pash/sdk/Version.h` from `Version.h.in`. It contains `PASH_VERSION_*`, `PASH_SDK_API_MAJOR`, `PASH_SDK_API_MINOR` and `PASH_ABI_TAG` (the tag's preprocessor logic lives in the header), and `PASH_AUTHOR`, `PASH_COPYRIGHT_YEAR` and the line built from them, `PASH_COPYRIGHT`. The author and the year are set once, as `PASH_AUTHOR` and `PASH_COPYRIGHT_YEAR` in the top-level `CMakeLists.txt`.
 
+**Binary metadata.** The installable executables, shared libraries and bundled plugins use
+`pash_add_metadata` in `cmake/metadata.cmake`. The root project version, homepage, `PASH_COMPANY`
+(Tony's Studio), `PASH_AUTHOR` (Tony Lewis) and `PASH_COPYRIGHT_YEAR` supply the release fields.
+Each binary also identifies its component, original filename and build configuration. Debug embeds
+only a component-specific debug note in this metadata. The CLI version and plugin handshake remain
+available in every configuration.
+
+- Windows uses a `VERSIONINFO` resource with a zero fourth version component and the Debug flag for
+  Debug builds. Both executables include `docs/favicon.ico` in every configuration. Inspect the Details
+  tab in Explorer or run `(Get-Item .\pash.exe).VersionInfo | Format-List *` in PowerShell.
+- Linux uses the UAPI.8 ELF package note. Run `readelf -n bin/pash` to display the JSON, even after stripping.
+- macOS embeds a property list in the Mach-O file. Run `otool -s __TEXT __info_plist bin/pash` to inspect the section.
+
+Run `ctest -R '^metadata-'` in a test build directory to check each binary. For multi-configuration
+builds, add `-C Debug` or `-C Release`.
+
 **`cmake/common.cmake` helpers:**
 
 | Helper | What it does |
