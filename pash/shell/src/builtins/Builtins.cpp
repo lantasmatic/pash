@@ -4,7 +4,6 @@
 #include "Shell.h"
 #include "builtins/Commands.h"
 
-#include <pash/console/Style.h>
 #include <pash/sdk/sdk.h>
 
 #include <ostream>

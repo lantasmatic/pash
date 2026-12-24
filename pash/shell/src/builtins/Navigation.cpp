@@ -2,7 +2,6 @@
 
 #include "builtins/Commands.h"
 
-#include <pash/core/Vault.h>
 #include <pash/sdk/sdk.h>
 
 #include <ostream>

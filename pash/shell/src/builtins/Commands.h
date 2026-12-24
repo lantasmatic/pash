@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <pash/sdk/Command.h>
+#include <pash/sdk/sdk.h>
 
 #include <array>
 #include <cstdint>

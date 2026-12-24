@@ -1550,6 +1550,8 @@ The plugin directory relative to the executable is computed at configure time (`
 
 ### 12.1 Built-ins (internal plugin, `pash/shell/src/builtins/`)
 
+Built-ins and external plugins use `<pash/sdk/sdk.h>` as their only public Pash include. Built-ins also use private shell headers for host operations. For example, profile commands use `ProfileStore` and `UnlockChain` to manage vault storage and locking. The SDK keeps `VaultStore.h` and `FileLock.h` out of its public includes.
+
 | Command | Access, flags | Notes |
 |---|---|---|
 | `help [CMD]` (h) | None, EntryScoped | §4.3 |

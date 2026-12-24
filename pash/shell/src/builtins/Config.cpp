@@ -6,10 +6,6 @@
 #include "Shell.h"
 #include "builtins/Commands.h"
 
-#include <pash/console/Style.h>
-#include <pash/console/Table.h>
-#include <pash/console/Text.h>
-#include <pash/core/Files.h>
 #include <pash/sdk/sdk.h>
 
 #include <algorithm>

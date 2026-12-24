@@ -5,7 +5,6 @@
 #include "Tokenizer.h"
 #include "builtins/Commands.h"
 
-#include <pash/console/Text.h>
 #include <pash/sdk/sdk.h>
 
 #include <ostream>

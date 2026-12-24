@@ -9,9 +9,6 @@
 #include "update/Release.h"
 #include "update/ReleaseNotes.h"
 
-#include <pash/console/Progress.h>
-#include <pash/console/Text.h>
-#include <pash/core/Error.h>
 #include <pash/sdk/sdk.h>
 
 #include <filesystem>

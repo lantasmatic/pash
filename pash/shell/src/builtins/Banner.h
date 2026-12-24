@@ -8,8 +8,7 @@
 
 #pragma once
 
-#include <pash/console/Style.h>
-#include <pash/console/Terminal.h>
+#include <pash/sdk/sdk.h>
 
 #include <cstddef>
 #include <cstdint>
