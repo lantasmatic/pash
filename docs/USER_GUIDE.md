@@ -132,7 +132,7 @@ The examples below run **inside pash**. Type `help` to explore or `help edit` to
 
 Paths beginning with `/` start at the top of the vault. They refer to items inside pash. Quote names with spaces, as in `mkdir "/side projects"`.
 
-With color enabled, pash underlines HTTP and HTTPS links in visible field values and notes, including the `edit` preview. Try `edit /work/github website https://github.com` followed by `cat /work/github`. pash checks the value regardless of the field name. Copying a result with `clip` or redirecting a single field or note gives you the original text.
+With color enabled, pash shows HTTP and HTTPS links in bright blue with an underline. In the `edit` preview, the selected value appears in bold cyan, including links and masked passwords. Try `edit /work/github website https://github.com` followed by `cat /work/github`. pash checks the value regardless of the field name. Copying a result with `clip` or redirecting a single field or note gives you the original text.
 
 ### Edit several fields together
 

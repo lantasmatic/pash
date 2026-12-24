@@ -74,6 +74,7 @@ TEST_CASE("Paint wraps text in a style and a reset")
 
 TEST_CASE("LinkedText restores surrounding styles and leaves plain output alone")
 {
+    CHECK(styles::Link == Style().Fg(color::BrightBlue).Underline());
     constexpr std::string_view text = "See https://one.org, <http://two.org>.";
     std::ostringstream out;
     out << LinkedText{ text, styles::Strong };
@@ -82,8 +83,7 @@ TEST_CASE("LinkedText restores surrounding styles and leaves plain output alone"
     constexpr auto depth = ColorDepth::Basic;
     EnableColor(out, depth);
     out << LinkedText{ text, styles::Strong };
-    CHECK(out.str() == Paint("See ", styles::Strong, depth) +
-                           Paint("https://one.org", styles::Hint.Underline(), depth) +
+    CHECK(out.str() == Paint("See ", styles::Strong, depth) + Paint("https://one.org", styles::Link, depth) +
                            Paint(", <", styles::Strong, depth) + Paint("http://two.org", styles::Link, depth) +
                            Paint(">.", styles::Strong, depth));
 }

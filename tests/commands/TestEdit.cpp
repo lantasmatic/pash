@@ -449,9 +449,15 @@ TEST_CASE("edit highlights URLs in previews and keeps sensitive URLs masked")
     });
     constexpr auto depth = console::ColorDepth::Basic;
     f.fake.console.SetColors(depth, depth, depth);
-    f.Keys().Type("q");
+    f.Keys().Type("jjjq"); // Move from the URL through the mask and notes field to the note.
     REQUIRE(f.Repl("edit /work/github") == sdk::ExitCode::Ok);
     const auto link = console::Sgr(console::styles::Link, depth);
+    const auto selected = console::Sgr(console::styles::Selected, depth);
+    const auto sensitive = console::Sgr(console::styles::Sensitive, depth);
+    CHECK(f.Keys().output.find(selected + "https://example.org") != std::string::npos);
+    CHECK(f.Keys().output.find(sensitive + "******") != std::string::npos);
+    CHECK(f.Keys().output.find(selected + "******") != std::string::npos);
+    CHECK(f.Keys().output.find(selected + "http://notes.example") != std::string::npos);
     CHECK(f.Keys().output.find(link + "https://example.org") != std::string::npos);
     CHECK(f.Keys().output.find(link + "http://notes.example") != std::string::npos);
     CHECK(f.Keys().output.find("hidden.example") == std::string::npos);
