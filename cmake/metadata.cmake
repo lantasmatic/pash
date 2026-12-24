@@ -5,7 +5,14 @@ function(pash_add_metadata target description)
     set(copyright "Copyright (C) ${PASH_COPYRIGHT_YEAR} ${PASH_AUTHOR}")
     set(debug_note "${PROJECT_NAME} Debug Build (${target})")
     set(filename "$<TARGET_FILE_NAME:${target}>")
-    set(output "${CMAKE_CURRENT_BINARY_DIR}/metadata/$<CONFIG>/${target}")
+    # Single-config generators can check source paths with an empty $<CONFIG>.
+    # Use the known build type so that check sees the same path as file(GENERATE).
+    if(CMAKE_CONFIGURATION_TYPES)
+        set(config_dir "$<CONFIG>")
+    else()
+        set(config_dir "${CMAKE_BUILD_TYPE}")
+    endif()
+    set(output "${CMAKE_CURRENT_BINARY_DIR}/metadata/${config_dir}/${target}")
 
     if(PASH_PLATFORM_WINDOWS)
         set(extension rc)
