@@ -155,8 +155,9 @@ def check(package: Path, version: str, case: str) -> None:
             assert result.returncode == 0, result.stderr
             assert (root / edit).read_bytes() == (package / edit).read_bytes()
             if case == "repair":
-                assert "missing package file" in result.stderr
-                assert "modified package file" in result.stderr
+                previous_install = "the previous installation (pash 0.0.1)."
+                assert f"{edit.as_posix()} was missing from {previous_install}" in result.stderr
+                assert f"README.md was modified in {previous_install}" in result.stderr
             assert (root / "README.md").read_bytes() == (
                 package / "README.md"
             ).read_bytes()

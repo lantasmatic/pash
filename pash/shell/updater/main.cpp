@@ -104,10 +104,12 @@ void Validate(const std::filesystem::path& dir, const Inventory& contents)
 bool InspectInstallation(const std::filesystem::path& root, const Inventory& previous)
 {
     const auto work = root / kWorkDirectory;
+    std::smatch package;
     Require(previous.package.size() < 256 &&
-                std::regex_match(previous.package,
-                                 std::regex("pash-[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?-" PASH_UPDATE_TARGET)),
+                std::regex_match(previous.package, package,
+                                 std::regex("pash-([0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?)-" PASH_UPDATE_TARGET)),
             "invalid installed package or platform");
+    const auto version = package[1].str();
     const auto plugins = PackageStatus(root / "plugins");
     const bool createPlugins = plugins.type() == std::filesystem::file_type::not_found;
     Require(createPlugins || std::filesystem::is_directory(plugins), "invalid plugin directory");
@@ -123,13 +125,15 @@ bool InspectInstallation(const std::filesystem::path& root, const Inventory& pre
         if (status.type() == std::filesystem::file_type::not_found && name != kInventoryFile)
         {
             WriteFile(work / "missing" / name, "");
-            std::cerr << "Warning: missing package file: " << name << '\n';
+            std::cerr << "Warning: " << name << " was missing from the previous installation (pash " << version
+                      << ").\n";
             continue;
         }
         Require(std::filesystem::is_regular_file(status), "unsafe installed file: " + name);
         if (name != kInventoryFile && !MatchesDigest(file, digest))
         {
-            std::cerr << "Warning: replacing modified package file: " << name << '\n';
+            std::cerr << "Warning: " << name << " was modified in the previous installation (pash " << version
+                      << ").\n";
         }
     }
     return createPlugins;
