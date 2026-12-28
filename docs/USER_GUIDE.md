@@ -43,7 +43,7 @@ irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 
 curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh
 ```
 
-1. Check the **Destination** line. At `Change installation directory? [y/N]`, press Enter to keep it. To change it, type `y`, press Enter, then type the exact folder you want, including its final name. Choose a new or empty folder you can write to. To reinstall, select an existing portable installation and confirm replacement when prompted. Enter cancels replacement. Avoid shortcuts or symbolic links.
+1. Check the **Destination** line. At `Use the default installation directory? [Y/n]`, press Enter or type `y` to keep it. To change it, type `n`, press Enter, then type the exact folder you want, including its final name. Choose a new or empty folder you can write to. To reinstall, select an existing portable installation and confirm replacement when prompted. Enter cancels replacement. Avoid shortcuts or symbolic links.
 2. Wait for `Verified checksum` and `Installed Pash`. The installer checks the downloaded archive against the SHA-256 value published with the release.
 3. In the same window, run `.\pash\pash.exe` on Windows or `./pash/pash` on macOS or Linux. If you picked a different folder, copy the launch command printed by the installer. Keep the executable, libraries and plugins together.
 

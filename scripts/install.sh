@@ -100,13 +100,13 @@ case $# in
             fail "No terminal. Specify the destination with sh -s -- /path/to/pash"
         fi
         say "" "Destination  $dest"
-        printf '  %s? Change installation directory? [y/N] %s' "$cyan" "$reset"
+        printf '  %s? Use the default installation directory? [Y/n] %s' "$cyan" "$reset"
         IFS= read -r answer </dev/tty || fail "Installation cancelled."
         case $answer in
-            [Yy]|[Yy][Ee][Ss])
+            [Nn]|[Nn][Oo])
                 printf '  %s? Installation directory: %s' "$cyan" "$reset"
                 IFS= read -r dest </dev/tty || fail "Installation cancelled." ;;
-            ''|[Nn]|[Nn][Oo]) ;;
+            ''|[Yy]|[Yy][Ee][Ss]) ;;
             *) fail "Expected yes or no." ;;
         esac ;;
     1) dest=$1 ;;
