@@ -2,11 +2,11 @@
 
 import hashlib
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 def snapshot(root: Path) -> dict[Path, bytes]:
@@ -99,7 +99,9 @@ def check(package: Path, version: str, case: str) -> None:
             shutil.rmtree(root / "plugins")
             extras.remove("plugins/custom.txt")
         elif case == "collision":
-            marker.write_text("\n".join(s for s in lines if not s.endswith(" README.md")) + "\n")
+            marker.write_text(
+                "\n".join(s for s in lines if not s.endswith(" README.md")) + "\n"
+            )
         elif case == "unsafe":
             (root / edit).unlink()
             (root / edit).mkdir()
@@ -156,7 +158,10 @@ def check(package: Path, version: str, case: str) -> None:
             assert (root / edit).read_bytes() == (package / edit).read_bytes()
             if case == "repair":
                 previous_install = "the previous installation (pash 0.0.1)."
-                assert f"{edit.as_posix()} was missing from {previous_install}" in result.stderr
+                assert (
+                    f"{edit.as_posix()} was missing from {previous_install}"
+                    in result.stderr
+                )
                 assert f"README.md was modified in {previous_install}" in result.stderr
             assert (root / "README.md").read_bytes() == (
                 package / "README.md"
@@ -168,8 +173,17 @@ def check(package: Path, version: str, case: str) -> None:
 
 if __name__ == "__main__":
     scenarios = [
-        "install", "repair", "plugins", "rollback", "rollback-plugins", "recover",
-        "recover-missing", "collision", "unsafe", "invalid", "corrupt",
+        "install",
+        "repair",
+        "plugins",
+        "rollback",
+        "rollback-plugins",
+        "recover",
+        "recover-missing",
+        "collision",
+        "unsafe",
+        "invalid",
+        "corrupt",
     ]
     if os.name != "nt":
         scenarios.append("link")

@@ -1,10 +1,10 @@
 """Pack a portable build for testing pash update."""
 
 import argparse
-from pathlib import Path
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 from update_release import inventory, write_manifest
 
