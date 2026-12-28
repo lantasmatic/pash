@@ -34,6 +34,9 @@ void Require(bool condition, const std::string& message);
  */
 bool IsPackageFile(std::string_view path);
 
+/// Inspect a package path without accepting Windows junctions as ordinary directories.
+std::filesystem::file_status PackageStatus(const std::filesystem::path& path);
+
 bool MatchesDigest(const std::filesystem::path& file, const std::string& digest);
 
 void WriteFile(const std::filesystem::path& path, const std::string& bytes);

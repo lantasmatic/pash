@@ -21,6 +21,48 @@ using namespace pash::update;
 namespace platform = pash::shell::platform;
 namespace console = pash::console;
 
+TEST_CASE("a missing or damaged updater can be replaced using only a verified staged helper")
+{
+    pash::tests::TempDir root;
+    const auto stage = root / kWorkDirectory / "new";
+    std::filesystem::create_directories(stage);
+    const auto inventory = [](const std::string& digest) {
+        return "pash-1.0.0-" PASH_UPDATE_TARGET "\n" + std::string(64, '0') + " " + kExecutable + "\n" + digest + " " +
+               kUpdater + "\n";
+    };
+    WriteFile(root / kInventoryFile, inventory("a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"));
+    WriteFile(stage / kInventoryFile, inventory("8d906d61f92c9696387e566ecee255b733c79536074173a8eab915bad2d1fa28"));
+    WriteFile(stage / kUpdater, "staged");
+    SUBCASE("working installed helper")
+    {
+        WriteFile(root / kUpdater, "installed");
+#ifdef PASH_PLATFORM_POSIX
+        std::filesystem::permissions(root / kUpdater, std::filesystem::perms::owner_exec,
+                                     std::filesystem::perm_options::add);
+#endif
+        CHECK(pash::tests::ReadFile(CopyUpdater(root.Path())) == "installed");
+    }
+    SUBCASE("missing")
+    {
+        CHECK(pash::tests::ReadFile(CopyUpdater(root.Path())) == "staged");
+    }
+    SUBCASE("modified")
+    {
+        WriteFile(root / kUpdater, "broken");
+        CHECK(pash::tests::ReadFile(CopyUpdater(root.Path())) == "staged");
+    }
+    SUBCASE("unsafe")
+    {
+        std::filesystem::create_directory(root / kUpdater);
+        CHECK_THROWS(CopyUpdater(root.Path()));
+    }
+    SUBCASE("corrupt staged copy")
+    {
+        WriteFile(stage / kUpdater, "broken");
+        CHECK_THROWS(CopyUpdater(root.Path()));
+    }
+}
+
 TEST_CASE("a finished Windows update is reported once and its running copy is cleaned up")
 {
     pash::tests::TempDir root;

@@ -493,11 +493,11 @@ Open `build/docs/html/index.html`. Check `build/docs/doxygen.log` for warnings, 
 
 ## Installer development
 
-The scripts install a fresh portable copy. They never configure PATH. `scripts/install.sh` reads answers from the controlling terminal so that standard input can carry the script. `scripts/install.ps1` runs in a child scope. Without a terminal, supply a destination as the shell script's argument or via `-InstallDir` on Windows. Keep the README heading **Build from source** because both scripts link to it.
+The scripts install or repair a portable copy. They never configure PATH. `scripts/install.sh` reads answers from the controlling terminal so that standard input can carry the script. `scripts/install.ps1` runs in a child scope. Without a terminal, supply a destination as the shell script's argument or via `-InstallDir` on Windows. Keep the README heading **Build from source** because both scripts link to it.
 
 1. Identify the OS and architecture. Match exactly one stable archive in `SHA256SUMS` from the latest release. The archive is named `pash-X.Y.Z-OS-ARCH.tar.gz` or `pash-X.Y.Z-windows-ARCH.zip`.
 2. Download from the matching version tag, check the SHA-256 digest and extract into a temporary directory beside the destination. This checks the archive against the published checksum. The separate self-updater checks a signed manifest using the embedded release key.
-3. Require the executable and `pash-files.txt`. Check the destination again before moving files. Preserve an existing empty directory and reject nonempty destinations. Direct existing users to `pash update`.
+3. Require the executable and `pash-files.txt`. Check the destination again before moving files. Preserve an existing empty directory. For a nonempty destination, require a portable inventory and confirmation or `--force` / `-Force`. Acquire the `.pash-update` lock and run the downloaded helper with the extracted package in `.pash-update/new`. The helper validates both inventories and owns recovery once started.
 4. Clean up staging and print the launch command and shell-specific PATH advice. Account for spaces, quotes and an older copy earlier on PATH.
 
 ### Test without installing on your machine

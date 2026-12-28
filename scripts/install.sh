@@ -20,15 +20,17 @@ download() {
 }
 
 check_destination() {
+    reinstall=no
     [ ! -L "$dest" ] || fail "Choose a directory instead of a symbolic link."
     [ -e "$dest" ] || return 0
     [ -d "$dest" ] || fail "$dest is not a directory."
     entries=$(ls -Aq "$dest") || fail "Cannot inspect $dest."
     if [ -n "$entries" ]; then
-        if [ -x "$dest/pash" ] && [ -f "$dest/pash" ]; then
-            fail "Pash is already installed in $dest. Use 'pash update' to upgrade."
-        fi
-        fail "$dest is not empty. Choose a new or empty directory."
+        [ ! -L "$dest/pash-files.txt" ] && [ -f "$dest/pash-files.txt" ] ||
+            fail "$dest is not empty. Choose a new folder if the Pash inventory is missing."
+        [ ! -e "$dest/.pash-update" ] && [ ! -L "$dest/.pash-update" ] ||
+            fail "Update already running or interrupted. See the recovery instructions in README.md."
+        reinstall=yes
     fi
 }
 
@@ -86,6 +88,11 @@ esac
 say "" "Platform     $os / $arch"
 
 dest=$PWD/pash
+force=no
+if [ "${1:-}" = --force ]; then
+    force=yes
+    shift
+fi
 case $# in
     0)
         # stdin carries the script when invoked with curl | sh.
@@ -103,7 +110,7 @@ case $# in
             *) fail "Expected yes or no." ;;
         esac ;;
     1) dest=$1 ;;
-    *) fail "Usage: install.sh [installation-directory]" ;;
+    *) fail "Usage: install.sh [--force] [installation-directory]" ;;
 esac
 case $dest in
     '') fail "Specify a nonempty directory path." ;;
@@ -113,6 +120,18 @@ case $dest in
 esac
 while [ "$dest" != / ] && [ "${dest%/}" != "$dest" ]; do dest=${dest%/}; done
 check_destination
+confirmed=$reinstall
+if [ "$reinstall" = yes ] && [ "$force" = no ]; then
+    if ! ( : </dev/tty ) 2>/dev/null; then
+        fail "Use 'pash update' or specify --force to reinstall in $dest."
+    fi
+    printf '  %s? Replace Pash package files in %s, including local changes? [y/N] %s' "$cyan" "$dest" "$reset"
+    IFS= read -r answer </dev/tty || fail "Installation cancelled."
+    case $answer in
+        [Yy]|[Yy][Ee][Ss]) ;;
+        *) fail "Installation cancelled." ;;
+    esac
+fi
 if [ -d "$dest" ]; then
     dest=$(cd "$dest" && pwd -P)
 fi
@@ -155,7 +174,19 @@ root=$work/$package
 [ -f "$root/pash" ] && [ -x "$root/pash" ] && [ -f "$root/pash-files.txt" ] ||
     fail "Incomplete portable release."
 check_destination
-if [ -d "$dest" ]; then
+[ "$confirmed" = "$reinstall" ] || fail "Destination changed during download."
+if [ "$reinstall" = yes ]; then
+    update=$dest/.pash-update
+    [ -f "$root/pash-updater" ] && [ -x "$root/pash-updater" ] && [ ! -L "$root/pash-updater" ] ||
+        fail "Incomplete portable release."
+    mkdir -m 700 "$update" || fail "Cannot lock $dest."
+    if ! cp -p "$root/pash-updater" "$update/" || ! mv "$root" "$update/new"; then
+        rm -rf "$update"
+        fail "Cannot stage the reinstall."
+    fi
+    # Once started, the helper owns the lock and any recovery journal.
+    "$update/pash-updater" --install "$version" || fail "Cannot reinstall Pash. See README.md for recovery."
+elif [ -d "$dest" ]; then
     # Preserve the existing directory, including its permissions.
     for entry in "$root"/* "$root"/.[!.]* "$root"/..?*; do
         [ -e "$entry" ] || continue

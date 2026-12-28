@@ -107,6 +107,8 @@ existing vaults and plugins in place.
 
 Close other sessions. In your regular terminal, run `./pash/pash update` from the installation folder. Use `pash update` if you added pash to PATH. Review the release notes and confirm to install. Inside pash, `update` only checks for releases.
 
+**Repair a portable copy.** Run `pash update --force` to reinstall the latest stable release, even if it is the same version or older. Confirming replaces missing or modified package files. Vaults, configuration and extra plugins stay in place. If pash cannot start or an older updater refuses the repair, rerun the installer, select the existing folder and confirm replacement. If `pash-files.txt` is missing or invalid, install into a new folder.
+
 **Interrupted update?** Wait until pash and the updater have exited. In the installation folder, if `.pash-update/journal` exists, run `./.pash-update/pash-updater --recover` or `.\.pash-update\pash-updater.exe --recover` in PowerShell to restore the previous release. If there's no journal and no update running, move the leftover `.pash-update` folder aside before retrying.
 
 ## Build from source

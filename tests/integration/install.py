@@ -36,7 +36,8 @@ function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
     } else { throw "Unexpected URL $Uri" }
 }
 $script = Get-Content -Raw -LiteralPath $env:INSTALL_SCRIPT
-if ($env:DEST) { & ([scriptblock]::Create($script)) -InstallDir $env:DEST }
+if ($env:FORCE_INSTALL) { & ([scriptblock]::Create($script)) -InstallDir $env:DEST -Force }
+elseif ($env:DEST) { & ([scriptblock]::Create($script)) -InstallDir $env:DEST }
 else { $script | Invoke-Expression }
 """
 SH_MOCK = b"""
@@ -81,6 +82,7 @@ def test(work: Path, release: Path | None) -> None:
         shell: str = "/bin/zsh",
         answers: bytes | None = None,
         color: bool = False,
+        force: bool = False,
     ) -> str:
         env = dict(
             os.environ,
@@ -89,6 +91,7 @@ def test(work: Path, release: Path | None) -> None:
             ARCHIVE=archive.name,
             INSTALL_SCRIPT=str(SCRIPT),
             DEST=dest,
+            FORCE_INSTALL="1" if force else "",
             SHELL=shell,
             NO_COLOR="1",
             PATH=os.pathsep.join([*map(str, prepend), os.environ["PATH"]]),
@@ -105,7 +108,7 @@ def test(work: Path, release: Path | None) -> None:
             ]
             data = b""
         else:
-            cmd = ["sh", "-s", "--"] + ([dest] if dest else [])
+            cmd = ["sh", "-s", "--"] + (["--force"] if force else []) + ([dest] if dest else [])
             data = SH_MOCK + SCRIPT.read_bytes()
         if answers is None:
             result = subprocess.run(
@@ -154,19 +157,44 @@ def test(work: Path, release: Path | None) -> None:
         subprocess.run([target / EXE, "--version"], check=True)
         assert b"git" in subprocess.check_output([target / EXE, "plugins"])
     assert "pash update" in run(target.name, False)
-    assert "not empty" in run(fixture.name, False)
+    assert "not empty" in run(fixture.name, False, force=True)
+    lock = target / ".pash-update"
+    lock.mkdir()
+    assert "interrupted" in run(target.name, False, force=True)
+    lock.rmdir()
+    if release:
+        vault = target / "vault"
+        vault.mkdir()
+        (vault / "secret").write_bytes(b"keep")
+        edit = next((target / "plugins").glob("edit.*"))
+        original = edit.read_bytes()
+        for damage in (False, True):
+            if damage:
+                edit.unlink()
+                (target / EXE).write_bytes(b"broken")
+            run(target.name, True, force=True)
+            subprocess.run([target / EXE, "--version"], check=True)
+            assert edit.read_bytes() == original
+            assert (vault / "secret").read_bytes() == b"keep"
+            assert not lock.exists()
     assert "on PATH. Run" in run("visible", True, [work / "visible"])
     assert "takes precedence" in run("shadowed", True, [target], shell="/bin/bash")
     if not WINDOWS:
         (fixture / "piped.sh").write_bytes(SH_MOCK + SCRIPT.read_bytes())
         assert ".zshrc" in run("", True, answers=b"\n", color=True)
         assert (work / "pash" / EXE).is_file()
+        assert "cancelled" in run("", False, answers=b"\n\n", color=True)
+        if release:
+            assert "Installed Pash" in run("", True, answers=b"\ny\n", color=True)
         assert "fish_add_path" in run(
             "", True, shell="fish", answers=b"y\ncustom path\n"
         )
         assert (work / "custom path" / EXE).is_file()
 
     archive.write_bytes(b"bad archive")
+    before = (target / EXE).read_bytes()
+    assert "checksum mismatch" in run(target.name, False, force=True)
+    assert (target / EXE).read_bytes() == before
     assert "checksum mismatch" in run("bad", False)
     sums.write_text(
         f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n"

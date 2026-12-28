@@ -330,6 +330,32 @@ void Stage(const Release& release, const std::filesystem::path& work, const plat
     Extract(spawn, work / archive, package, entry["files"]);
 }
 
+std::filesystem::path CopyUpdater(const std::filesystem::path& root)
+{
+    const auto work = root / kWorkDirectory;
+    const std::filesystem::path original = root / kUpdater;
+    const std::filesystem::path copy = work / kUpdater;
+    const auto status = PackageStatus(original);
+    Require(std::filesystem::is_regular_file(status) || status.type() == std::filesystem::file_type::not_found,
+            "unsafe installed update helper");
+    auto digest = ReadInventory(root / kInventoryFile).files.at(kUpdater);
+    bool installed = std::filesystem::is_regular_file(status) && MatchesDigest(original, digest);
+#ifdef PASH_PLATFORM_POSIX
+    installed =
+        installed && (status.permissions() & std::filesystem::perms::owner_exec) != std::filesystem::perms::none;
+#endif
+    if (!installed)
+    {
+        Require(std::filesystem::is_regular_file(PackageStatus(work / "new" / kUpdater)),
+                "unsafe staged update helper");
+        digest = ReadInventory(work / "new" / kInventoryFile).files.at(kUpdater);
+    }
+    std::filesystem::copy_file(installed ? original : work / "new" / kUpdater, copy);
+    Require(MatchesDigest(copy, digest), "update helper checksum mismatch");
+
+    return copy;
+}
+
 void CleanupUpdate(const std::filesystem::path& root, std::ostream& err)
 {
     const std::filesystem::path work = root / kWorkDirectory;

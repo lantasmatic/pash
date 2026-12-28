@@ -44,6 +44,9 @@ Release Local(const std::filesystem::path& directory);
 void Stage(const Release& release, const std::filesystem::path& work, const shell::platform::Spawner& spawn,
            std::string_view publicKey);
 
+/// Copy the installed helper, falling back to the verified staged release for repairs.
+std::filesystem::path CopyUpdater(const std::filesystem::path& root);
+
 /// Report a finished Windows update once and remove the files the running helper had to leave behind.
 void CleanupUpdate(const std::filesystem::path& root, std::ostream& err);
 

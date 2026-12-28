@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -85,19 +86,53 @@ bool Probe(const std::filesystem::path& root, const std::string& version)
 
 void Validate(const std::filesystem::path& dir, const Inventory& contents)
 {
-    Require(std::filesystem::is_directory(std::filesystem::symlink_status(dir / "plugins")),
-            "invalid plugin directory");
+    Require(std::filesystem::is_directory(PackageStatus(dir / "plugins")), "invalid plugin directory");
     for (const auto& [name, digest] : contents.files)
     {
         const std::filesystem::path file = dir / name;
-        Require(std::filesystem::is_regular_file(std::filesystem::symlink_status(file)),
-                "missing or unsafe file: " + name);
+        Require(std::filesystem::is_regular_file(PackageStatus(file)), "missing or unsafe file: " + name);
         if (name == kInventoryFile)
         {
             continue;
         }
         Require(MatchesDigest(file, digest), "modified package file: " + name);
     }
+}
+
+// Keep the original inventory intact for recovery. Separate markers distinguish
+// absent files from originals that have not yet been moved to the backup.
+bool InspectInstallation(const std::filesystem::path& root, const Inventory& previous)
+{
+    const auto work = root / kWorkDirectory;
+    Require(previous.package.size() < 256 &&
+                std::regex_match(previous.package,
+                                 std::regex("pash-[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.-]+)?-" PASH_UPDATE_TARGET)),
+            "invalid installed package or platform");
+    const auto plugins = PackageStatus(root / "plugins");
+    const bool createPlugins = plugins.type() == std::filesystem::file_type::not_found;
+    Require(createPlugins || std::filesystem::is_directory(plugins), "invalid plugin directory");
+    if (createPlugins)
+    {
+        WriteFile(work / "no-plugins", "");
+    }
+    std::filesystem::create_directories(work / "missing" / "plugins");
+    for (const auto& [name, digest] : previous.files)
+    {
+        const auto file = root / name;
+        const auto status = PackageStatus(file);
+        if (status.type() == std::filesystem::file_type::not_found && name != kInventoryFile)
+        {
+            WriteFile(work / "missing" / name, "");
+            std::cerr << "Warning: missing package file: " << name << '\n';
+            continue;
+        }
+        Require(std::filesystem::is_regular_file(status), "unsafe installed file: " + name);
+        if (name != kInventoryFile && !MatchesDigest(file, digest))
+        {
+            std::cerr << "Warning: replacing modified package file: " << name << '\n';
+        }
+    }
+    return createPlugins;
 }
 
 // Both inventories are saved before the first rename. A backup's existence tells
@@ -107,11 +142,15 @@ void Recover(const std::filesystem::path& root)
     const std::filesystem::path work = root / kWorkDirectory;
     const Inventory previous = ReadInventory(work / "previous");
     const Inventory next = ReadInventory(work / "incoming");
-    Require(std::filesystem::is_directory(std::filesystem::symlink_status(root / "plugins")),
+    const bool createdPlugins = std::filesystem::exists(work / "no-plugins");
+    const auto plugins = PackageStatus(root / "plugins");
+    Require(std::filesystem::is_directory(plugins) ||
+                (createdPlugins && plugins.type() == std::filesystem::file_type::not_found),
             "invalid plugin directory");
     for (const auto& [name, _] : next.files)
     {
-        if (!previous.files.contains(name) && !std::filesystem::exists(work / "new" / name))
+        if ((!previous.files.contains(name) || std::filesystem::exists(work / "missing" / name)) &&
+            !std::filesystem::exists(work / "new" / name))
         {
             std::filesystem::remove(root / name);
         }
@@ -125,6 +164,10 @@ void Recover(const std::filesystem::path& root)
             std::filesystem::rename(backup, root / name);
         }
     }
+    if (createdPlugins && std::filesystem::is_directory(plugins) && std::filesystem::is_empty(root / "plugins"))
+    {
+        std::filesystem::remove(root / "plugins");
+    }
     std::filesystem::remove(work / "journal");
 }
 
@@ -135,11 +178,11 @@ void Install(const std::filesystem::path& root, const std::string& version)
     const Inventory previous = ReadInventory(root / kInventoryFile);
     const Inventory next = ReadInventory(stage / kInventoryFile);
     Require(next.package == "pash-" + version + "-" PASH_UPDATE_TARGET, "incorrect staged version");
-    Validate(root, previous);
     Validate(stage, next);
+    const bool createPlugins = InspectInstallation(root, previous);
     for (const auto& [name, _] : next.files)
     {
-        Require(previous.files.contains(name) || !std::filesystem::exists(std::filesystem::symlink_status(root / name)),
+        Require(previous.files.contains(name) || !std::filesystem::exists(PackageStatus(root / name)),
                 "existing file would be overwritten: " + name);
     }
 
@@ -147,9 +190,16 @@ void Install(const std::filesystem::path& root, const std::string& version)
     std::filesystem::copy_file(root / kInventoryFile, work / "previous");
     std::filesystem::copy_file(stage / kInventoryFile, work / "incoming");
     WriteFile(work / "journal", version);
+    if (createPlugins)
+    {
+        Require(std::filesystem::create_directory(root / "plugins"), "cannot create plugin directory");
+    }
     for (const auto& [name, _] : previous.files)
     {
-        std::filesystem::rename(root / name, work / "old" / name);
+        if (!std::filesystem::exists(work / "missing" / name))
+        {
+            std::filesystem::rename(root / name, work / "old" / name);
+        }
     }
     for (const auto& [name, _] : next.files)
     {

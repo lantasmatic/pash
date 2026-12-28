@@ -43,7 +43,7 @@ irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 
 curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.sh | sh
 ```
 
-1. Check the **Destination** line. At `Change installation directory? [y/N]`, press Enter to keep it. To change it, type `y`, press Enter, then type the exact folder you want, including its final name. Choose a new or empty folder you can write to. Avoid shortcuts or symbolic links.
+1. Check the **Destination** line. At `Change installation directory? [y/N]`, press Enter to keep it. To change it, type `y`, press Enter, then type the exact folder you want, including its final name. Choose a new or empty folder you can write to. To reinstall, select an existing portable installation and confirm replacement when prompted. Enter cancels replacement. Avoid shortcuts or symbolic links.
 2. Wait for `Verified checksum` and `Installed Pash`. The installer checks the downloaded archive against the SHA-256 value published with the release.
 3. In the same window, run `.\pash\pash.exe` on Windows or `./pash/pash` on macOS or Linux. If you picked a different folder, copy the launch command printed by the installer. Keep the executable, libraries and plugins together.
 
@@ -214,6 +214,8 @@ This optional feature requires Git on both devices and an empty private Git repo
 
 **Update.** Close other sessions. From your system terminal run `pash update --check` to check or `pash update` to review the release notes and decide. Substitute your launch command for `pash` if needed. Enter declines the update. Inside the interactive shell, `update` only checks. Use `pash update --force` to allow the latest stable release even if it is the same version or older. This still asks for confirmation. For an unattended upgrade, `pash --yes update` skips confirmation.
 
+**Repair.** To restore missing or modified package files at the current stable version, run `pash update --force`. Save any local edits to bundled files elsewhere before confirming. If pash cannot start or an older updater refuses the repair, rerun the installer in the same folder. Both methods preserve files outside the package inventory, including your vault, configuration and custom plugins. A symbolic link in place of a package file or a new package path occupied by an unrelated file stops the repair. Move the conflicting entry aside before retrying.
+
 Automatic installation needs a writable official portable release, its original `pash-files.txt`, `curl` and `tar` (Windows needs ZIP support). The updater checks a signed manifest and file hashes. Windows completes installation after exit. Start pash again to see the result. For a locally packaged test build, see [testing GitHub updates](DEVELOPMENT.md#test-a-github-update-from-a-local-package). For other installations, use your original installation method. For an interrupted update, follow the recovery steps under **Updating pash** in the bundled README.
 
 **Move.** Back up the vault, close pash and move the entire installation folder. Adjust PATH if needed. Check `profile info` after launching the moved copy. For another computer, also transfer your data or use the sync steps above.
@@ -237,7 +239,7 @@ For automation, `--password-stdin` reads the master password from the first line
 
 ### Install without a prompt
 
-Provide the exact new or empty folder. This is required without a terminal.
+Provide the exact destination folder. For a new or empty folder use the commands below. To replace an existing portable installation without prompting, insert `--force` after `sh -s --` on Linux or macOS, or append `-Force` on Windows. Close all pash sessions first.
 
 **Linux or macOS**
 
@@ -272,7 +274,7 @@ Inside pash, use `help NAME` for options. In your regular terminal, type `pash h
 | What happened | What to try |
 |---|---|
 | Command not found | Use the full command printed by the installer. Check your current folder with `pwd`. |
-| Installation folder isn't empty | Pick a new folder. For an existing installation, run `pash update` in your system terminal using that copy's path. |
+| Installation folder isn't empty | For an existing portable installation, run `pash update` or confirm a reinstall. If `pash-files.txt` is missing or invalid, choose a new folder. |
 | No unique release | Check the available release assets. If your platform is missing, see the [build instructions](DEVELOPMENT.md). |
 | Checksum mismatch | Stop. Check the official release and retry with a fresh download. Never skip the check. |
 | My typing looks hidden | Password prompts conceal the characters. Type carefully and press Enter. |

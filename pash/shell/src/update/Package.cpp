@@ -1,5 +1,9 @@
 #include "update/Package.h"
 
+#ifdef PASH_PLATFORM_WINDOWS
+#include "platform/WindowsText.h"
+#endif
+
 #include <picosha2.h>
 
 #include <fstream>
@@ -29,6 +33,20 @@ bool IsPackageFile(std::string_view path)
            (path.starts_with("libpash-") && (path.ends_with(".so") || path.ends_with(".dylib")));
 }
 
+std::filesystem::file_status PackageStatus(const std::filesystem::path& path)
+{
+    const auto status = std::filesystem::symlink_status(path);
+#ifdef PASH_PLATFORM_WINDOWS
+    if (std::filesystem::exists(status))
+    {
+        const auto attributes = GetFileAttributesW(path.c_str());
+        Require(attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_REPARSE_POINT),
+                "unsafe package path");
+    }
+#endif
+    return status;
+}
+
 bool MatchesDigest(const std::filesystem::path& file, const std::string& digest)
 {
     std::ifstream input(file, std::ios::binary);
@@ -47,8 +65,7 @@ void WriteFile(const std::filesystem::path& path, const std::string& bytes)
 
 Inventory ReadInventory(const std::filesystem::path& path)
 {
-    Require(std::filesystem::is_regular_file(std::filesystem::symlink_status(path)) &&
-                std::filesystem::file_size(path) < 65536,
+    Require(std::filesystem::is_regular_file(PackageStatus(path)) && std::filesystem::file_size(path) < 65536,
             "invalid release inventory");
     std::ifstream in(path);
     Inventory result;
@@ -56,7 +73,9 @@ Inventory ReadInventory(const std::filesystem::path& path)
     result.files.emplace(kInventoryFile, "");
     for (std::string line; std::getline(in, line);)
     {
-        Require(line.size() > 65 && line[64] == ' ' && IsPackageFile(line.substr(65)), "invalid release file entry");
+        Require(line.size() > 65 && line.find_first_not_of("0123456789abcdef") == 64 && line[64] == ' ' &&
+                    IsPackageFile(line.substr(65)),
+                "invalid release file entry");
         const bool inserted = result.files.emplace(line.substr(65), line.substr(0, 64)).second;
         Require(inserted, "invalid release file entry");
     }
