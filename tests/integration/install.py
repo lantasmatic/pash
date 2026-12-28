@@ -1,14 +1,14 @@
 """Run the piped installers offline against a fixture or a packaged stable release."""
 
-from collections.abc import Sequence
 import hashlib
 import os
-from pathlib import Path
 import platform
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Sequence
+from pathlib import Path
 
 WINDOWS = os.name == "nt"
 SYSTEM = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}[platform.system()]
@@ -108,7 +108,11 @@ def test(work: Path, release: Path | None) -> None:
             ]
             data = b""
         else:
-            cmd = ["sh", "-s", "--"] + (["--force"] if force else []) + ([dest] if dest else [])
+            cmd = (
+                ["sh", "-s", "--"]
+                + (["--force"] if force else [])
+                + ([dest] if dest else [])
+            )
             data = SH_MOCK + SCRIPT.read_bytes()
         if answers is None:
             result = subprocess.run(

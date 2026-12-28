@@ -1,15 +1,15 @@
 """Build the portable inventory and sign release metadata. Requires OpenSSL 3 for signing."""
 
-from collections.abc import Iterator
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tarfile
-from typing import TypedDict
 import zipfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import TypedDict
 
 # DER SubjectPublicKeyInfo prefix for Ed25519 (RFC 8410, sections 3 and 4).
 # OpenSSL emits this prefix followed by the raw 32-byte public key.

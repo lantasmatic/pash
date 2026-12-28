@@ -2,9 +2,9 @@
 """Update the pash project version and commit only CMakeLists.txt."""
 
 import argparse
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CMAKE = ROOT / "CMakeLists.txt"
