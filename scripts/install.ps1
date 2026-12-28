@@ -1,6 +1,6 @@
 # Run in a child scope, including when invoked with irm | iex.
 & {
-    param([string] $InstallDir)
+    param([string] $InstallDir, [switch] $Force)
     $ErrorActionPreference = 'Stop'
     $repo = 'https://github.com/lantasmatic/pash'
     $color = -not ($env:NO_COLOR -or $env:TERM -eq 'dumb' -or [Console]::IsOutputRedirected)
@@ -19,13 +19,18 @@
             if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
                 throw "Choose a regular directory: $dest"
             }
-            if (Test-Path -LiteralPath (Join-Path $dest 'pash.exe') -PathType Leaf) {
-                throw "Pash is already installed in $dest. Use 'pash update' to upgrade."
-            }
             if (Get-ChildItem -Force -LiteralPath $dest | Select-Object -First 1) {
-                throw "$dest is not empty. Choose a new or empty directory."
+                $inventory = Get-Item -Force -LiteralPath (Join-Path $dest 'pash-files.txt') -ErrorAction SilentlyContinue
+                if (!$inventory -or $inventory.PSIsContainer -or ($inventory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "$dest is not empty. Choose a new folder if the Pash inventory is missing."
+                }
+                if (Test-Path -LiteralPath (Join-Path $dest '.pash-update')) {
+                    throw 'Update already running or interrupted. See the recovery instructions in README.md.'
+                }
+                return $true
             }
         }
+        return $false
     }
 
     function Download($Url, $File) {
@@ -108,7 +113,14 @@
     if ($dest.Length -gt [IO.Path]::GetPathRoot($dest).Length) { $dest = $dest.TrimEnd('\', '/') }
     $parent = [IO.Directory]::GetParent($dest)
     if (!$parent) { throw 'Choose a directory below the drive root.' }
-    Check-Destination
+    $reinstall = Check-Destination
+    if ($reinstall -and !$Force) {
+        if ([Console]::IsInputRedirected -or ![Environment]::UserInteractive) {
+            throw "Use 'pash update' or specify -Force to reinstall in $dest."
+        }
+        $answer = Read-Host "  ? Replace Pash package files in $dest, including local changes? [y/N]"
+        if ($answer -notin 'y', 'yes') { throw 'Installation cancelled.' }
+    }
     $work = Join-Path $parent.FullName ('.pash-install.' + [Guid]::NewGuid())
     [void][IO.Directory]::CreateDirectory($work)
     try {
@@ -134,8 +146,26 @@
                 throw "Incomplete portable release. Missing $file."
             }
         }
-        Check-Destination
-        if ([IO.Directory]::Exists($dest)) {
+        if ((Check-Destination) -ne $reinstall) { throw 'Destination changed during download.' }
+        if ($reinstall) {
+            $update = Join-Path $dest '.pash-update'
+            $helper = Join-Path $update 'pash-updater.exe'
+            $source = Get-Item -Force -LiteralPath (Join-Path $root 'pash-updater.exe')
+            if ($source.PSIsContainer -or ($source.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Invalid portable updater.'
+            }
+            [void](New-Item -ItemType Directory -Path $update)
+            try {
+                [IO.File]::Copy($source.FullName, $helper)
+                [IO.Directory]::Move($root, (Join-Path $update 'new'))
+            } catch {
+                Remove-Item -LiteralPath $update -Recurse -Force
+                throw
+            }
+            # No running pash parent. The helper owns the lock and recovery journal.
+            & $helper --install $version 0
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot reinstall Pash. See README.md for recovery.' }
+        } elseif ([IO.Directory]::Exists($dest)) {
             Get-ChildItem -LiteralPath $root -Force | Move-Item -Destination $dest
         } else {
             [IO.Directory]::Move($root, $dest)

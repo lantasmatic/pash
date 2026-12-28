@@ -100,21 +100,11 @@ void CreateWorkDirectory(const std::filesystem::path& work, const std::string& u
 }
 
 /**
- * @brief Run a verified copy of the installed updater so it can replace its own original.
+ * @brief Run a verified copy so the updater can replace its own original.
  */
-platform::SpawnSpec PrepareUpdater(const std::filesystem::path& root, const std::filesystem::path& work,
-                                   const std::string& version)
+platform::SpawnSpec PrepareUpdater(const std::filesystem::path& root, const std::string& version)
 {
-    const std::filesystem::path original = root / update::kUpdater;
-    const std::filesystem::path copy = work / update::kUpdater;
-    update::Require(std::filesystem::is_regular_file(std::filesystem::symlink_status(original)),
-                    "missing installed update helper");
-    std::filesystem::copy_file(original, copy);
-    const update::Inventory inventory = update::ReadInventory(root / update::kInventoryFile);
-    update::Require(update::MatchesDigest(copy, inventory.files.at(update::kUpdater)),
-                    "installed update helper has been modified");
-
-    const std::u8string path = copy.u8string();
+    const std::u8string path = update::CopyUpdater(root).u8string();
     platform::SpawnSpec spec;
     spec.argv = { std::string(path.begin(), path.end()), "--install", version };
     spec.stdoutMode = platform::ChildStream::Inherit;
@@ -140,7 +130,7 @@ ExitCode Install(sdk::Context& ctx, const platform::Spawner& spawn, const update
         }
 
         Notice(ctx, "Installing pash " + release.version + ", this may take a few seconds...");
-        const platform::SpawnSpec spec = PrepareUpdater(root, work, release.version);
+        const platform::SpawnSpec spec = PrepareUpdater(root, release.version);
         result = spawn(spec);
     }
     catch (...)
@@ -180,7 +170,8 @@ ExitCode OfferUpdate(sdk::Context& ctx, const sdk::Arguments& args, const platfo
             {
                 throw sdk::Error(ExitCode::Error, "local updates require a portable build with a matching inventory");
             }
-            ctx.GetConsole().Out() << "Self-update requires a portable installation with a matching inventory.\n";
+            ctx.GetConsole().Out() << "Self-update requires a portable installation with a matching inventory. "
+                                      "Install into a new folder if the inventory is lost.\n";
             return ExitCode::Ok;
         }
         const std::string publicKey = UpdateKey(local);

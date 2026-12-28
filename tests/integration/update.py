@@ -91,24 +91,47 @@ def check(package: Path, version: str, case: str) -> None:
         extras = ["vault/secret", "plugins/custom.txt", "pash.conf"]
         for name in extras:
             (root / name).write_bytes(b"keep")
+        edit = next((root / "plugins").glob("edit.*")).relative_to(root)
+        if case in ("repair", "rollback", "recover-missing"):
+            (root / edit).unlink()
+            (root / "README.md").write_bytes(b"local changes")
+        elif case in ("plugins", "rollback-plugins"):
+            shutil.rmtree(root / "plugins")
+            extras.remove("plugins/custom.txt")
+        elif case == "collision":
+            marker.write_text("\n".join(s for s in lines if not s.endswith(" README.md")) + "\n")
+        elif case == "unsafe":
+            (root / edit).unlink()
+            (root / edit).mkdir()
+        elif case == "link":
+            (root / edit).unlink()
+            (root / edit).symlink_to(root / "vault/secret")
+        elif case == "invalid":
+            marker.write_bytes(marker.read_bytes().replace(b"0.0.1", b"invalid"))
         before = snapshot(root)
         work = root / ".pash-update"
         stage = work / "new"
         shutil.copytree(package, stage)
         helper = "pash-updater.exe" if os.name == "nt" else "pash-updater"
         shutil.copy2(root / helper, work / helper)
-        if case == "recover":
+        if case.startswith("recover"):
             (work / "old").mkdir()
             shutil.copy(marker, work / "previous")
             shutil.copy(stage / marker.name, work / "incoming")
             (work / "journal").write_text(version)
             (root / "README.md").rename(work / "old/README.md")
             (stage / "README.md").rename(root / "README.md")
+            if case == "recover-missing":
+                (work / "missing/plugins").mkdir(parents=True)
+                (work / "missing" / edit).touch()
+                (stage / edit).rename(root / edit)
             subprocess.run([work / helper, "--recover"], check=True)
             assert snapshot(root) == before
-            check_completion(root, version, case)
+            check_completion(root, version, "recover")
             return
-        target = "999.0.0" if case == "rollback" else version.split("-")[0]
+        target = "999.0.0" if case.startswith("rollback") else version.split("-")[0]
+        if case == "corrupt":
+            (stage / edit).write_bytes(b"corrupt")
         incoming = stage / marker.name
         incoming.write_bytes(
             incoming.read_bytes().replace(version.encode(), target.encode(), 1)
@@ -116,19 +139,38 @@ def check(package: Path, version: str, case: str) -> None:
         args: list[Path | str] = [work / helper, "--install", target]
         if os.name == "nt":
             args.append("0")  # no live parent
-        result = subprocess.run(args)
-        if case == "rollback":
+        result = subprocess.run(args, capture_output=True, text=True)
+        if case not in ("install", "repair", "plugins"):
             assert result.returncode == 1 and snapshot(root) == before
+            if case.startswith("rollback"):
+                assert "installed version or plugin check failed" in result.stderr
+            if case == "rollback-plugins":
+                assert not (root / "plugins").exists()
+            if case == "link":
+                assert (root / edit).is_symlink()
+            if case == "unsafe":
+                assert (root / edit).is_dir()
+            check_completion(root, version, "rollback")
         else:
-            result.check_returncode()
+            assert result.returncode == 0, result.stderr
+            assert (root / edit).read_bytes() == (package / edit).read_bytes()
+            if case == "repair":
+                assert "missing package file" in result.stderr
+                assert "modified package file" in result.stderr
             assert (root / "README.md").read_bytes() == (
                 package / "README.md"
             ).read_bytes()
             for name in extras:
                 assert (root / name).read_bytes() == b"keep"
-        check_completion(root, version, case)
+            check_completion(root, version, "install")
 
 
 if __name__ == "__main__":
-    for scenario in ("install", "rollback", "recover"):
+    scenarios = [
+        "install", "repair", "plugins", "rollback", "rollback-plugins", "recover",
+        "recover-missing", "collision", "unsafe", "invalid", "corrupt",
+    ]
+    if os.name != "nt":
+        scenarios.append("link")
+    for scenario in scenarios:
         check(Path(sys.argv[1]), sys.argv[2], scenario)
