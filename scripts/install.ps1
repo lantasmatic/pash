@@ -101,10 +101,10 @@
         }
         $InstallDir = Join-Path $PWD 'pash'
         Say "Destination  $InstallDir"
-        $answer = Read-Host '  ? Change installation directory? [y/N]'
-        if ($answer -in 'y', 'yes') {
+        $answer = Read-Host '  ? Use the default installation directory? [Y/n]'
+        if ($answer -in 'n', 'no') {
             $InstallDir = Read-Host '  ? Installation directory'
-        } elseif ($answer -notin '', 'n', 'no') {
+        } elseif ($answer -notin '', 'y', 'yes') {
             throw 'Expected yes or no.'
         }
     }

@@ -181,13 +181,15 @@ def test(work: Path, release: Path | None) -> None:
     assert "takes precedence" in run("shadowed", True, [target], shell="/bin/bash")
     if not WINDOWS:
         (fixture / "piped.sh").write_bytes(SH_MOCK + SCRIPT.read_bytes())
-        assert ".zshrc" in run("", True, answers=b"\n", color=True)
+        output = run("", True, answers=b"\n", color=True)
+        assert "Use the default installation directory? [Y/n]" in output
+        assert ".zshrc" in output
         assert (work / "pash" / EXE).is_file()
-        assert "cancelled" in run("", False, answers=b"\n\n", color=True)
+        assert "cancelled" in run("", False, answers=b"yes\n\n", color=True)
         if release:
             assert "Installed Pash" in run("", True, answers=b"\ny\n", color=True)
         assert "fish_add_path" in run(
-            "", True, shell="fish", answers=b"y\ncustom path\n"
+            "", True, shell="fish", answers=b"n\ncustom path\n"
         )
         assert (work / "custom path" / EXE).is_file()
 

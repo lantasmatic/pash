@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/insta
 irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 | iex
 ```
 
-Press **Enter** to install the latest stable release in a new or empty `pash` folder here, or type **y** to choose another folder. The installer checks the archive's SHA-256 checksum and leaves your PATH unchanged. It is recommended to add pash to `PATH` for easier access.
+Press **Enter** or type **y** to use the default `./pash` folder. Type **n** to choose another folder. If the folder contains a portable installation, the installer asks before replacing its files. The installer checks the archive's SHA-256 checksum and leaves your PATH unchanged. It is recommended to add pash to `PATH` for easier access.
 
 ## Your first login
 
