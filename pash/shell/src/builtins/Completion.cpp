@@ -4,11 +4,7 @@
 #include "platform/Platform.h"
 #include <algorithm>
 #include <filesystem>
-#include <pash/algo/SecureString.h>
-#include <pash/console/Prompts.h>
-#include <pash/console/Secret.h>
-#include <pash/console/Text.h>
-#include <pash/core/Files.h>
+#include <pash/sdk/sdk.h>
 #include <regex>
 #include <sstream>
 #ifdef PASH_PLATFORM_WINDOWS
