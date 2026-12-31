@@ -442,3 +442,9 @@ foreach(target IN LISTS metadata_targets)
                  -P "${CMAKE_CURRENT_SOURCE_DIR}/BinaryMetadata.cmake")
     endif()
 endforeach()
+
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME shell-completion COMMAND "${Python3_EXECUTABLE}"
+             "${CMAKE_CURRENT_SOURCE_DIR}/integration/completion.py" "$<TARGET_FILE:pash>")
+endif()

@@ -39,6 +39,15 @@ irm https://raw.githubusercontent.com/lantasmatic/pash/main/scripts/install.ps1 
 
 Press **Enter** or type **y** to use the default `./pash` folder. Type **n** to choose another folder. If the folder contains a portable installation, the installer asks before replacing its files. The installer checks the archive's SHA-256 checksum and leaves your PATH unchanged. It is recommended to add pash to `PATH` for easier access.
 
+## Shell completion
+
+Add the pash installation directory to `PATH` before the completion block.
+Run `pash completion setup` from Bash, Zsh or PowerShell 7 and confirm the
+detected startup file. Setup writes a script beside the executable and adds
+a short loader to your profile. Open a new shell and press Tab to complete
+commands, subcommands and options. Rerun setup after changing plugins.
+Use `pash completion unset` to remove the loader.
+
 ## Your first login
 
 1. In the same terminal, run `pash` on Linux or macOS, or `pash.exe` on Windows. For a custom folder, use the launch command the installer prints.

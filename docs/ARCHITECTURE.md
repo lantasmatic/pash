@@ -1338,7 +1338,7 @@ CLI11 is **private to the shell**. A command describes its arguments as plain da
   | a value | its choices, then by its `ValueKind`; `Command::Complete()` for the rest is roadmap |
 
   The words before the cursor are read the way the dispatcher will, `$N` and `$NAME` included, so `cat $1 <Tab>` completes that entry's fields. Vault paths are completed only while the vault is unlocked, and a password result is never expanded. **Completion never prompts**, takes no lock and runs no plugin code.
-- **Shell completion scripts** (`pash completion bash|zsh|fish|pwsh`, roadmap) complete command and option names only. They never unlock the vault.
+- **Shell completion scripts** (`pash completion setup|unset [bash|zsh|pwsh] [--profile FILE]`) complete command and option names only. They never unlock the vault.
 
 ### 9.10 Writing a plugin
 
@@ -1852,7 +1852,7 @@ Creating `.pash-update/` locks the installation. The shell copies the installed 
 | **2: console** (done on Linux) | Terminal (POSIX and Windows), key decoding, colors and styled output, PS1, line editor and multi-line text area, prompts and hidden input, spinner and progress bar, tables and trees; `--color` in the shell | The fake-terminal tests are green, and the REPL demo works on all three operating systems. Met on Linux (GCC; Clang with ASan, UBSan and TSan), where the demo was also driven through a pseudo-terminal, under bash job control included; macOS and Windows are covered only by CI. |
 | **3: sdk + shell** (done on Linux) | SDK headers, paths, config, profiles, session and unlock chain, registry, dispatcher, one-shot, REPL with lazy unlock and completion, nested shells, clipboard and its clearing helper, plugin manager, built-ins | `pash profile create`, `pash help`, the plugin load tests and the access-gating tests pass. Met on Linux (GCC, and Clang, both also with ASan and UBSan), with the REPL also driven through a pseudo-terminal. |
 | **4: plugins** (under way) | 1. navigation and nodes: done. `ls`, `tree`, `find`, `cat`, `touch`, `mkdir`, `mv`, `rm` and `echo` are plugins; `cd`, `pwd`, `set`, `unset`, `flush` and `config` are built-ins; `rename` is `mv`<br>2. fields and `edit`: done. Positions from 0, a note per entry, `edit` one-shot and as a form (§5.7), plugin settings (`cat.results`)<br>3. `generate`, and `clip` (a built-in): done, `generate --set` too<br>4. `git`: done. `init`, `clone`, `remote`, `status`, `log`, `commit`, `sync` and `merge`, on a process service, profile drafts, copies of a vault and an after-save hook in the SDK, and a three-way merge in core<br>5. `export`, `import`, `archive`<br>6. `import-legacy` | The feature-parity table (§12.3) is covered |
-| **5: polish** | `pash completion bash\|zsh\|fish\|pwsh`, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
+| **5: polish** | `pash completion` for Fish, packaging (deb/rpm, Homebrew, zip), batch mode, optional key-caching agent, secure allocator | |
 
 ---
 
