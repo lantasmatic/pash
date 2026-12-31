@@ -66,6 +66,40 @@ To start pash by typing just `pash`, follow the instructions the installer print
 
 If another copy appears, use the full launch command for the one you want. Whenever this guide uses `pash` in the system terminal, you can substitute that full launch command.
 
+## Shell completion
+
+Add the pash installation directory to `PATH` before the completion block.
+Run `pash completion setup` from Bash, Zsh or PowerShell 7 and confirm the
+detected startup file. Setup writes a script beside the executable and adds
+a short loader to your profile. Open a new shell and press Tab to complete
+commands, subcommands and options. Rerun setup after changing plugins.
+Use `pash completion unset` to remove the loader.
+
+Setup needs write access to the installation directory. The loader finds
+`pash` on `PATH` at startup and loads `pash.completion.bash`, `pash.completion.zsh`
+or `pash.completion.ps1` from the same directory. Unset keeps the script
+available for other profiles. Rerun setup to replace an older inline block.
+
+If pash cannot identify your shell or Bash startup file, it asks you to
+choose. Zsh uses `$ZDOTDIR/.zshrc` when ZDOTDIR is exported and `~/.zshrc`
+otherwise. Both setup and unset ask before editing the file. Press Enter
+to cancel. For scripts, use the global `--yes` flag and specify the shell
+and file explicitly to avoid prompts.
+
+```bash
+pash --yes completion setup bash --profile ~/.bashrc
+pash --yes completion unset bash --profile ~/.bashrc
+```
+
+PowerShell uses the current user's all-hosts profile by default.
+To target the current host instead, use `pash completion setup pwsh --profile $PROFILE`
+and the same arguments with `unset`. Keep the generated comment markers
+intact so pash can update or remove the block. If pash reports damaged
+markers, inspect the file and repair the block before retrying.
+
+Completion uses a snapshot of the registered commands. It never opens
+the vault or suggests entry names or secrets.
+
 ## Save your first login
 
 A **profile** is a name for one vault on this computer. Alice will save a practice GitHub login. Nothing here connects to GitHub or changes an account.

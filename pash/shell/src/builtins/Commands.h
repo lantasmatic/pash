@@ -39,6 +39,14 @@ private:
     sdk::CommandInfo _info;
 };
 
+class CompletionCommand final : public BuiltinCommand
+{
+public:
+    CompletionCommand();
+    void Define(sdk::ArgSpec& spec) const override;
+    sdk::ExitCode Run(sdk::Context& ctx, const sdk::Arguments& args) const override;
+};
+
 // ---------- Info.cpp
 
 class HelpCommand final : public BuiltinCommand
