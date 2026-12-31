@@ -585,17 +585,18 @@ TEST_CASE("help lists names only, in columns that line up across headings")
     CHECK(f.Out() == "Usage: pash [OPTIONS] COMMAND [ARGS...]\n"
                      "\n"
                      "Navigation:\n"
-                     "  (cd)       (pwd)\n"
+                     "  (cd)        (pwd)\n"
                      "\n"
                      "Secrets:\n"
                      "  clip\n"
                      "\n"
                      "Profiles:\n"
-                     "  (passwd)   profile\n"
+                     "  (passwd)    profile\n"
                      "\n"
                      "Shell:\n"
-                     "  (clear)    (exit)     help       issue      plugins    (unlock)   update\n"
-                     "  config     (flush)    (history)  (lock)     (set)      (unset)    version\n"
+                     "  (clear)     (exit)      (history)   plugins     (unset)\n"
+                     "  completion  (flush)     issue       (set)       update\n"
+                     "  config      help        (lock)      (unlock)    version\n"
                      "\n"
                      "(name) not available here\n"
                      "Run 'pash help COMMAND' for the usage of a command, and 'pash --help' for global options.\n"
@@ -607,9 +608,9 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
     ShellFixture f({ "password1" });
     f.home.CreateProfile("alice", "password1");
     CHECK(f.Repl("help") == sdk::ExitCode::Ok);
-    CHECK(Contains(f.Out(), "\nNavigation:\n  cd*      pwd\n"));
-    CHECK(Contains(f.Out(), "  config   flush    history  lock     set      unset    version\n"));
-    CHECK(Contains(f.Out(), "  passwd*  profile\n"));
+    CHECK(Contains(f.Out(), "\nNavigation:\n  cd*         pwd\n"));
+    CHECK(Contains(f.Out(), "  config      help        lock        unlock*     version\n"));
+    CHECK(Contains(f.Out(), "  passwd*     profile\n"));
     CHECK(Contains(f.Out(), "\n* asks for the master password\nRun 'help COMMAND'"));
     CHECK_FALSE(Contains(f.Out(), "not available here"));
     CHECK(f.source->requests.empty()); // help never asks
@@ -617,9 +618,9 @@ TEST_CASE("help marks what asks for the master password, until the vault is unlo
     CHECK(f.Repl("unlock") == sdk::ExitCode::Ok);
     f.ClearOutput();
     CHECK(f.Repl("help") == sdk::ExitCode::Ok);
-    CHECK(Contains(f.Out(), "\nNavigation:\n  cd       pwd\n")); // as wide as passwd*, still
+    CHECK(Contains(f.Out(), "\nNavigation:\n  cd          pwd\n"));
     CHECK(Contains(f.Out(), " unlock "));
-    CHECK(Contains(f.Out(), "  passwd*  profile\n")); // passwd always asks for the current password
+    CHECK(Contains(f.Out(), "  passwd*     profile\n")); // passwd always asks for the current password
     CHECK(Contains(f.Out(), "\n* asks for the master password\n"));
 }
 
